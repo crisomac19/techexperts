@@ -7,6 +7,7 @@ Hearthlist is a pre-launch app that helps couples and households track home main
 - `docs/hearthlist-product-document.md`: the source of truth for audience (the "Jessica" avatar), brand voice, design system (colors, type, tokens) and the landing page PRD. Read it before writing copy or UI.
 - `docs/design/hearthlist-landing-page-design.html`: the original design export (a bundled design-tool file). Reference only; it is not what ships.
 - `docs/deployment-netlify.md`: how the site is deployed and configured.
+- `docs/README.md`: index of the app research (01 use case and scoring, 02 PWA installability, 03 architecture, 04 Agent Console, 05 testing and accessibility, 06 existing-repo review) and `docs/chore-app-agent-build-plan.md`. Read the relevant file before building the PWA (`site/app/`) or the Agent Console (`site/console/`).
 - `site/`: the static landing page that ships (plain HTML/CSS/JS, no build step).
 - `netlify/functions/chat.mjs` + `netlify/lib/system-prompt.mjs`: the Claude-powered chat helper at `/api/chat`.
 
