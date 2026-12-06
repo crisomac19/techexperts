@@ -1,0 +1,21 @@
+# Hearthlist (techexperts repo)
+
+Hearthlist is a pre-launch app that helps couples and households track home maintenance, share jobs fairly and book vetted local pros. This repo holds its product docs and its marketing landing page.
+
+## Where things are
+
+- `docs/hearthlist-product-document.md`: the source of truth for audience (the "Jessica" avatar), brand voice, design system (colors, type, tokens) and the landing page PRD. Read it before writing copy or UI.
+- `docs/design/hearthlist-landing-page-design.html`: the original design export (a bundled design-tool file). Reference only; it is not what ships.
+- `docs/deployment-netlify.md`: how the site is deployed and configured.
+- `site/`: the static landing page that ships (plain HTML/CSS/JS, no build step).
+- `netlify/functions/chat.mjs` + `netlify/lib/system-prompt.mjs`: the Claude-powered chat helper at `/api/chat`.
+
+## Rules
+
+- Folder names are lowercase (`docs/`, not `Docs/`).
+- Hosting is **Netlify, deployed manually by the owner**. Keep `netlify.toml` working with no build command; publish dir is `site`, functions dir is `netlify/functions`. Drag-and-drop deploys don't run functions, so the docs point to Git import or the Netlify CLI.
+- The Claude API key is the Netlify environment variable `ANTHROPIC_API_KEY`. Never commit a key, never put it in front-end code, never call the Claude API from the browser.
+- Use the official `@anthropic-ai/sdk` in functions. Current chat model: `claude-opus-5-5`.
+- When product facts change (pricing, features, what's live), update the product document, the page, and `netlify/lib/system-prompt.mjs` together.
+- Content integrity: no invented testimonials, user counts, ratings, press logos or stats. Anything not yet real stays marked as a placeholder; every statistic links to its source.
+- Accessibility per the design system: WCAG 2.2 AA contrast, visible focus rings, keyboard support, respect `prefers-reduced-motion`.
