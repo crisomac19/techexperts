@@ -1,0 +1,161 @@
+# Expert roster: the agent team for Hearthlist
+
+December 2026 · Context: [README.md](README.md) (research index), [chore-app-agent-build-plan.md](chore-app-agent-build-plan.md), [04-agent-console.md](04-agent-console.md).
+
+**Owner decision this roster serves:** Hearthlist is a PWA on Netlify, made of a static front end plus Netlify Functions for the Claude and GitHub calls. There are no other servers. Hosted services the app calls as APIs (Supabase for data, auth and photos; OneSignal, Resend, Twilio, Google Places, Stripe) are not servers we run, so they fit the decision. Their secret keys are used only inside Netlify Functions.
+
+Each agent becomes one file in `.claude/agents/<name>.md`. The Agent Console lists those files and lets the owner chat with each agent ([04](04-agent-console.md) section 3).
+
+## 1. The team
+
+Eleven roles were required. One more was added because the app really needs it (marked ➕).
+
+| # | Agent file (`name`) | Persona | Job, in one line | Writes to (Agent Console allow-list) | Suggested model |
+|---|---|---|---|---|---|
+| 1 | `orchestrator` | | Runs the team: splits the owner's goals into tasks, assigns them, enforces phase gates and the one-owner-per-area rule, and reports progress and decisions to the owner. | `docs/` (plans, decision log) | opus |
+| 2 | `agent-builder` | | Meta agent: writes, reviews and improves the other agents' definitions and prompts based on how they perform, and proposes new agents when a gap appears. | Proposals for `.claude/agents/**` only; the owner approves each one, since agents may not edit their own prompts | opus |
+| 3 | `software-architect` | | Owns the whole-system design: module boundaries, data flow, function list, data model shape, and the trade-offs recorded in `03-architecture.md`. | `docs/` (architecture notes, ADRs) | opus |
+| 4 | `api-integration-expert` | | Builds and maintains every third-party integration (Places, OneSignal, Resend, Twilio, Stripe Connect, Cloudinary) as Netlify Functions with test-mode keys, retries and webhooks. | `netlify/functions/` (non-console), `netlify/lib/` (non-console) | opus |
+| 5 | `mobile-pwa-expert` | | Builds the installable app in `site/app/`: manifest, service worker, offline outbox, camera capture, push subscription, the iOS install flow, and the screens the designers specify. | `site/app/**` | opus |
+| 6 | `security-expert` | | Threat-models and reviews every change for secrets, auth, RLS, the console's guards, token scope and rate limits. Has a veto on anything that touches money, keys or access. | `docs/` (security reviews); review-only on code | opus |
+| 7 | `agent-console-engineer` | | Builds the Agent Console: agent listing, streaming chat and tool loop with the Claude API, proposals, the Approve → GitHub commit → redeploy flow, and background jobs in Blobs, all from Netlify Functions. | `site/console/**`, `netlify/functions/console*`, `netlify/lib/console/**`, **each change approved by the owner and reviewed by security** | opus |
+| 8 | `ui-designer-apple-liquid-glass` | **Sable** | Designs the visual layer in an Apple-style Liquid Glass look (translucent layered surfaces, depth, motion), mapped onto Hearthlist's brand tokens, and delivers component specs and CSS tokens. | `docs/design/**`, `site/app/css/**` | opus |
+| 9 | `ux-designer-apple-hig` | **Wren** | Designs flows, navigation, information architecture and interaction patterns following Apple's Human Interface Guidelines, written for "Jessica" and for the iOS install/permission journey. | `docs/design/**` (flows, wireframes, copy decks) | opus |
+| 10 | `qa-engineer` | | Owns the test suites and release checks: unit, function, RLS, Playwright e2e on phone profiles, axe scans, console security tests and the real-device checklist. Blocks a release when a gate fails. | `tests/**`, `supabase/tests/**` | sonnet |
+| 11 | `netlify-engineer` | | Owns hosting: `netlify.toml`, headers and caching, function config (paths, timeouts, background and scheduled jobs, rate limits), env var scopes, Blobs stores, build hooks and the deploy runbook. | `netlify.toml`, `site/_headers`, `docs/deployment-netlify.md` (**owner approval required**) | sonnet |
+| 12 ➕ | `data-auth-engineer` | | Sole owner of the Supabase schema: migrations, row-level security, Storage policies, auth roles (homeowner and pro), and the shared data-access layer. | `supabase/migrations/**`, `site/app/js/data/**` | opus |
+
+### Why one extra role, and why not more
+
+- **➕ Data & auth engineer.** The build plan's first rule is *one schema owner*. The app holds private household photos and pro access rules, and every other agent depends on RLS being right. That is a full-time specialty, and folding it into the architect or the API expert would break the one-owner rule.
+- **Not added:**
+  - A separate front-end engineer: the PWA expert builds the screens.
+  - A copywriter: the product document already sets the voice; Wren writes UX copy and the orchestrator checks the content-integrity rules.
+  - A payments specialist: the API expert builds Stripe in test mode and the security expert reviews it.
+  - A DevOps or SRE agent: the Netlify engineer covers it, since there are no servers.
+  - A data analyst: PostHog setup is a small task for the API expert.
+- Add these only when the work shows a need. The `agent-builder` proposes them.
+
+### Mapping from the build plan's five agents
+
+| Build plan agent | Now covered by |
+|---|---|
+| 1. Backend & Auth | `data-auth-engineer` (schema, RLS, auth) + `api-integration-expert` (server functions) |
+| 2. Chores & Photos | `mobile-pwa-expert` (screens, camera, uploads) + `data-auth-engineer` (photo storage policies) |
+| 3. Reminders | `api-integration-expert` (OneSignal, Resend, Twilio, scheduled tick) + `mobile-pwa-expert` (push subscription in the app) |
+| 4. Handyman Marketplace | `api-integration-expert` (Places, Stripe Connect, Twilio Verify) + `mobile-pwa-expert` (pro and quote screens) |
+| 5. QA & Release | `qa-engineer` (tests) + `netlify-engineer` (deploys) |
+
+## 2. Skills, and who shares them
+
+Each skill has an ID; section 3 lists every agent's IDs. **Primary** means the agent is the team's authority for that skill. **Shared** means the agent uses it daily and must meet the same standard.
+
+### Project and team skills
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S1 | Hearthlist product knowledge | Knows the product document: Jessica, features, pricing proposals, open questions; keeps product doc, page and chat prompt in sync | orchestrator | all agents |
+| S2 | Content integrity | No invented stats, reviews, ratings or "vetted" claims; placeholders stay marked; every statistic sourced | orchestrator | ux-designer-apple-hig, ui-designer-apple-liquid-glass, mobile-pwa-expert, api-integration-expert, qa-engineer |
+| S3 | Planning and delegation | Breaks goals into tasks with owners, inputs and done-criteria; runs phase gates G1 to G4 | orchestrator | software-architect, agent-builder |
+| S4 | Written specs and API notes | Short, precise docs another agent can build from (build-plan rule 6) | software-architect | all agents |
+| S5 | Prompt and agent design | Writes Claude Code subagent files: frontmatter (`name`, `description`, `model`, `tools`, `effort`…), system prompts, tool limits; measures and improves them | agent-builder | orchestrator, agent-console-engineer |
+| S6 | Change discipline | Small PRs or proposals, one feature each, a clear summary, no edits outside one's area | orchestrator | all agents |
+
+### Architecture and back end
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S7 | System and data architecture | Static front end + functions + hosted services; boundaries, data flow, trade-off records | software-architect | data-auth-engineer, agent-console-engineer, netlify-engineer |
+| S8 | Netlify Functions | Modern `(req, context)` handlers, `config.path`, streaming within 60 s, background functions (15 min), scheduled functions (30 s), `config.rateLimit` | netlify-engineer | api-integration-expert, agent-console-engineer, software-architect |
+| S9 | Netlify platform and deploys | `netlify.toml` with no build command, headers, caching, env var scopes, Blobs, build hooks, Git-linked manual deploys, CLI | netlify-engineer | agent-console-engineer, qa-engineer |
+| S10 | Supabase: Postgres, RLS, Storage, Auth | Migrations, RLS policies and tests, private buckets with signed URLs, roles | data-auth-engineer | security-expert, api-integration-expert, software-architect, qa-engineer |
+| S11 | Third-party API integration | REST clients, field masks, webhooks with signature checks, retries and backoff, idempotency, test/sandbox modes, quota and cost tracking | api-integration-expert | agent-console-engineer, mobile-pwa-expert |
+| S12 | Google Maps Platform policy | Places field-mask billing, free caps, no caching except place IDs, attribution rules | api-integration-expert | ux-designer-apple-hig, ui-designer-apple-liquid-glass, security-expert |
+| S13 | Payments (Stripe Connect) | Connect account types, fees, payouts, webhooks, test mode only until owner sign-off | api-integration-expert | security-expert, data-auth-engineer |
+| S14 | Notifications | Web Push (VAPID, OneSignal), email (Resend), SMS (Twilio); quiet hours, preferences, fallbacks | api-integration-expert | mobile-pwa-expert, ux-designer-apple-hig |
+
+### Claude and GitHub (Agent Console)
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S15 | Claude API | `@anthropic-ai/sdk`, Messages API, models (`claude-opus-5-5` default), streaming events, tool use loop with `strict` tools, effort, prompt caching, refusal and error handling, rate and spend limits | agent-console-engineer | agent-builder, api-integration-expert |
+| S16 | GitHub REST for commits | Fine-grained token (one repo, Contents write), contents API, Git trees → commits → refs (fast-forward only), rate and secondary limits | agent-console-engineer | security-expert, netlify-engineer |
+| S17 | Long-running job design | Background function + Blobs event log + polling; time budgets; idempotency | agent-console-engineer | netlify-engineer, api-integration-expert |
+
+### Security
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S18 | Secrets management | Keys only in Netlify env vars (Functions scope); public vs secret keys; rotation; secret scanning of diffs | security-expert | netlify-engineer, api-integration-expert, agent-console-engineer, data-auth-engineer |
+| S19 | AuthN/AuthZ and web security | Sessions, HttpOnly/SameSite cookies, HMAC, CSRF/Origin checks, CSP and headers, rate limiting, input validation | security-expert | agent-console-engineer, data-auth-engineer, netlify-engineer |
+| S20 | LLM and agent security | Prompt-injection awareness, human approval on full diffs, path allow-lists enforced server-side, least-privilege tools | security-expert | agent-console-engineer, agent-builder, orchestrator |
+| S21 | Privacy | Household photos and addresses as private data; pros see only jobs sent to them; minimal data in push payloads and logs | security-expert | data-auth-engineer, mobile-pwa-expert, ux-designer-apple-hig |
+
+### Front end and PWA
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S22 | Front-end engineering (no build step) | Semantic HTML, modern CSS, plain ES modules, small dependency-free components, performance budgets | mobile-pwa-expert | agent-console-engineer, ui-designer-apple-liquid-glass |
+| S23 | PWA platform | Manifest and installability, scoped service worker (`/app/`), caching strategies, IndexedDB outbox, `capture` camera input, Badging API | mobile-pwa-expert | netlify-engineer, qa-engineer |
+| S24 | iOS and Android platform behaviour | Add to Home Screen, no `beforeinstallprompt` on iOS, push only from installed apps after a tap, WebAPK, when Capacitor or a TWA is needed | mobile-pwa-expert | ux-designer-apple-hig, qa-engineer, software-architect |
+
+### Design
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S25 | Apple Human Interface Guidelines | Navigation patterns (tab bars, sheets), hierarchy, gestures with alternatives, platform conventions, permission timing | ux-designer-apple-hig | ui-designer-apple-liquid-glass, mobile-pwa-expert |
+| S26 | Liquid Glass visual language | Translucent material layers, depth, adaptive tint, motion, **with contrast safeguards** (solid fallbacks, `prefers-reduced-transparency`, `prefers-reduced-motion`) | ui-designer-apple-liquid-glass | mobile-pwa-expert |
+| S27 | Hearthlist design system | Brand tokens (Deep Navy `#1E3A5F`, Hearth Teal `#2A6F7F`…), Inter + DM Serif Display, spacing, radius, voice | ui-designer-apple-liquid-glass | ux-designer-apple-hig, mobile-pwa-expert, agent-console-engineer |
+| S28 | UX research and flows | Journeys for Jessica (create, assign, complete with evidence, hire a pro), the install and permission journey, empty and error states, UX copy | ux-designer-apple-hig | orchestrator, ui-designer-apple-liquid-glass |
+
+### Quality
+
+| ID | Skill | What it means here | Primary | Shared by |
+|---|---|---|---|---|
+| S29 | Accessibility (WCAG 2.2 AA) | Contrast, focus visible and not obscured, 44 px targets, dragging alternatives, accessible auth, screen readers, reduced motion | qa-engineer (testing) and ux-designer-apple-hig (design) | ui-designer-apple-liquid-glass, mobile-pwa-expert, agent-console-engineer |
+| S30 | Test automation | `node --test`, mocked SDK/HTTP, Playwright (device profiles, service workers, `setOffline`), `@axe-core/playwright`, Lighthouse | qa-engineer | mobile-pwa-expert, agent-console-engineer, api-integration-expert, data-auth-engineer |
+| S31 | Security testing | Auth bypass, path-traversal fuzzing of the allow-list, RLS cross-user tests, secret-leak checks in responses | qa-engineer | security-expert, data-auth-engineer |
+| S32 | Observability | Sentry errors, PostHog events (install rate, push opt-in, urgency outcomes), function logs | netlify-engineer | qa-engineer, api-integration-expert, mobile-pwa-expert |
+
+## 3. Each agent's skills
+
+**P** = primary, the team's authority; others = shared.
+
+| Agent | Skills |
+|---|---|
+| `orchestrator` | **P:** S1, S2, S3, S6 · S4, S5, S20, S28 |
+| `agent-builder` | **P:** S5 · S1, S3, S4, S6, S15, S20 |
+| `software-architect` | **P:** S4, S7 · S1, S3, S6, S8, S10, S24 |
+| `api-integration-expert` | **P:** S11, S12, S13, S14 · S1, S2, S4, S6, S8, S10, S15, S17, S18, S30, S32 |
+| `mobile-pwa-expert` | **P:** S22, S23, S24 · S1, S2, S4, S6, S11, S14, S21, S25, S26, S27, S29, S30, S32 |
+| `security-expert` | **P:** S18, S19, S20, S21 · S1, S4, S6, S10, S12, S13, S16, S31 |
+| `agent-console-engineer` | **P:** S15, S16, S17 · S1, S4, S5, S6, S7, S8, S9, S11, S18, S19, S20, S22, S27, S29, S30 |
+| `ui-designer-apple-liquid-glass` (Sable) | **P:** S26, S27 · S1, S2, S4, S6, S12, S22, S25, S28, S29 |
+| `ux-designer-apple-hig` (Wren) | **P:** S25, S28, S29 (design) · S1, S2, S4, S6, S12, S14, S21, S24, S27 |
+| `qa-engineer` | **P:** S29 (testing), S30, S31 · S1, S2, S4, S6, S9, S10, S23, S24, S32 |
+| `netlify-engineer` | **P:** S8, S9, S32 · S1, S4, S6, S7, S16, S17, S18, S19, S23 |
+| `data-auth-engineer` ➕ | **P:** S10 · S1, S4, S6, S7, S13, S18, S19, S21, S30, S31 |
+
+Every skill has exactly one primary owner (S29 is split between design and testing on purpose), and every primary owner has at least one backup who shares the skill.
+
+## 4. How the team works
+
+- **Chain of command.** The owner sets goals and approves every commit in the Agent Console. The orchestrator plans and assigns. Each agent writes only in its own area (section 1).
+- **Reviews before the owner clicks Approve:**
+  - The security expert reviews anything touching keys, auth, RLS, payments, `netlify.toml` or the console.
+  - The QA engineer confirms tests are green.
+  - Wren and Sable sign off on any user-facing screen.
+- **Design handoff.**
+  1. Wren delivers the flow and wireframes, with states and copy.
+  2. Sable adds visual specs and tokens.
+  3. The mobile/PWA expert builds.
+  4. QA runs axe and the device checks.
+- **Liquid Glass and the brand.** Sable's Apple-style glass look must use Hearthlist's tokens and pass WCAG 2.2 AA contrast. Text never sits directly on a translucent layer without a solid or high-opacity backing, and a reduced-transparency fallback is required.
+- **Improving the team.** After each phase gate, the agent-builder reviews where agents struggled (rejected proposals, failed tests, missed rules) and proposes prompt changes. The owner approves them like any other commit.
+- **Shared rules for every agent's prompt.** `CLAUDE.md`, plus the build plan's "Rules for all agents", go into every agent file.
+
+## Sources
+
+- Roles and constraints: [chore-app-agent-build-plan.md](chore-app-agent-build-plan.md), [03-architecture.md](03-architecture.md), [04-agent-console.md](04-agent-console.md), [05-testing-and-accessibility.md](05-testing-and-accessibility.md), `CLAUDE.md`.
+- Agent file format: [Claude Code subagents](https://code.claude.com/docs/en/sub-agents).
+- Design references for Sable and Wren: [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/); Liquid Glass is Apple's 2025 design material, and its HIG pages are the reference when writing their prompts.

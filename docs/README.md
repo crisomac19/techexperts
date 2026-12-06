@@ -21,6 +21,7 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | 03 | [03-architecture.md](03-architecture.md) | Static Netlify site + Netlify Functions + Supabase; function time limits; env vars; data model changes; key flows; phase gates |
 | 04 | [04-agent-console.md](04-agent-console.md) | The in-app Agent Console: listing `.claude/agents`, chatting via a function, propose → Approve → GitHub commit → Netlify redeploy; password gate, fine-grained token, path allow-list, rate limits; long jobs with background functions + Blobs |
 | 05 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test layers, Playwright for PWAs (service workers, offline, devices), axe scans, WCAG 2.2 AA checks, console security tests, real-device checklist |
+| — | [expert-roster.md](expert-roster.md) | The agent team: 12 roles (orchestrator, agent-builder, architect, API, PWA, security, console, Sable, Wren, QA, Netlify, data & auth), one-line jobs, write areas, and a skills matrix showing who shares each skill |
 | 06 | [06-existing-repo-review.md](06-existing-repo-review.md) | What to do with the files already in the repo (keep all; how they fit) |
 
 Other: [design/hearthlist-landing-page-design.html](design/hearthlist-landing-page-design.html), the original landing-page design export (reference only).
