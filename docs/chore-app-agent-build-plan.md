@@ -171,7 +171,7 @@ ID: AU-6
 Task: Browser auth module and owner runbooks
 Owner: supabase-auth-engineer (Iris)
 Inputs: ADR 0002 §1-3; Vera A34-A40; docs/design/flows/auth.md; knowledge/supabase-auth-engineer/examples/01-02
-Output: site/app/js/auth/**, docs/auth/** (Supabase settings, two projects, Google client, exact redirect URLs, signing keys, SMTP, TOTP recovery, first super_admin linking Ada's SQL), tests/auth/*.test.mjs
+Output: site/app/js/auth/**, docs/auth/** (Google client, exact callback URLs per origin, TOTP enrolment and recovery, first super_admin sequence; links to Ada's data-auth-settings.md and SQL, copies no values), tests/auth/*.test.mjs
 Done when: node --test green; next-validation and enumeration cases covered; runbook says what could not be checked without the real project
 Depends on: ADR 0002 accepted
 Reviewers: security-expert, qa-engineer
@@ -265,7 +265,7 @@ Owner-only steps along the way: accept ADR 0002, create the two Supabase project
 Create these accounts before the agents start, using one email for all of them. Phase 1 needs only the first three.
 
 - [ ] GitHub repository for the project
-- [ ] Supabase projects (two: production, and previews/dev with test data): copy the project URL and the **publishable** key only. Use asymmetric JWT signing keys. Create no secret key, and disable the legacy `anon` and `service_role` keys once nothing uses them (D11). Turn on TOTP MFA. Runbook: `docs/auth/` (Iris)
+- [ ] Supabase projects (two: production, and previews/dev with test data): copy the project URL and the **publishable** key only. Use asymmetric JWT signing keys. Create no secret key, and disable the legacy `anon` and `service_role` keys once nothing uses them (D11). Turn on TOTP MFA. Settings: `docs/api/data-auth-settings.md` (Ada); runbooks: `docs/auth/` (Iris)
 - [ ] Google Cloud OAuth client for Continue with Google (secret goes only into the Supabase dashboard)
 - [ ] A dedicated email for the `super_admin` console account, and an authenticator app (D13)
 - [ ] Netlify or Render account for hosting

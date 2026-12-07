@@ -17,6 +17,8 @@ Sources (fetched 2026-12-07, from the supabase/supabase docs source):
 ## What this means for Hearthlist
 
 - `site/app/` ships only `SUPABASE_URL` and the publishable key. Both are public by design; RLS is the protection.
-- The secret key is `SUPABASE_SECRET_KEY` in Netlify env vars (Functions scope). It is used only for the few jobs that must cross households (scheduled reminders, Stripe webhooks), and every such function filters by ids it has verified itself.
-- Use the new `sb_` keys from day one; disable legacy `anon`/`service_role` keys once nothing uses them.
-- A function that acts for a user verifies the user's access token (`getClaims()`) and then queries with that token, so RLS applies, instead of using the secret key.
+- **Owner rule (2026-12-07): no Supabase secret key at all.** No `sb_secret_...` key, no legacy `service_role` key and no legacy JWT secret in the repo, the browser or any Netlify env var. The project needs no secret keys if nothing uses them (API keys page). Disable the legacy `anon` and `service_role` keys once nothing uses them. This supersedes the earlier plan that kept `SUPABASE_SECRET_KEY` in Functions for reminders and webhooks.
+- Netlify env vars are `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (replacing `SUPABASE_ANON_KEY`).
+- A function that acts for a user verifies the user's access token (`getClaims()`, which needs asymmetric signing keys to avoid a network call) and then queries with that token, so RLS applies. `function-auth-guard` has the full rules.
+- Work that has no user token (scheduled reminders, notify fan-out, Stripe webhook, account deletion) uses single-purpose `security definer` functions, Supabase Cron with signed hooks, or the caller's own token: ADR 0002 §8 to §9 and the review §10. Each `security definer` function needs security-expert review.
+- Superseded: any example below or elsewhere that builds a client from `SUPABASE_SECRET_KEY`.

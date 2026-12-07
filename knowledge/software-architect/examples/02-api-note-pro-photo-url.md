@@ -1,13 +1,13 @@
 # Example 2: an API note another agent can build on
 
-What good looks like: written **before** the UI is built, for an agent that hasn't seen the conversation. Every value is concrete, and every error says what the caller should do. This note matches the run-tested function in `knowledge/data-auth-engineer/examples/02-pro-signed-photo-url/`.
+What good looks like: written **before** the UI is built, for an agent that hasn't seen the conversation. Every value is concrete, and every error says what the caller should do. This note matches the run-tested function in `knowledge/data-auth-engineer/examples/02-pro-signed-photo-url/` (rewritten 2026-12-07: no secret key; the function signs as the caller and a Storage policy decides).
 
 ---
 
 # pro-photo-url  (owner: data-auth-engineer)
 
 Path / table: `POST /api/pro-photo-url` (Netlify Function `netlify/functions/pro-photo-url.mjs`)
-Auth: Supabase session, `Authorization: Bearer <access token>`. The caller must be a pro linked to the chore through a `jobs` row.
+Auth: Supabase session, `Authorization: Bearer <access token>`, checked by the app guard (`requireUser`). The caller must be a pro linked to the chore through a `jobs` row; a Storage policy enforces the same link. The function uses only the publishable key plus the caller's token.
 Input (JSON):
 
 | Field | Type | Required | Limits |
@@ -44,7 +44,7 @@ Cache-Control: no-store
 {"url":"https://<project>.supabase.co/storage/v1/object/sign/chore-photos/household/.../before.webp?token=...","expiresIn":300}
 ```
 
-Changed: 2026-12-07 first version.
+Changed: 2026-12-07 first version. 2026-12-07 later: signs as the caller instead of with a secret key (owner rule). Open (security review): a pro's own client could request a longer expiry, so a maximum signed-URL lifetime or `download()` is needed before production.
 
 ---
 

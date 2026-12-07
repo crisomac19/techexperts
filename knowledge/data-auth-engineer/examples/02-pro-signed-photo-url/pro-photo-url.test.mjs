@@ -8,7 +8,7 @@ const PRO = "cccccccc-0000-4000-8000-000000000003", OTHER = "dddddddd-0000-4000-
 const path = `household/${H1}/chore/${C1}/before.webp`;
 
 // A fake that behaves like the RLS from example 01: a pro sees a chore/job only if linked.
-function makeDeps({ links = [[C1, PRO]], signed = [] } = {}) {
+function makeDeps({ links = [[C1, PRO]], signed = [], storagePolicy = true } = {}) {
   const tokens = { "tok-pro": PRO, "tok-other": OTHER };
   return {
     signed,
@@ -25,10 +25,15 @@ function makeDeps({ links = [[C1, PRO]], signed = [] } = {}) {
         return q;
       } };
     },
-    adminStorage: { from: (bucket) => ({ createSignedUrl: async (p, s) => {
-      signed.push({ bucket, p, s });
-      return { data: { signedUrl: `https://example.supabase.co/storage/v1/object/sign/${bucket}/${p}?token=t` } };
-    } }) },
+    // Storage as the caller: the fake storage policy lets a pro sign only photos of chores linked to them.
+    userStorage: (t) => ({ from: (bucket) => ({ createSignedUrl: async (p, s) => {
+      const uid = tokens[t];
+      const cid = /\/chore\/([^/]+)\//.exec(p)?.[1];
+      const allowed = storagePolicy && links.some(([c, pr]) => c === cid && pr === uid);
+      if (!allowed) return { data: null, error: { statusCode: "404", message: "Object not found" } };
+      signed.push({ bucket, p, s, bearer: t });
+      return { data: { signedUrl: `https://example.supabase.co/storage/v1/object/sign/${bucket}/${p}?token=t` }, error: null };
+    } }) }),
   };
 }
 const req = (body, token = "tok-pro", method = "POST") => new Request("https://x/api/pro-photo-url", {
@@ -41,7 +46,21 @@ test("a linked pro gets a 300-second signed URL for the private bucket", async (
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal((await res.json()).expiresIn, 300);
-  assert.deepEqual(deps.signed, [{ bucket: "chore-photos", p: path, s: SIGNED_URL_SECONDS }]);
+  assert.deepEqual(deps.signed, [{ bucket: "chore-photos", p: path, s: SIGNED_URL_SECONDS, bearer: "tok-pro" }]);
+});
+
+test("there is no secret-key client: the only storage client is the caller's, built from their token", async () => {
+  const deps = makeDeps();
+  assert.equal("adminStorage" in deps, false);
+  await handleProPhotoUrl(req({ path }), deps);
+  assert.ok(deps.signed.length === 1 && deps.signed[0].bearer === "tok-pro");
+});
+
+test("if the storage policy refuses the pro, the answer is the same 404 and no URL exists", async () => {
+  const deps = makeDeps({ storagePolicy: false });
+  const res = await handleProPhotoUrl(req({ path }), deps);
+  assert.equal(res.status, 404);
+  assert.equal(deps.signed.length, 0);
 });
 
 test("no token, unknown token, wrong method", async () => {

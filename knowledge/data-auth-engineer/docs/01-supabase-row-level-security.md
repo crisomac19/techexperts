@@ -27,7 +27,7 @@ Sources (fetched 2026-12-07, from the supabase/supabase docs source):
 - `household_members` gets an index on `user_id` (its primary key leads with `household_id`).
 - Pros: a policy on `chores` grants select when a `jobs` row links that chore to `(select auth.uid())`. Pros never get insert, update or delete on household tables.
 - No views in `public` unless `security_invoker = true`.
-- The `service_role` / secret key exists only in Netlify Functions env vars (never in `site/`).
+- No `service_role` or secret key exists anywhere in our code or config (owner rule, 2026-12-07; this replaces "Netlify Functions env vars only"). Where the old design needed RLS bypass, use a single-purpose `security definer` function (see `docs/api/data-profiles.md` for the pattern).
 - See `examples/01-household-rls-pglite/` for a run-tested version of these patterns.
 
 ## Postgres detail worth knowing
