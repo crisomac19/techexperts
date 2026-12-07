@@ -32,13 +32,13 @@ Background functions are available on the Free plan. Free plan: about 125,000 fu
 
 ## Rate limiting (in code, all plans)
 ```js
-export const config = { path: "/api/console/login",
+export const config = { path: "/api/chat",
   rateLimit: { windowLimit: 5, windowSize: 60, aggregateBy: ["ip", "domain"] } };
 ```
 
 ## Rules
 - Validate every input (types, lengths, allowed values) before any external call. Return 400 with a plain message.
-- Authorize: Supabase access token (verify with Supabase) for app endpoints; console session for console endpoints.
+- Authorize with the guards in `netlify/lib/auth/` (`function-auth-guard`): `requireUser` for app endpoints, `requireRole('super_admin')` for console endpoints, `publicRoute` only for listed public ones. Publishable key only; never a Supabase secret key.
 - Read secrets from `process.env`; if missing, log the name (never the value) and return 500 "not configured".
 - `Cache-Control: no-store` on anything user-specific; `X-Content-Type-Options: nosniff`.
 - Timeouts on outbound calls (`AbortSignal.timeout(ms)`) shorter than the function limit.

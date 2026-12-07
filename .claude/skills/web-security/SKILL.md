@@ -19,7 +19,7 @@ metadata:
 - Validate input against an explicit schema; reject unknown fields; cap string lengths and array sizes.
 
 ## Headers
-`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` (or CSP `frame-ancestors 'none'`), `Permissions-Policy` limited to camera (for `/app/`). CSP for `/app/` and `/console/`: `default-src 'self'`, connect-src only to Supabase, OneSignal, Sentry, PostHog as needed; no inline scripts in the console.
+`X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` (or CSP `frame-ancestors 'none'`), `Permissions-Policy` limited to camera (for `/app/`). CSP for `/app/`: `default-src 'self'`, connect-src only to Supabase, OneSignal, Sentry, PostHog as needed. CSP for the console site: `default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` (the exact project host, never `https:` or `*`; no inline or third-party scripts; vendored, pinned supabase-js).
 
 ## CORS
 Same-origin only. Never `Access-Control-Allow-Origin: *` on authenticated endpoints.

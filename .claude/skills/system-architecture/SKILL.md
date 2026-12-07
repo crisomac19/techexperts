@@ -12,17 +12,20 @@ Full version: `docs/03-architecture.md`. Decisions: `docs/decisions.md`.
 ## Shape
 ```
 /          landing page (static, exists)
-/app/      PWA (static + service worker)       ──supabase-js (anon key + RLS)──► Supabase Auth / Postgres / Storage
-/console/  Agent Console (static, gated)
-/api/*     Netlify Functions (all secrets)     ──► Claude, GitHub, Places, OneSignal, Resend, Twilio, Stripe, Cloudinary
+/app/      PWA (static + service worker)       ──supabase-js (publishable key + RLS)──► Supabase Auth / Postgres / Storage
+/api/*     Netlify Functions (provider secrets)  ──► Claude, Places, OneSignal, Resend, Twilio, Stripe, Cloudinary
+console site (own Netlify site and origin): /console/ (empty static shell) + /api/console/* ──► Claude, GitHub
 ```
 No other servers. Netlify Blobs only for console jobs, proposals, counters and audit; app data lives in Supabase.
 
 ## Data-flow rules
-1. Browser → Supabase directly with the **anon key**; RLS decides access.
-2. Anything needing a secret → a Netlify Function. The service-role key is used only in functions, after checking the caller.
-3. Public config (Supabase URL/anon key, OneSignal app id, Stripe publishable key, Maps browser key) comes from `GET /api/public-config`; nothing is committed.
+1. Browser → Supabase directly with the **publishable key** (`sb_publishable_...`); RLS decides access.
+2. Anything needing a provider secret → a Netlify Function. Every function proves the caller (`function-auth-guard`): Bearer token verified with the publishable key, role read from `profiles` as the caller. **No Supabase secret or `service_role` key exists anywhere** (owner rule); work that crossed households uses single-purpose `security definer` RPCs, Supabase Cron with signed hooks, or the caller's own token (ADR 0002 §8 to §9).
+3. Public config (Supabase URL/publishable key, OneSignal app id, Stripe publishable key, Maps browser key) comes from `GET /api/public-config`; nothing is committed.
 4. No build step: plain HTML, CSS and ES modules. Changing that needs an ADR and an update to `CLAUDE.md`.
+
+## Roles
+`profiles.role` is `user` or `super_admin` (platform role, read on every request, never changed by a client). Household role is `household_members.role`; pro status is a `pros` row. Only `super_admin` may use the console, which has its own origin, MFA and `sessionStorage` client (`docs/adr/0002-supabase-auth-and-roles.md`).
 
 ## Repo layout
 `site/app/`, `site/console/`, `netlify/functions/` (one file per endpoint), `netlify/lib/` (shared server code, not functions), `supabase/migrations/`, `supabase/tests/`, `tests/`, `.claude/agents/`, `.claude/skills/`.
