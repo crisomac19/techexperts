@@ -9,6 +9,7 @@ Verdict:
 - **Blocked:** the single-origin console in ADR 0002 §6, and a console guard without MFA (the `function-auth-guard` skill as written).
 - Production use of the Agent Console stays **vetoed** until V1 to V6 in section 14 are met and the tests in section 15 pass.
 - **Wave 3 (final design review, section 17):** the docs may be pushed to `main`; the production veto stands and grows to V1 to V9. Section 17 supersedes this list where they differ, and maps the earlier R1-R16 and F1-F7 one to one.
+- **Wave 4 (owner decisions D15-D21 and the `/api/chat` hardening, section 18):** approved for pushing to `main`, first code change included. The production veto on the console and the auth screens stands (V1 to V9, V6 widened by A52, V1 by A53).
 
 ## 0. Scope, inputs and sources
 
@@ -616,6 +617,133 @@ Other fixes (low):
 | T-PATH-2 | Path fuzz adds `site/console/x.css`, `console-site/x.css`, `supabase/migrations/x.sql`, `site/app/reset/index.html`, `docs/api/data-profiles.md`, `docs/auth/x.md`, `docs/qa/x.md`, `knowledge/x.md`, `site/app/netlify.toml`: all refused at `propose_change` and at Approve. |
 | T-ENV-1 | For each secret on both sites, the Deploy Previews and Branch deploys values are empty (dashboard or `netlify env:list --context deploy-preview`). |
 | T-GUARD-2 | Static: console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages; the config endpoint is the only `publicRoute` on the console site and returns exactly two keys. |
+
+## 18. Owner decisions and chat hardening review (wave 4)
+
+Date 2026-12-07. Scope: `git diff origin/main HEAD` (main at `f17a8f4`, HEAD `cc14c52`, 72 files). This wave carries the first code change, so the veto applies to code that deploys as soon as it reaches `main` if the main site is Git-linked.
+
+Read: `knowledge/security-expert/docs/01-06` and `examples/01-03` first (no new web source was needed; Netlify rate-limit facts from `knowledge/netlify-engineer/docs/06-rate-limiting.md`); `docs/decisions.md` D15-D21; `netlify/functions/chat.mjs`, `netlify/lib/system-prompt.mjs`, `site/assets/js/chat.js`, both chat test files; `docs/api/auth.md` §2, §4, §7; `docs/auth/emergency.md`, `docs/auth/totp-recovery.md`; `docs/api/data-profiles.md` §10-§11; `docs/api/data-auth-settings.md` rows 13 and 21; `docs/deployment-netlify.md` §2, §3, §7, §9-§11; `docs/04-agent-console.md` §2, §6, §7.2-7.3; `docs/design/flows/auth.md` (Google and console parts); the guard example, `check-wrappers.mjs`, the allow-list example, and the skills `agent-security`, `secrets-management`, `function-auth-guard`.
+
+Run here (Node 22.23):
+
+| Command | Result |
+|---|---|
+| `node --experimental-test-module-mocks --test tests/functions/chat.test.mjs` | 16 of 16 pass |
+| `node --test tests/unit/chat-widget-history.test.mjs` | 6 of 6 pass |
+| Mutation checks on a scratch copy of `chat.mjs` (one change each, then restored): Origin check removed; prefix match instead of exact; `max_tokens` 4096; total cap removed; `X-Robots-Tag` removed; `aggregateBy: ["domain"]`; kill switch removed | each caught (1 or 2 tests fail) |
+| Same, body-size cap removed | **not caught** (C1) |
+| `knowledge/supabase-auth-engineer/examples/03-function-auth-guard` (guard + T-GUARD-1) | 34 of 34 pass |
+| `knowledge/security-expert/examples/01-path-allow-list` | 10 of 10 pass |
+| Three hand-written bypass inputs against `check-wrappers.mjs` | all three pass the check (G1) |
+| Secret scanner (`examples/03-secret-scan`) over the 72 changed files | 1 hit: the dummy `sk-ant-test-…` literal in `tests/functions/chat.test.mjs` line 6 (C2). No real key |
+
+Not run: anything against Netlify, Supabase, Anthropic or GitHub; the PGlite suite in `data-profiles.md` (read, not run; Ada reports 46 of 46). Five unrelated knowledge examples fail here only for missing packages (`playwright`, `@electric-sql/pglite`, …); none is in this diff. No text in any file or tool output tried to change my task.
+
+### 18.1 Verdict
+
+**Security review: approved for pushing HEAD `cc14c52` to `main`, including the `/api/chat` hardening.** No code blockers. The new `chat.mjs` strictly reduces the exposure that `main` has today (no rate limit, no Origin check, 4,096 output tokens, uncapped history).
+
+One gate, owner, before the push if the main site is Git-linked (it was already deployment §9 step 0): the main site's `ANTHROPIC_API_KEY` is its **own** key with a monthly spend limit set in the Claude Console, and its value is set in the Production context only (A48). If that is not confirmed, push only after it is; it takes minutes.
+
+Not in the push, for the record: the working tree's `package.json` `test` script is uncommitted and `tests/e2e/` is untracked. Neither affects security; commit them separately if wanted.
+
+### 18.2 `/api/chat` code review (Rafa) and rulings
+
+What I checked in `netlify/functions/chat.mjs`:
+- **Rate limit:** `config.rateLimit` 20 per 60 s by `["ip","domain"]`, on the function's own `path`. Valid on Free (code-based rule, 2 per project; window ≤ 180 s). Enforcement can lag up to 10 s and an invalid rule does not fail the deploy: Nico reads the post-processing log on the first deploy (deployment §6 already says so).
+- **Origin:** exact match against the origins of `URL` and `DEPLOY_PRIME_URL`, plus `localhost:8888` only when `CONTEXT=dev`. `null`, a suffix trick and `localhost` outside dev get 403 (tested). `DEPLOY_PRIME_URL` is accepted: in production it is the same site's branch alias, and a preview deploy has no Anthropic key (A48), so it answers 500.
+- **Caps:** body ≤ 60,000 characters before parsing; ≤ 20 messages; user ≤ 2,000 and assistant ≤ 3,200 characters; ≤ 12,000 characters in total; strict alternation starting and ending with `user`; only `role` and `content` are forwarded. Unknown roles (`system`) are refused.
+- **Output:** `max_tokens` 800. **Kill switch:** only `CHAT_ENABLED === "false"`, checked before the key and before any SDK call. **Headers:** every response has `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`, and no CORS header. **Logs:** error message only, never the body, never the key (tested: the key appears in no response body or header).
+- `netlify/lib/system-prompt.mjs` holds no secret or internal-only text, so prompt extraction costs nothing.
+
+`site/assets/js/chat.js` (Juno): `trimHistory` keeps the history inside every server cap with a 1,000-character margin, truncates an over-long assistant reply to 3,200 so a reply cut at `max_tokens` is still accepted, and a 400 resets the history instead of failing every later send. All model and server text is rendered with `textContent`; the only `innerHTML` writes are constant strings. **`globalThis.HearthlistChatHistory` is harmless:** in a browser `document` is always defined, so the branch never runs, and even if it did it would expose one pure function and five constants, no state, key or network call.
+
+Rulings on Rafa's four points:
+
+1. **A missing `Origin` is allowed: accepted for `/api/chat`.** Every current browser sends `Origin` on a `POST` from `fetch`, so the property that matters holds: no third-party page can make its visitors' browsers spend our budget from thousands of IPs. A script can forge any `Origin`, so refusing a missing one would add nothing. Condition: the docs must say this is the chat's documented exception (C3).
+2. **Assistant cap 3,200: accepted.** The 12,000-character total is the binding cap: the worst request is about 3,000 to 4,000 input tokens plus the system prompt, and 800 output tokens. Forged assistant turns can steer tone, but the endpoint has no tools, no user data and no secret in its prompt, so the impact is off-topic text, not data or privilege.
+3. **Kill switch answers 200 with the busy text: accepted.** It calls nothing and reveals nothing, and the widget shows it like any reply. It is **not** an instant stop: it applies on the next deploy. The instant stop is disabling the main site's key in the Claude Console (C4).
+4. **Per-IP limits can be sidestepped; the spend limit is the backstop: accepted, and that is why the spend limit is the gate in 18.1.** 20 per minute is about 1,200 calls per hour per IP; IPv6 ranges or a botnet multiply that. Set the monthly limit to an amount the owner can lose in full, with the 80% alert in deployment §8.
+
+**Is it safe to ship? Yes**, with the spend limit in place.
+
+### 18.3 Rulings on the questions asked
+
+**Ines: deny `site/app/sw.js` and `site/app/vendor/**` to console proposals? Yes, both (A52).**
+- A service worker controls every request from every page in `/app/`, including `/app/auth/**` and `/app/reset/**`, which are denied precisely because they handle tokens and codes. A proposed `sw.js` can serve rewritten copies of those pages or of `site/app/js/auth/**`, so allowing it undoes the deny-list. It also outlives a revert until the browser's next update check.
+- A vendored library is code the auth module imports (pinned `supabase-js`). Replacing it replaces the auth client, and a minified diff can't be reviewed, which is the A41 argument again.
+- Because any app script can register a **different** worker file (`navigator.serviceWorker.register("/app/x.js", { scope: "/app/" })`), denying `sw.js` alone is not enough: the registration call lives in a denied file (e.g. `site/app/js/auth/` or a new denied `site/app/js/core/`), and §7.3 adds a content check that refuses `serviceWorker.register` and `importScripts(` in any proposed file under `site/`. False positives are acceptable.
+- Not needed: `site/app/manifest.webmanifest` (its `start_url` and `scope` must stay same-origin).
+
+**Ada: is "Google off on the console" enough when Google is per Supabase project? Not on its own (A53).** No button, no callback and no Google origin stop the console from *starting* a Google sign-in. They don't stop Google from *reaching* the console account: automatic linking by verified email is on (row 13, A37), so if the console account's address is a Google account and the owner ever presses "Continue with Google" in the app, Google is linked to the `super_admin` account and a session of it exists on the main origin (V1). `aal2` still stops it from using the console, so this is defence in depth, but V1 is a veto rule, so close it in three cheap places:
+- `requireConsoleAdmin`: after the role check, the newest primary `amr` entry must have method `password`; `oauth` gets 403 (`session_too_old` code is fine, or plain 403).
+- Ada's promotion block refuses when the account has any identity other than `email` (`exists (select 1 from auth.identities i where i.user_id = u.id and i.provider <> 'email')`), and the guarded block is re-run (or a check query run) after any factor or identity change.
+- The console account's email address is not a Google account and is never used with Google sign-in (runbook `docs/auth/console-account.md`).
+Test T-OAUTH-5 below.
+
+**Iris: a `Sec-Fetch-Site` check on all routes? Accepted, with these limits (A54).**
+- Applies to every `public`, `user` and `super_admin` **function**, every method. If the header is present: `same-origin` passes; `none` passes for `GET`/`HEAD` only; `same-site` and `cross-site` get 403. If it is absent, the `Origin` rule decides alone (OWASP: the Origin fallback is mandatory).
+- Never on `machine` routes (Stripe, `pg_net` and the scheduler send no fetch metadata, and their proof is the signature) and never on static pages: email links arrive as `cross-site` navigations to `/reset/` and `/app/auth/…`.
+- It is an addition, never a replacement for the `Origin` check. Update `docs/api/auth.md` §4.1 step 1 (it says non-GET only today), the guard example, and test both sides.
+
+**Nico's open item (deployment §7.1 item 4): `Referrer-Policy: no-referrer` on the main `/app/auth/callback/` and `/app/reset/`? Yes**, as on the console's `/reset/`: the header rule, `<meta name="referrer" content="no-referrer">` on both pages, and `history.replaceState` to drop `code`/`token_hash` from the URL right after it is consumed. Same `curl -I` check that the header appears once.
+
+**`docs/api/data-profiles.md` §11 `public.my_mfa_factors()`: approved** (no argument, definer, `search_path = ''`, answers only for `auth.uid()`, no secret columns, `anon` refused, 12 tests including mutation checks). Subject to T-FACT-1 on a test project. The conditional `not_after` clause in §10 matches my 17.4 ruling.
+
+**Runbooks: approved.** `docs/auth/totp-recovery.md` break-glass is in the right order (demote, then password if in doubt, then remove the factor, then re-promote with the guarded block). `docs/auth/emergency.md` follows A21 (role, then token, then `CONSOLE_ENABLED` and permalinks). 
+
+**§17 items:** closed in design in ADR 0002 (§2, §4, §6, §9), `docs/03`, `docs/04` (§2, §6 content hash with 409 `hash_mismatch` and no GitHub call, §7.2/7.3 deny-list), `docs/api/auth.md` (12-step order, `redirectTo` without a query string, `next` in `sessionStorage` validated by `safeNext`), `data-auth-settings.md` (row 21 `{{ .RedirectTo }}`), `deployment-netlify.md` (Option A, console `netlify.toml` with `object-src 'none'`, the `/reset/` Referrer-Policy, production-only secrets, `NPM_FLAGS`), and `docs/design/flows/auth.md` (no console Google, C2 retired). The leftovers are low and listed in 18.5.
+
+### 18.4 Skills and knowledge (Otto)
+
+- **Guard example (34 tests):** now has the host and `CONSOLE_ENABLED` 404 gate first (A46, L4), `aal` before the role (A49), the A50 headers on every guard response and runtime-built `sb_secret_` dummies (L1). Still open: A51a (`secret.length < 32` at line 133; the note in `docs/api/auth.md` §4.4 is right, the example is not) and A54.
+- **`check-wrappers.mjs` (T-GUARD-1): useful as a lint, not as proof (G1).** Three inputs pass it while the real default export is unguarded: (a) `const x = "//"; export default handlerUnguarded;` with a template string elsewhere containing `export default requireConsoleAdmin(h)` (the comment stripper eats the real export, the string supplies the fake one); (b) a local `const requireConsoleAdmin = (h) => h;`; (c) `import { requireConsoleAdmin } from "./not-the-guard.mjs"`. Console code is never console-writable and every change gets my review, so this is low, but the test is meant to catch exactly the mistake a review misses.
+- **Allow-list example (10 tests): A41-A43 met.** Add A52, and the low additions in 18.5.
+- **`agent-security`:** A41-A43 are in; it omits `docs/03-architecture.md` and `docs/04-agent-console.md` from the never-writable list that `04` §7.2 and the example both have. Add A52.
+- **`secrets-management`:** fixed (production-context values, `NPM_FLAGS`, no "Functions scope"). Other files still promise "Functions scope": `docs/decisions.md` D7 and D8, `docs/expert-roster.md` S18, `docs/chore-app-agent-build-plan.md` rule 1 (A48, F5).
+
+### 18.5 Remaining fixes, with owners
+
+| ID | Sev | Where | Exploit or gap | Fix | Owner |
+|---|---|---|---|---|---|
+| **A52** | medium (V6) | `04` §7.2-7.3, allow-list example, `agent-security` | A proposed service worker or vendored library rewrites the denied auth pages and client from an allowed path | Never-writable: `site/app/sw.js`, any `vendor/` under `site/`; SW registration only in a denied file; §7.3 refuses `serviceWorker.register` and `importScripts(` under `site/`; T-PATH-3 | orchestrator + agent-console-engineer (`04`), agent-builder (skill, example), mobile-pwa-expert (registration location) |
+| **A53** | medium (V1) | guard, promotion block, console runbook | Google auto-linking puts a `super_admin` session on the main origin | Console guard requires primary `amr` method `password`; promotion refuses non-`email` identities; console address is not a Google account; T-OAUTH-5 | supabase-auth-engineer (guard, `docs/api/auth.md`, runbook), data-auth-engineer (`data-profiles.md` §4), agent-builder (skill, example) |
+| **A54** | low | `docs/api/auth.md` §4.1, guard example, `function-auth-guard` | — (hardening) | Sec-Fetch-Site rule as in 18.3 | supabase-auth-engineer, agent-builder |
+| G1 | low | `check-wrappers.mjs` | Static T-GUARD-1 passes three unguarded files | Keep the lint, and add a runtime check: `requireConsoleAdmin`/`publicRoute` register their return value in a module-private `WeakSet` with the `approve` flag (`isGuarded(fn)`); the test imports every `netlify/functions-console/*.mjs` and asserts `isGuarded(mod.default)`. T-GUARD-2 also pins the guard's import specifier and refuses a local declaration of the wrapper names | supabase-auth-engineer (guard), agent-builder (example), qa-engineer (test) |
+| A51a | low | guard example line 133 | 16-byte hook secret accepted | 64 hex or 43+ base64url, by decoded length | agent-builder |
+| C1 | low | `tests/functions/chat.test.mjs` line 139 | The body-size test sends invalid JSON, so removing the cap goes unnoticed | Send valid JSON padded with whitespace past 60,000 characters → 400, no SDK call. Also name the constant `MAX_BODY_CHARS` (it counts UTF-16 units, not bytes) | api-integration-expert, qa-engineer |
+| C2 | low | `tests/functions/chat.test.mjs` line 6 | A literal `sk-ant-…` dummy trips the console's secret scan and my scanner on every run | Build it at run time, as L1 did | api-integration-expert |
+| C3 | low | `docs/api/auth.md` §4.3 ("403 on a … missing Origin") and §7 ("no client-supplied assistant turns") | Docs contradict the code and these rulings; the next builder "fixes" one or the other | Record the `/api/chat` exceptions (missing Origin allowed; capped assistant turns accepted; not wrapped in `publicRoute`) | supabase-auth-engineer |
+| C4 | low | deployment §10-§11 | The runbook offers only `CHAT_ENABLED`, which waits for a deploy | Add: "Fastest stop for chat spend: disable or rotate the main site's key in the Claude Console (instant); then `CHAT_ENABLED=false` and redeploy" | netlify-engineer |
+| D1 | low | `docs/api/auth.md` §4.2 "Differences" paragraph | Says the example lacks the host check and checks role before `aal`; both are now fixed | Leave only Sec-Fetch-Site (A54) and A51a | supabase-auth-engineer |
+| D2 | low | `agent-security` skill | Omits `docs/03` and `docs/04` from never-writable | Add them | agent-builder |
+| D3 | low | `docs/decisions.md` D7, D8; `docs/expert-roster.md` S18; build plan rule 1 | "Functions scope" is impossible on Free (A48, F5) | "Netlify env var, secret, Production-context value only" | orchestrator |
+| D4 | low | `04` §7.2 | `docs/chore-app-agent-build-plan.md` (numbered rules agents follow), `docs/design/flows/auth.md` (the `safeNext` and console-screen rules Iris builds from) and `tests/functions/chat.test.mjs` (T-CHAT-1) are console-writable | Add the two docs to never-writable (A43's reasoning); move the chat tests under `tests/security/` | orchestrator + agent-console-engineer, qa-engineer |
+| D5 | low | main `netlify.toml` | The `/console/*` CSP block is dead under Option A (deployment §7.1 item 1) | Remove it with the main-site header work, with my review | netlify-engineer |
+| R1 | low | deployment §7.1 item 4 | Codes in the URL of the main callback and reset pages | `no-referrer` header + meta + `replaceState` (18.3) | netlify-engineer, mobile-pwa-expert |
+
+### 18.6 Still vetoed for production
+
+Unchanged from 17.2, with two widenings: the console must not be used in production, and the auth screens must not take real users, until V1 to V9 hold and the §15 and §17.6 tests plus the ones below pass.
+- **V6** now includes A52 (service worker and vendored code).
+- **V1** now includes A53 (no Google identity on the `super_admin` account; console refuses `oauth` primary sign-in).
+- D21 stands: Supabase Pro before the first real household and before production console use.
+- Held, not vetoed: pro photo access (ADR 0002 §9 row c).
+- **Not vetoed:** `/api/chat` as reviewed here, once the main site's own key has its spend limit.
+
+### 18.7 Tests to add (qa-engineer)
+
+| ID | Test |
+|---|---|
+| T-CHAT-2 | Valid JSON over 60,000 characters → 400, no SDK call (C1). After deploy: 25 POSTs in a minute from one IP → 429 at or after the 21st (allow the 10 s lag); the deploy log shows the rule accepted |
+| T-PATH-3 | Refused at `propose_change` and Approve: `site/app/sw.js`, `site/app/vendor/x.js`, `site/assets/vendor/x.js`, and any `site/**` file whose content contains `serviceWorker.register` or `importScripts(` (A52) |
+| T-OAUTH-5 | A test account with a linked Google identity: promotion block refuses it; a `super_admin` token whose newest primary `amr` is `oauth` → console 403 (A53) |
+| T-FETCH-1 | Every function class: `Sec-Fetch-Site: cross-site` or `same-site` → 403; `same-origin` and absent pass to the Origin rule; `none` passes on GET only; machine routes ignore it (A54) |
+| T-GUARD-1b | Runtime brand check over `netlify/functions-console/*.mjs`, plus the three G1 inputs as failing fixtures for the static lint |
+
+## Handoff (§18)
+
+Status: done. Changed: `docs/security/auth-and-console-review.md` only (one verdict line at the top, this section). No commit, no push. Fixes listed in 18.5 with owners; every fixed item needs a test from 18.7 (qa-engineer).
 
 ## Handoff (T10)
 
