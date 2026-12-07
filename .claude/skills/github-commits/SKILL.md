@@ -13,7 +13,7 @@ Design: `docs/04-agent-console.md` §6–7. Decisions: **fine-grained personal a
 Fine-grained PAT, resource owner = the repo owner, **Only select repositories → `crisomac19/techexperts`**, Repository permissions: **Contents: Read and write** (Metadata read-only is included). No Workflows, Pull requests, Administration, Secrets or Actions. Expiry ≤ 90 days; rotate. Env var `CONSOLE_GITHUB_TOKEN` on the console site only, secret, **Production-context value only** (A48).
 
 ## Headers
-`Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10`.
+`Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` (GitHub's default, supported until 2028-03-10; `2026-03-10` is newer and also supported; read its breaking-changes list and re-run the commit-flow tests before moving; source: docs.github.com/en/rest/about-the-rest-api/api-versions, checked 2026-12-07).
 
 ## Multi-file commit to main (fast-forward only)
 1. `GET /repos/{o}/{r}/git/ref/heads/main` → head SHA.

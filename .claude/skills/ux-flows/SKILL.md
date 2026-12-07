@@ -24,7 +24,8 @@ The console is for the owner only, on its own origin, reached by a bookmark; not
 1. **C1 Log in** (no mention of agents) then **C3 Set up two-step verification** once (about, then QR code plus a visible setup key, then a 6-digit code), then the owner runs the promotion SQL, so right after C3 she still sees S9 on purpose.
 2. **C4 Enter your code** at every new log in, then the Agents page (only after the server says 200).
 3. **C5 Approve step-up:** every Approve asks for a fresh code in a dialog that shows the proposal title and file count, so the code is never typed blind; bad code keeps the dialog open; session ended or stale proposal keeps the draft.
-4. **Session end:** a status banner 15 minutes before the 12-hour limit, then the log-in screen in "session ended" mode with the draft saved.
+4. **Idle and session end:** after 30 minutes with no pointer, key, scroll or focus event (polling doesn't count) the console signs out locally, with a warning at 25 minutes; a status banner 15 minutes before the 12-hour limit; then the log-in screen in "session ended" mode with the draft saved.
+5. **Factor-change banner:** if a verified authenticator was added or removed, the Agents page shows a banner; the owner's "Got it" is an audited acknowledgement (user id, time, factor ids), a new change raises it again, and an Approve does not clear it.
 One shared code field: label "6-digit code", `type="text"`, `inputmode="numeric"`, `autocomplete="one-time-code"`, one field (never six boxes), paste allowed, never auto-submit.
 
 ## Every screen specifies its states

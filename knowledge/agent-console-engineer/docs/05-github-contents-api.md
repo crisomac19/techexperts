@@ -25,7 +25,7 @@ Sources (fetched 2026-12-07, from GitHub's OpenAPI description `github/rest-api-
 
 - `Authorization: Bearer <token>`
 - `Accept: application/vnd.github+json`
-- `X-GitHub-Api-Version: 2022-11-28`
+- `X-GitHub-Api-Version: 2022-11-28` (the default and still supported until 2028-03-10; `2026-03-10` is the newer supported version. Checked 2026-12-07 at docs.github.com/en/rest/about-the-rest-api/api-versions. Moving needs the breaking-changes list and a re-run of the commit-flow example)
 - `User-Agent: hearthlist-console`
 
 ## What this means for Hearthlist

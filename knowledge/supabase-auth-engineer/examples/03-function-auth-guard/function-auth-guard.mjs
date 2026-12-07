@@ -25,7 +25,7 @@ export const HOOK_MAX_SKEW_S = 5 * 60;      // machine hooks: reject older or fu
 export const LIVENESS_RPC = "session_is_live"; // defined by data-auth-engineer in docs/api/data-profiles.md §10 (answers only for auth.uid())
 
 const body = (status, error, code) => new Response(JSON.stringify(code ? { error, code } : { error }), {
-  status, headers: { "content-type": "application/json", "cache-control": "no-store" },
+  status, headers: { "content-type": "application/json", "cache-control": "no-store", "x-content-type-options": "nosniff", "x-robots-tag": "noindex" }, // A50
 });
 // One body per status. Extra `code` only after the caller proved a valid super_admin identity, so it leaks nothing to others.
 const UNAUTHORIZED = () => body(401, "unauthorized");

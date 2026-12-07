@@ -136,6 +136,18 @@ test("Origin: foreign or missing on a POST -> 403 before any token work; GET wit
   assert.equal((await h.route(get)).status, 200);
 });
 
+test("A50: every guard response (401, 403, 404, 500) carries no-store, nosniff and noindex", async () => {
+  const h = harness();
+  const rs = [await h.route(req()), await h.route(req(bearer("tok-aal1-admin-aaa"))), await harness({ envExtra: { CONSOLE_ENABLED: "no" } }).route(req()),
+    await harness({ publishable: `${SECRET_PREFIX}x` }).route(req(bearer("tok-admin-aaaaaaaa")))];
+  assert.deepEqual(rs.map((r) => r.status), [401, 403, 404, 500]);
+  for (const r of rs) {
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(r.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(r.headers.get("x-robots-tag"), "noindex");
+  }
+});
+
 test("origins are per site: localhost only when CONTEXT=dev", () => {
   assert.deepEqual(originsFor({ URL: "https://a.example" }), ["https://a.example"]);
   assert.deepEqual(originsFor({ URL: "https://a.example", CONTEXT: "production" }), ["https://a.example"]);
