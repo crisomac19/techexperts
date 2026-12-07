@@ -6,6 +6,8 @@ Owner of this note: qa-engineer (Quinn). Date: 2026-12-07. Scope: the Supabase A
 
 **Diff scope.** `git merge-base HEAD origin/main` gave `4a2c930` (initial commit; 246 changed files) when I started and `edc7622` (86 changed files) later, because `origin/main` moved to `edc7622` during the session. I scanned the larger set (246), which contains the smaller one.
 
+**Re-run 2 (owner decisions, ADR 0002 accepted, first code): see `docs/qa/owner-decisions-verification.md`.** I1 to I8 are rechecked there; this note stays as the Re-run 1 record.
+
 ## Verdict
 
 **G-docs: pass with conditions. Ready to push the docs to `main`; not ready to build from them.** Every automated check that can run here passes (see the table). No secret, key or real email is in the diff. The inconsistencies below are all design-doc drift (wrong or stale names and URLs), none blocks a push, but several must be fixed before the auth screens or the console are built (callback URLs, guard form, `GITHUB_TOKEN`, the `is_member` skill example). Vera already lists most of them as F7a to F7g; I confirm which are still open. One of them (the callback URL list) is the kind that turns into a wildcard redirect if nobody fixes it first.
