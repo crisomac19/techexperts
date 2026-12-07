@@ -35,6 +35,14 @@ def check(cfg):
             if name in IGNORED:
                 errors.append(f"{h['for']}: Netlify ignores custom '{name}'")
         rules.setdefault(h["for"], {}).update(values)
+    # Netlify's headers docs don't say how two matching rules that set the SAME header combine,
+    # so a header set on "/*" must not be set again on a path "/*" also matches.
+    for path, values in rules.items():
+        if path == "/*":
+            continue
+        for name in values:
+            if name in rules.get("/*", {}):
+                errors.append(f"{path}: '{name}' is also set on '/*' (combination is undocumented; set it in one rule only)")
     for path, want in REQUIRED.items():
         for name, value in want.items():
             got = rules.get(path, {}).get(name)

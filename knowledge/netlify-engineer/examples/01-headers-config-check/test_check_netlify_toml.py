@@ -33,6 +33,11 @@ class CheckNetlifyToml(unittest.TestCase):
         self.assertTrue(any("frame-ancestors" in e for e in errors))
         self.assertTrue(any("unsafe-inline" in e for e in errors))
 
+    def test_same_header_on_overlapping_paths_fails(self):
+        cfg = self.load()
+        cfg["headers"].append({"for": "/app/*", "values": {"Permissions-Policy": "camera=(self)"}})
+        self.assertTrue(any("also set on '/*'" in e for e in check(cfg)))
+
 
 if __name__ == "__main__":
     unittest.main()

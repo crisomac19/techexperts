@@ -18,6 +18,24 @@
     X-Frame-Options = "DENY"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 
+# The installable app (site/app/): the service worker must never be cached, so updates reach phones.
+[[headers]]
+  for = "/app/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/app/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+
+# The Agent Console (site/console/): never cached, strict CSP, can't be framed.
+[[headers]]
+  for = "/console/*"
+  [headers.values]
+    Cache-Control = "no-store"
+    Content-Security-Policy = "default-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
 [[headers]]
   for = "/assets/fonts/*"
   [headers.values]

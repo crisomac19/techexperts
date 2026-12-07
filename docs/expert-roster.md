@@ -12,18 +12,18 @@ Eleven roles were required. One more was added because the app really needs it (
 
 | # | Agent file (`name`) | Persona | Job, in one line | Writes to (Agent Console allow-list) | Suggested model |
 |---|---|---|---|---|---|
-| 1 | `orchestrator` | | Runs the team: splits the owner's goals into tasks, assigns them, enforces phase gates and the one-owner-per-area rule, and reports progress and decisions to the owner. | `docs/` (plans, decision log) | opus |
-| 2 | `agent-builder` | | Meta agent: writes, reviews and improves the other agents' definitions and prompts based on how they perform, and proposes new agents when a gap appears. `.claude/agents/**` and `.claude/skills/**`, made in Claude Code sessions (not through the console) and approved by the owner; it never edits its own file unasked | opus |
-| 3 | `software-architect` | | Owns the whole-system design: module boundaries, data flow, function list, data model shape, and the trade-offs recorded in `03-architecture.md`. | `docs/` (architecture notes, ADRs) | opus |
-| 4 | `api-integration-expert` | | Builds and maintains every third-party integration (Places, OneSignal, Resend, Twilio, Stripe Connect, Cloudinary) as Netlify Functions with test-mode keys, retries and webhooks. | `netlify/functions/` (non-console), `netlify/lib/` (non-console) | opus |
-| 5 | `mobile-pwa-expert` | | Builds the installable app in `site/app/`: manifest, service worker, offline outbox, camera capture, push subscription, the iOS install flow, and the screens the designers specify. | `site/app/**` | opus |
-| 6 | `security-expert` | | Threat-models and reviews every change for secrets, auth, RLS, the console's guards, token scope and rate limits. Has a veto on anything that touches money, keys or access. | `docs/` (security reviews); review-only on code | opus |
-| 7 | `agent-console-engineer` | | Builds the Agent Console: agent listing, streaming chat and tool loop with the Claude API, proposals, the Approve → GitHub commit → redeploy flow, and background jobs in Blobs, all from Netlify Functions. | `site/console/**`, `netlify/functions/console*`, `netlify/lib/console/**`, **each change approved by the owner and reviewed by security** | opus |
+| 1 | `orchestrator` | **Maren** | Runs the team: splits the owner's goals into tasks, assigns them, enforces phase gates and the one-owner-per-area rule, and reports progress and decisions to the owner. | `docs/` (plans, decision log) | opus |
+| 2 | `agent-builder` | **Otto** | Meta agent: writes, reviews and improves the other agents' definitions and prompts based on how they perform, and proposes new agents when a gap appears. `.claude/agents/**` and `.claude/skills/**`, made in Claude Code sessions (not through the console) and approved by the owner; it never edits its own file unasked | opus |
+| 3 | `software-architect` | **Theo** | Owns the whole-system design: module boundaries, data flow, function list, data model shape, and the trade-offs recorded in `03-architecture.md`. | `docs/` (architecture notes, ADRs) | opus |
+| 4 | `api-integration-expert` | **Rafa** | Builds and maintains every third-party integration (Places, OneSignal, Resend, Twilio, Stripe Connect, Cloudinary) as Netlify Functions with test-mode keys, retries and webhooks. | `netlify/functions/` (non-console), `netlify/lib/` (non-console) | opus |
+| 5 | `mobile-pwa-expert` | **Juno** | Builds the installable app in `site/app/`: manifest, service worker, offline outbox, camera capture, push subscription, the iOS install flow, and the screens the designers specify. | `site/app/**` | opus |
+| 6 | `security-expert` | **Vera** | Threat-models and reviews every change for secrets, auth, RLS, the console's guards, token scope and rate limits. Has a veto on anything that touches money, keys or access. | `docs/` (security reviews); review-only on code | opus |
+| 7 | `agent-console-engineer` | **Ines** | Builds the Agent Console: agent listing, streaming chat and tool loop with the Claude API, proposals, the Approve → GitHub commit → redeploy flow, and background jobs in Blobs, all from Netlify Functions. | `site/console/**`, `netlify/functions/console*`, `netlify/lib/console/**`, **each change approved by the owner and reviewed by security** | opus |
 | 8 | `ui-designer-apple-liquid-glass` | **Sable** | Designs the visual layer in an Apple-style Liquid Glass look (translucent layered surfaces, depth, motion), mapped onto Hearthlist's brand tokens, and delivers component specs and CSS tokens. | `docs/design/**`, `site/app/css/**` | opus |
 | 9 | `ux-designer-apple-hig` | **Wren** | Designs flows, navigation, information architecture and interaction patterns following Apple's Human Interface Guidelines, written for "Jessica" and for the iOS install/permission journey. | `docs/design/**` (flows, wireframes, copy decks) | opus |
-| 10 | `qa-engineer` | | Owns the test suites and release checks: unit, function, RLS, Playwright e2e on phone profiles, axe scans, console security tests and the real-device checklist. Blocks a release when a gate fails. | `tests/**`, `supabase/tests/**` | sonnet |
-| 11 | `netlify-engineer` | | Owns hosting: `netlify.toml`, headers and caching, function config (paths, timeouts, background and scheduled jobs, rate limits), env var scopes, Blobs stores, build hooks and the deploy runbook. | `netlify.toml`, `site/_headers`, `docs/deployment-netlify.md` (**owner approval required**) | sonnet |
-| 12 ➕ | `data-auth-engineer` | | Sole owner of the Supabase schema: migrations, row-level security, Storage policies, auth roles (homeowner and pro), and the shared data-access layer. | `supabase/migrations/**`, `site/app/js/data/**` | opus |
+| 10 | `qa-engineer` | **Quinn** | Owns the test suites and release checks: unit, function, RLS, Playwright e2e on phone profiles, axe scans, console security tests and the real-device checklist. Blocks a release when a gate fails. | `tests/**`, `supabase/tests/**` | sonnet |
+| 11 | `netlify-engineer` | **Nico** | Owns hosting: `netlify.toml`, headers and caching, function config (paths, timeouts, background and scheduled jobs, rate limits), env var scopes, Blobs stores, build hooks and the deploy runbook. | `netlify.toml`, `site/_headers`, `docs/deployment-netlify.md` (**owner approval required**) | sonnet |
+| 12 ➕ | `data-auth-engineer` | **Ada** | Sole owner of the Supabase schema: migrations, row-level security, Storage policies, auth roles (homeowner and pro), and the shared data-access layer. | `supabase/migrations/**`, `site/app/js/data/**` | opus |
 
 ### Why one extra role, and why not more
 
@@ -137,7 +137,7 @@ Each skill ID above is a project skill at `.claude/skills/<folder>/SKILL.md`:
 | S12 | `google-maps-policy` | S28 | `ux-flows` |
 | S13 | `stripe-connect-payments` | S29 | `accessibility-wcag22` |
 | S14 | `notifications` | S30 | `test-automation` |
-| S15 | `claude-api-functions` | S31 | `security-testing` |
+| S15 | `messages-api-functions` | S31 | `security-testing` |
 | S16 | `github-commits` | S32 | `observability` |
 
 ## 3. Each agent's skills

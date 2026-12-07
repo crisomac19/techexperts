@@ -13,6 +13,7 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | [deployment-netlify.md](deployment-netlify.md) | How this repo deploys to Netlify today (manual deploys, env vars, the chat function) |
 | [decisions.md](decisions.md) | **Owner decisions** every agent follows (Supabase, Netlify Free plan, Approve straight to `main`, fine-grained token, no rip-current proxy) and the questions still open |
 | [expert-roster.md](expert-roster.md) and [../knowledge/README.md](../knowledge/README.md) | The agent team, and each agent's knowledge folder (official-doc notes with sources, run-tested examples) |
+| [agent-brains.md](agent-brains.md) | Each agent's first name, model (opus, sonnet or haiku) and why, personality, and knowledge folder |
 
 ## Research set
 

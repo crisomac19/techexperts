@@ -1,5 +1,5 @@
 ---
-name: claude-api-functions
+name: messages-api-functions
 description: "Using the Claude API in Hearthlist's Netlify Functions: official @anthropic-ai/sdk, model IDs and default model, streaming, the tool-use loop with strict tools, effort, prompt caching, stop reasons, errors, rate and spend limits. Use when writing or changing any code that calls Claude."
 metadata:
   roster-id: S15

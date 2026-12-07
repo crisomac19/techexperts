@@ -28,20 +28,22 @@ Hearthlist is a pre-launch app that helps couples and households track home main
 
 Hearthlist is built by a team of Claude Code subagents defined in `.claude/agents/`. Each one preloads its skills from `.claude/skills/` through its `skills:` field.
 
-| Agent | Role |
-|---|---|
-| `orchestrator` | Leads the team: plans, assigns, runs experts, routes handoffs, enforces reviews and phase gates, reports to the owner |
-| `agent-builder` | Meta agent: builds and improves the agents and skills (owner approves) |
-| `software-architect` | System design, ADRs |
-| `api-integration-expert` | Third-party APIs behind Netlify Functions |
-| `mobile-pwa-expert` | The installable app in `site/app/` |
-| `security-expert` | Security reviews, with veto on keys, auth, RLS, payments, headers and the console |
-| `agent-console-engineer` | The Agent Console (Claude API + GitHub commits from Netlify Functions) |
-| `ui-designer-apple-liquid-glass` (Sable) | Visual design, Apple-style Liquid Glass on Hearthlist tokens |
-| `ux-designer-apple-hig` (Wren) | Flows, navigation and UX copy per Apple's HIG |
-| `qa-engineer` | Tests, accessibility scans, gate verdicts |
-| `netlify-engineer` | `netlify.toml`, headers, function config, env vars, deploys |
-| `data-auth-engineer` | Sole owner of the Supabase schema, RLS, storage policies and auth |
+| Agent | Name, model | Role |
+|---|---|---|
+| `orchestrator` | Maren, opus | Leads the team: plans, assigns, runs experts, routes handoffs, enforces reviews and phase gates, reports to the owner |
+| `agent-builder` | Otto, sonnet | Meta agent: builds and improves the agents and skills (owner approves) |
+| `software-architect` | Theo, opus | System design, ADRs |
+| `api-integration-expert` | Rafa, sonnet | Third-party APIs behind Netlify Functions |
+| `mobile-pwa-expert` | Juno, sonnet | The installable app in `site/app/` |
+| `security-expert` | Vera, opus | Security reviews, with veto on keys, auth, RLS, payments, headers and the console |
+| `agent-console-engineer` | Ines, opus | The Agent Console (Claude API + GitHub commits from Netlify Functions) |
+| `ui-designer-apple-liquid-glass` | Sable, sonnet | Visual design, Apple-style Liquid Glass on Hearthlist tokens |
+| `ux-designer-apple-hig` | Wren, sonnet | Flows, navigation and UX copy per Apple's HIG |
+| `qa-engineer` | Quinn, sonnet | Tests, accessibility scans, gate verdicts |
+| `netlify-engineer` | Nico, haiku | `netlify.toml`, headers, function config, env vars, deploys |
+| `data-auth-engineer` | Ada, sonnet | Sole owner of the Supabase schema, RLS, storage policies and auth |
+
+Names, models and personalities: `docs/agent-brains.md`.
 
 How the team works:
 

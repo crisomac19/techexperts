@@ -6,7 +6,7 @@ Source (fetched 2026-12-07): https://platform.claude.com/docs/en/agents-and-tool
 
 - **Concise is key.** "The context window is a public good." At startup only each skill's name and description are loaded; `SKILL.md` loads when relevant; other files only as needed. Assume Claude already knows general things; add only what it doesn't.
 - **Degrees of freedom:** match specificity to fragility. High freedom (prose heuristics) when many approaches are valid; low freedom (exact scripts, exact commands) when operations are fragile.
-- **Naming** (Agent Skills spec): `name` max 64 characters, lowercase letters, numbers and hyphens, no XML tags, no reserved words `anthropic` or `claude`. Gerund form is suggested ("processing-pdfs"). Claude Code itself only reserves `synced` and `anthropic-skills` (https://code.claude.com/docs/en/skills), so our `claude-api-functions` loads fine there; rename it only if skills are ever uploaded through the Agent Skills API.
+- **Naming** (Agent Skills spec): `name` max 64 characters, lowercase letters, numbers and hyphens, no XML tags, no reserved words `anthropic` or `claude`. Gerund form is suggested ("processing-pdfs"). Claude Code itself only reserves `synced` and `anthropic-skills` (https://code.claude.com/docs/en/skills), so a name containing `claude` would still load there. We renamed ours anyway (`claude-api-functions` became `messages-api-functions`, 2026-12-07) so the skills stay portable.
 - **Description:** non-empty, max 1,024 characters, no XML tags. "Always write in third person." Include both what it does and when to use it. Claude picks among "potentially 100+" skills from this field alone.
 - **Progressive disclosure:**
   - keep the `SKILL.md` body "under 500 lines";

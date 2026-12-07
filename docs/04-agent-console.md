@@ -82,7 +82,7 @@ We're on the Netlify **Free plan** (decision D5). Netlify's built-in **site-wide
 
 `POST /api/console/chat { agent, messages }` →
 
-- `system` = the agent's body, **plus the content of every skill in its `skills:` list** (from `.claude/skills/<name>/SKILL.md`, frontmatter removed), plus a fixed console preamble. The preamble covers: this is the Hearthlist repo; the rules in `CLAUDE.md`; you can only **propose** changes; paths outside the allow-list will be refused.
+- `system` = the agent's body, **plus the content of every skill in its `skills:` list** (from `.claude/skills/<name>/SKILL.md`, frontmatter removed), **plus every file in `knowledge/<agent-name>/`** (each wrapped and labelled as reference data, per OWASP LLM01 "segregate and identify external content"; agent files tell agents to read their knowledge first), plus a fixed console preamble. Use the agent's `model:` field as the model for its runs. `knowledge/` stays on the proposal deny-list: console agents read it but can't change it. The preamble covers: this is the Hearthlist repo; the rules in `CLAUDE.md`; you can only **propose** changes; paths outside the allow-list will be refused.
 - `model` = the mapped model; `max_tokens` sized so a reply fits within 60 s; `output_config.effort` from the agent's `effort` if set.
 - Stream text back exactly like `chat.mjs` does (`client.beta.messages.stream`, forwarding `text_delta` events).
 

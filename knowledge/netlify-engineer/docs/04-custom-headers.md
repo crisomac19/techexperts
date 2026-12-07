@@ -14,11 +14,11 @@ Source (fetched 2026-12-07): Custom headers: https://docs.netlify.com/manage/rou
 
 ## What this means for Hearthlist
 
-- `netlify.toml` already sets `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy` for `/*`, plus immutable caching for fonts.
+- `netlify.toml` already sets `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy` for `/*`, plus immutable caching for fonts, `no-cache` on `/app/sw.js`, the manifest MIME type, and `no-store` with a strict CSP on `/console/*` (added 2026-12-07).
 - Add these blocks:
   - `/app/sw.js`: `Cache-Control: no-cache`, so the browser always checks for a new worker. No `Service-Worker-Allowed` header is needed: the worker sits in `/app/`, so its default scope is already `/app/`;
   - `/app/manifest.webmanifest`: `Content-Type: application/manifest+json`;
   - `/console/*`: a strict CSP (security-expert `docs/05`) and `Cache-Control: no-store`.
-- `Permissions-Policy` must allow `camera=(self)` on `/app/*` once photo capture uses `getUserMedia`. A file input with `capture` doesn't need it.
+- If photo capture ever uses `getUserMedia`, the app needs `camera=(self)`. Don't add a second `Permissions-Policy` rule on `/app/*`: these docs don't say how two matching rules for the same header combine. Instead, move the restrictive rule off `/*` onto the landing-page paths. A file input with `capture` is expected not to need it (confirm on devices).
 - Function responses (`/api/*`) set `Cache-Control: no-store` and `X-Content-Type-Options` themselves.
 - Example: `examples/01-headers-config-check/` checks these rules against `netlify.toml`.

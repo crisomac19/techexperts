@@ -1,7 +1,7 @@
 # OWASP: LLM prompt injection prevention
 
 Source (fetched 2026-12-07): https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html
-Related, not fetched for this note: OWASP Top 10 for LLM Applications, LLM01 Prompt Injection: https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+Also (fetched 2026-12-07): OWASP Top 10 for LLM Applications 2025, LLM01 Prompt Injection: https://genai.owasp.org/llmrisk/llm01-prompt-injection/ (see the section at the end)
 
 ## What the cheat sheet says
 
@@ -34,3 +34,22 @@ Related, not fetched for this note: OWASP Top 10 for LLM Applications, LLM01 Pro
   - the secret scan;
   - no access to `.claude/`, `netlify/`, `netlify.toml`, `.github/` or `knowledge/`. Agents can't edit their own prompts or guards.
 - The GitHub token can't do anything but Contents on one repo (`06-github-fine-grained-pat.md`).
+
+## OWASP LLM01:2025 Prompt Injection (Top 10 entry)
+
+- Injected input "do[es] not need to be human-visible/readable, as long as the content is parsed by the model". RAG and fine-tuning "do not fully mitigate" it, and "it is unclear if there are fool-proof methods of prevention".
+- **Indirect injection** comes from external sources "such as websites or files". Impact depends on "the agency with which the model is architected": disclosure, unauthorized access to functions the LLM can call, executing commands in connected systems.
+- The seven mitigations:
+  1. constrain model behaviour in the system prompt;
+  2. define output formats and "use deterministic code to validate adherence";
+  3. input and output filtering;
+  4. **least privilege**: give the application its own API tokens and "handle these functions in code rather than providing them to the model";
+  5. **"Require human approval for high-risk actions"**;
+  6. segregate and clearly mark untrusted external content;
+  7. adversarial testing, "treating the model as an untrusted user".
+- Scenario 4 matches our risk directly: someone modifies a document in a repository the model reads, and its instructions change the output.
+
+**For the Agent Console:**
+- Mitigations 2, 4 and 5 are already the design: proposals are validated by code (`examples/01-path-allow-list/`, `03-secret-scan/`), the GitHub token stays in the function, and the owner approves the full diff.
+- Mitigation 6 is why repo files, `knowledge/` included, are wrapped as data when the console loads them into a prompt.
+- Mitigation 7 belongs in QA's console security tests.

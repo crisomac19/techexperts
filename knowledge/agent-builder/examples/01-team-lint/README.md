@@ -33,5 +33,5 @@ node knowledge/agent-builder/examples/01-team-lint/lint-team.mjs .
 Verified 2026-12-07 on Node 22: 4 of 4 tests pass (on throwaway repos built in a temp folder).
 
 Against this repo:
-- **Before** the "Before you answer" sections were added: 12 problems (one per agent) and 1 warning (`claude-api-functions`).
-- **After:** `team lint: OK` with the same warning. The final output is recorded in the commit that added this folder.
+- **Before** the "Before you answer" sections were added: 12 problems (one per agent) and 1 warning (the skill then named `claude-api-functions`).
+- **After** adding the sections and renaming that skill to `messages-api-functions`: `team lint: OK` with no warnings.
