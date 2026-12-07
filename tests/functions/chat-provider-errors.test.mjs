@@ -3,7 +3,7 @@
 import { test, mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-const FAKE_KEY = "sk-ant-test-" + "FAKE_KEY-KEY-VALUE"; // built at run time so a repo-wide prefix grep does not match the literal
+const FAKE_KEY = ["sk", "ant", "test", "FAKE_KEY", "KEY", "VALUE"].join("-"); // built at run time: no key-shaped literal in the repo
 let behaviour; // { chunks, stop_reason } or { throwOn: Error }
 
 class FakeAnthropic {

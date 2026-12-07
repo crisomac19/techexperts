@@ -3,7 +3,7 @@
 import { test, mock, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 
-const SECRET = "sk-ant-test-SECRET-KEY-VALUE";
+const SECRET = ["sk", "ant", "test", "SECRET", "KEY", "VALUE"].join("-"); // built at run time: no key-shaped literal in the repo
 const calls = [];
 let reply = ["Hello ", "there."];
 

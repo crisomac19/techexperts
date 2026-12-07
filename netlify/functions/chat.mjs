@@ -20,7 +20,7 @@ const MAX_CHARS = 2000; // per user message; keep in sync with site/assets/js/ch
 // when the widget sends it back as history. Normal replies (2 to 5 sentences) are far shorter.
 const MAX_ASSISTANT_CHARS = 3200;
 const MAX_TOTAL_CHARS = 12000; // whole conversation, all roles
-const MAX_BODY_BYTES = 60000; // raw request body, checked before parsing
+const MAX_BODY_CHARS = 60000; // raw request body, checked before parsing
 const MAX_OUTPUT_TOKENS = 800; // the prompt asks for 2 to 5 sentences
 const BUSY_MESSAGE = "The helper is busy right now. Please try again in a minute.";
 
@@ -99,7 +99,7 @@ export default async (req) => {
   let body;
   try {
     const raw = await req.text();
-    if (raw.length > MAX_BODY_BYTES) return json(400, { error: "That request is too large." });
+    if (raw.length > MAX_BODY_CHARS) return json(400, { error: "That request is too large." });
     body = JSON.parse(raw);
   } catch {
     return json(400, { error: "Invalid request." });
