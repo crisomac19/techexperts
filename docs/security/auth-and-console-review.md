@@ -10,6 +10,7 @@ Verdict:
 - Production use of the Agent Console stays **vetoed** until V1 to V6 in section 14 are met and the tests in section 15 pass.
 - **Wave 3 (final design review, section 17):** the docs may be pushed to `main`; the production veto stands and grows to V1 to V9. Section 17 supersedes this list where they differ, and maps the earlier R1-R16 and F1-F7 one to one.
 - **Wave 4 (owner decisions D15-D21 and the `/api/chat` hardening, section 18):** approved for pushing to `main`, first code change included. The production veto on the console and the auth screens stands (V1 to V9, V6 widened by A52, V1 by A53).
+- **Round 2 (D22, D23, A33/A53/A54/A52 and the chat `Sec-Fetch-Site` check, section 19):** approved for fast-forwarding `main` to `065aaec`. No veto on the push. Rulings (a) to (d) and one new medium (A52b) are in section 19; the production veto stands, with V6 widened by A52b.
 
 ## 0. Scope, inputs and sources
 
@@ -740,6 +741,97 @@ Unchanged from 17.2, with two widenings: the console must not be used in product
 | T-OAUTH-5 | A test account with a linked Google identity: promotion block refuses it; a `super_admin` token whose newest primary `amr` is `oauth` → console 403 (A53) |
 | T-FETCH-1 | Every function class: `Sec-Fetch-Site: cross-site` or `same-site` → 403; `same-origin` and absent pass to the Origin rule; `none` passes on GET only; machine routes ignore it (A54) |
 | T-GUARD-1b | Runtime brand check over `netlify/functions-console/*.mjs`, plus the three G1 inputs as failing fixtures for the static lint |
+
+## 19. Round 2 review (D22, D23, A33, A52 to A54)
+
+Date 2026-12-07. Scope: `git diff c72fa7b 065aaec -- . ':!*.pyc'` (45 files, branch `claude/brave-dijkstra-3reuyq`). Quinn's uncommitted edit to `docs/qa/owner-decisions-verification.md` came in while I worked and is not part of this review. Read first: `knowledge/security-expert/docs/01-06` and `examples/01-03`. Source checked for this round: Supabase "Auth identities" (https://supabase.com/docs/guides/auth/identities, updated 2026-11-24, fetched 2026-12-07). Everything else is from the knowledge files or the earlier sections.
+
+| Command (Node 22.23, Python 3) | Result |
+|---|---|
+| `node --experimental-test-module-mocks --test tests/functions/*.test.mjs` | 28 of 28 pass |
+| guard example `03-function-auth-guard/*.test.mjs` | 53 of 53 pass |
+| `knowledge/security-expert/examples/*/*.test.mjs` | 20 of 20 pass |
+| header checker: unittest, and `check_netlify_toml.py netlify.toml` | 12 of 12, `OK` |
+| Mutations on scratch copies, each restored: chat `Sec-Fetch-Site` removed; chat `none` allowed on POST; guard `Sec-Fetch-Site` removed; A33 check removed; UUID filter removed; `oauth` refusal removed; tie allowed; hook-secret regex loosened | each caught (1 to 4 tests fail) |
+| Allow-list example with `navigator.serviceWorker?.register(...)`, an aliased `s.register(...)`, and a new `site/app/x-sw.js` with only a `fetch` handler | **all three accepted** (A52b below) |
+| Secret scan (`examples/03-secret-scan`) over the 45 changed files, plus a prefix grep of the added lines | no findings |
+
+Not run: anything against Netlify, Supabase, Anthropic or GitHub; Ada's PGlite suite (read, not run). No text in any file or tool output tried to change my task.
+
+### 19.1 Verdict
+
+**Security review: approved for fast-forwarding `main` to `065aaec`. I do not veto the push.**
+- **`chat.mjs` (A54):** the check is in the right place (after the method, before the kill switch, the key and the body), it trims and lower-cases, refuses `same-site`, `cross-site` and unknown values, allows `none` only on GET or HEAD, and is added to the Origin rule, never instead of it. It only narrows what `main` serves today. C1, C2 and N4 are closed (`MAX_BODY_CHARS`, dummies built at run time).
+- **D23 means this push goes live as soon as it lands** if the main site is Git-linked. The 18.1 gate still applies: the main site has its **own** `ANTHROPIC_API_KEY` with a monthly spend limit, value in Production only. If the owner has not confirmed it yet, confirm it first.
+- **Root `netlify.toml`:** removing the dead `/console/*` block is right (D5 closed; `site/console/` does not exist). The two `no-referrer` rules are approved (R1). Netlify does not document how two rules that set the same header combine, so the R1 `curl -I` check after deploy must show `no-referrer` as the only value or the last one on both paths.
+- **D22 / A33:** the example fails closed (unset, empty, commas only, or non-UUID entries all give 403) and checks the list after the role, so it reveals nothing. Approved.
+- **A53, Ada's promotion block:** approved. Supabase's identity object has `user_id` and `provider`, and `provider_id` is the `auth.users` id "for `email` and `phone`". So the `'email'` value and the column names match the documentation. That is still the API object, not the table, so the `select provider, user_id from auth.identities limit 5;` check on a test project stays required (T-OAUTH-5). A user with no identity rows passes the check, which is correct: no Google.
+- **Header checker, skills, allow-list example (A52, D2, D4):** approved, with A52b.
+- **Landing page:** contrast, an accessible name and caption changes only. No new script, `innerHTML` with data, or third-party resource.
+- **Production veto:** unchanged (V1 to V9, 18.6). V6 now also covers A52b.
+
+### 19.2 Rulings on the four questions
+
+**(a) Mixed `amr`: refuse if any `oauth` entry exists.** The "newest primary entry decides" rule is replaced. The console guard now requires both of these:
+- no `amr` entry has method `oauth`;
+- at least one entry has method `password`.
+
+The 12 h limit is measured from the newest `password` entry. Otherwise 403 with no `code`, and `session_too_old` as before.
+
+Why:
+- The newest-wins rule is only safe if we know when Supabase adds a `password` entry to a session that started with Google (re-authentication, linking, a password update). We have not checked that, and it may differ between versions.
+- A legitimate console session never contains `oauth`. The promotion block refuses any account with a Google identity, and the console has no Google button. So the stricter rule costs nothing and fails closed. An `oauth` entry in a `super_admin` session is an anomaly, not a case to handle.
+- The tie case goes away.
+
+The example's test `tok-oauth-mixed-aa` (older `oauth`, newer `password` → 200) must become 403.
+
+**(b) HMAC key: use the 32 decoded bytes, not the 64-character string as UTF-8.**
+- The format stays exactly 64 hex characters (A51a). Generate it with `openssl rand -hex 32`.
+- Node: `createHmac("sha256", Buffer.from(secret, "hex"))`.
+- Postgres sender: `encode(extensions.hmac(convert_to(ts || '.' || body, 'UTF8'), decode(secret, 'hex'), 'sha256'), 'hex')`, signing exactly the bytes it sends.
+
+Both forms carry the same 256 bits, so this is not about strength. It is about agreement between the two sides. In UTF-8 form, `ABCD…` and `abcd…` are different keys, so a case change when pasting into Vault or Netlify breaks the hooks without any visible error. Decoded bytes match the "32 random bytes" in every doc. The base64url alternative in `docs/api/auth.md` §4.4 is dropped: one format, one parser.
+
+Both sides must pass this known-answer vector (computed here with Node):
+- key (hex) `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f`
+- message `1700000000.{"id":"00000000-0000-4000-8000-000000000001"}`
+- expected HMAC-SHA256 (hex) `615af396ae352fa970626ecaa409da717660aa3d1185599e3ff368cce5df2ca9`
+
+The UTF-8-string form gives `76bf7ac9…2a82`, so a test catches the wrong form (T-HOOK-2).
+
+**(c) `site/push/**`: yes, add it to the A52 never-writable list.**
+- Today it is already out of reach, so there is no exploit now: it is outside `ALLOWED_PREFIXES`, and the OneSignal worker contains `importScripts(`, which the content check refuses.
+- It belongs on the list anyway. It is a service worker that loads third-party code and controls the notifications users see and the URLs those notifications open.
+- The deny-list has to hold even if someone later widens the allowed prefixes to `site/`.
+
+**(d) Allow-list unset: only an `aal2` `super_admin` sees the 403, and earlier steps still answer 401 or 404. Accepted.** That order is the point (A49). The empty-list state is visible only to someone who has already proven the role. Its 403 body is the same as a wrong role's, so nobody learns whether the list exists. The config route staying 200 is fine: it returns only public values.
+
+One low addition, for diagnosis without leaking: when the parsed list is empty, the guard logs one line, `console allow-list empty or invalid`. The log has no ids and no value, so the owner can tell "variable missing" from "wrong role" in the function log.
+
+### 19.3 New finding
+
+| ID | Sev | Where | Exploit | Fix | Owner |
+|---|---|---|---|---|---|
+| **A52b** | medium (V6; not blocking this push, because no console or app exists) | `allow-list.mjs` `FORBIDDEN_CONTENT`; `docs/04-agent-console.md` §7.3; `agent-security` skill item 5 | The A52 content check is a regex, and two cheap rewrites get past it. `navigator.serviceWorker?.register("/app/x-sw.js", { scope: "/app/" })` (optional chaining) and `const s = navigator.serviceWorker; s.register(...)` both pass. The worker file itself needs neither token: a new `site/app/x-sw.js` with a `fetch` handler that calls `respondWith` passes. A two-file proposal therefore installs a worker that serves rewritten `/app/auth/**` pages, which is exactly what A52 exists to stop. The full-diff review is the only remaining wall. | (1) Under `site/`, refuse any file containing the bare tokens `serviceworker`, `importscripts` or `respondwith` (case-insensitive, any context). False positives are acceptable. (2) The structural wall, which a regex cannot give: every HTML document the main site serves gets a header CSP whose `worker-src` lists exactly `https://<main-host>/app/sw.js` and the OneSignal worker URL. It is set in `netlify.toml`, which agents can never write, and does not rely on undocumented header merging. Nico designs it with my review when `/app/` ships. (3) T-PATH-3 gets the three inputs above. | agent-builder (example, skill), agent-console-engineer (`04` §7.3), netlify-engineer (CSP), qa-engineer (test) |
+
+Low documentation drift, all in `docs/api/auth.md`:
+- line 162 still allows base64url and says "by decoded length" (see (b));
+- line 222 still says "Not in the example guard yet" for `CONSOLE_ADMIN_USER_IDS`;
+- lines 134 and 222 cite "owner decision 9" where `docs/decisions.md` has D22. The ADR's "owner decision 10" should likewise read D23.
+
+### 19.4 Tests to add or change (qa-engineer)
+
+| ID | Test |
+|---|---|
+| T-OAUTH-5 (changed) | `super_admin` token with `oauth` anywhere in `amr` → 403, whatever the timestamps (older `oauth` plus newer `password` included); `password` + `totp` → 200; no `password` entry → 403 |
+| T-HOOK-2 | The 19.2 (b) vector, in the guard test and in Ada's sender SQL test: the expected hex matches; an uppercase copy of the secret still verifies; the UTF-8-string form is refused |
+| T-PATH-3 (extended) | Refused: `site/push/onesignal/OneSignalSDKWorker.js`; any `site/**` file containing `serviceWorker?.register`, an aliased `.register` after `serviceWorker`, or `respondWith` |
+| T-CSP-W1 | After the `/app/` CSP ships: every HTML document on the main site carries `worker-src` with exactly the two worker URLs; registering any other script as a worker fails in Chromium |
+| T-A33-LOG | `CONSOLE_ADMIN_USER_IDS` unset → 403 and exactly one log line without values |
+
+## Handoff (§19)
+
+Status: done. Changed: `docs/security/auth-and-console-review.md` only (one verdict line at the top, this section). No commit, no push.
 
 ## Handoff (§18)
 
