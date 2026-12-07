@@ -1,10 +1,11 @@
-# Example 1: the target `netlify.toml`, with a checker
+# Example 1: the target `netlify.toml` files, with a checker
 
-`netlify.toml` shows the headers the app and console need (`docs/04-custom-headers.md`):
+Two sample files, one per Netlify site (Option A): `netlify.toml` (the main site, root file) and `console-netlify.toml` (the console site's own `console-site/netlify.toml`). Together they show the headers the app and console need (`docs/04-custom-headers.md`):
 - service worker never cached;
 - manifest MIME type;
-- console: `no-store` and a strict CSP;
-- each header set in only one matching rule.
+- main site: `no-referrer` on `/app/auth/callback/*` and `/app/reset/*` (their URLs carry a code or `token_hash`), and no `/console/*` rule at all;
+- console site: `no-store`, `noindex`, COOP `same-origin` and a strict CSP on `/*`, `no-referrer` on `/reset/`;
+- each header set in only one matching rule, with one documented exception per file: the `no-referrer` rules above, which overlap the `/*` `Referrer-Policy` on purpose.
 
 It keeps the CLAUDE.md hosting rules: publish `site`, functions in `netlify/functions`, no build command.
 
@@ -12,14 +13,15 @@ It keeps the CLAUDE.md hosting rules: publish `site`, functions in `netlify/func
 - the build settings;
 - no env vars in the TOML (functions can't read them, and they'd be committed);
 - no headers Netlify ignores (`Set-Cookie`, `Location`, ...);
-- required headers per path;
+- required headers per path (root profile: no longer `/console/*`; it must be absent, D5; the two `no-referrer` rules are required, R1);
 - a header set on `/*` is not set again on a more specific path: Netlify's headers docs don't say how two matching rules for the same header combine;
-- the CSP must have `default-src 'self'` and `frame-ancestors 'none'`, with no `unsafe-inline`.
+- console profile: the CSP must have `default-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, no `unsafe-inline` or `unsafe-eval`, and `connect-src` with exact hosts only.
 
-Run it against the live file before every config change:
+Run it against each live file before every config change (`--profile root` is the default):
 
 ```bash
 python3 knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py netlify.toml
+python3 knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py --profile console console-site/netlify.toml
 ```
 
 Run the tests:
@@ -28,10 +30,10 @@ Run the tests:
 cd knowledge/netlify-engineer/examples/01-headers-config-check && python3 -m unittest -v
 ```
 
-Verified 2026-12-07 with Python 3: 4 of 4 tests pass, and the live root `netlify.toml` passes the checker (`OK`) since the `/app/` and `/console/` rules were added.
+Verified 2026-12-07 with Python 3: 12 of 12 tests pass (one skips if the repo's root file is absent), and the live root `netlify.toml` prints `OK` after Nico removed `/console/*` and added the two `no-referrer` rules. The console profile is tested on `console-netlify.toml` (the sample of `docs/deployment-netlify.md` section 7.2); `console-site/netlify.toml` does not exist yet, so run the console profile on it when it does. Mutation checks, each caught by a test: allow any overlap, drop the `/console/*` refusal, stop requiring the `/app/reset/*` rule, drop `object-src` from the console CSP check.
 
 Camera: `/*` sends `Permissions-Policy: camera=()`. The app takes photos with `<input type="file" accept="image/*" capture>`, which opens the phone's camera as a file picker. We expect that Permissions-Policy (which governs in-page APIs such as `getUserMedia`) doesn't block it, but this is **not verified**: QA checks it on a real iPhone and Android before G2. If it is blocked, move `Permissions-Policy` from `/*` to the landing-page paths only, rather than overriding it under `/app/*`.
 
 HSTS is left out of the target: Netlify serves HTTPS, and `includeSubDomains` on the owner's custom domain is a decision for the owner and the security expert.
 
-Against today's root `netlify.toml`, the checker reports the `/app/` and `/console/` rules as missing. That's expected: those folders don't exist yet.
+The `no-referrer` overlap is the one place the checker accepts the same header on `/*` and a longer path. Netlify's docs don't say how the two combine; the rule is allowed only with the value `no-referrer` on exactly those paths (deployment section 7.1 item 4; if two values merge, browsers keep the last valid token). After a deploy, `curl -I` on `/app/reset/` must show the header once.

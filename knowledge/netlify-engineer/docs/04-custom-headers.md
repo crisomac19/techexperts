@@ -14,11 +14,11 @@ Source (fetched 2026-12-07): Custom headers: https://docs.netlify.com/manage/rou
 
 ## What this means for Hearthlist
 
-- `netlify.toml` already sets `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy` for `/*`, plus immutable caching for fonts, `no-cache` on `/app/sw.js`, the manifest MIME type, and `no-store` with a strict CSP on `/console/*` (added 2026-12-07).
+- `netlify.toml` already sets `nosniff`, `Referrer-Policy`, `X-Frame-Options: DENY` and `Permissions-Policy` for `/*`, plus immutable caching for fonts, `no-cache` on `/app/sw.js`, the manifest MIME type, and `Referrer-Policy: no-referrer` on `/app/auth/callback/*` and `/app/reset/*` (their URLs carry a code or `token_hash`; this deliberately overlaps the `/*` value). It has **no `/console/*` rule**: under Option A the console is its own Netlify site, and its `no-store`, `noindex`, COOP and strict CSP live in `console-site/netlify.toml` (see `docs/deployment-netlify.md` section 7.2).
 - Add these blocks:
   - `/app/sw.js`: `Cache-Control: no-cache`, so the browser always checks for a new worker. No `Service-Worker-Allowed` header is needed: the worker sits in `/app/`, so its default scope is already `/app/`;
   - `/app/manifest.webmanifest`: `Content-Type: application/manifest+json`;
-  - `/console/*`: a strict CSP (security-expert `docs/05`) and `Cache-Control: no-store`.
+  - console site (`console-site/netlify.toml`, not the root file): a strict CSP (security-expert `docs/05`) and `Cache-Control: no-store` on `/*`.
 - If photo capture ever uses `getUserMedia`, the app needs `camera=(self)`. Don't add a second `Permissions-Policy` rule on `/app/*`: these docs don't say how two matching rules for the same header combine. Instead, move the restrictive rule off `/*` onto the landing-page paths. A file input with `capture` is expected not to need it (confirm on devices).
 - Function responses (`/api/*`) set `Cache-Control: no-store` and `X-Content-Type-Options` themselves.
-- Example: `examples/01-headers-config-check/` checks these rules against `netlify.toml`.
+- Example: `examples/01-headers-config-check/` checks these rules against the root `netlify.toml` (default profile) and `console-site/netlify.toml` (`--profile console`).

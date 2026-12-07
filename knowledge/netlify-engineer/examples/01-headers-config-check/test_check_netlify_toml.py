@@ -1,18 +1,27 @@
 import pathlib
+import subprocess
+import sys
 import tomllib
 import unittest
 
 from check_netlify_toml import check
 
 HERE = pathlib.Path(__file__).parent
+REPO_ROOT_TOML = HERE.parents[3] / "netlify.toml"
 
 
 class CheckNetlifyToml(unittest.TestCase):
-    def load(self):
-        return tomllib.loads((HERE / "netlify.toml").read_text())
+    def load(self, name="netlify.toml"):
+        return tomllib.loads((HERE / name).read_text())
+
+    def rule(self, cfg, path):
+        return next(h for h in cfg["headers"] if h["for"] == path)
 
     def test_target_config_passes(self):
         self.assertEqual(check(self.load()), [])
+
+    def test_console_target_config_passes(self):
+        self.assertEqual(check(self.load("console-netlify.toml"), "console"), [])
 
     def test_build_command_and_env_in_toml_fail(self):
         cfg = self.load()
@@ -22,21 +31,69 @@ class CheckNetlifyToml(unittest.TestCase):
         self.assertIn("no build command (CLAUDE.md hosting rule)", errors)
         self.assertTrue(any("env vars" in e for e in errors))
 
-    def test_ignored_header_and_weak_csp_fail(self):
+    def test_ignored_header_fails(self):
         cfg = self.load()
         cfg["headers"].append({"for": "/x", "values": {"Set-Cookie": "a=b"}})
-        for h in cfg["headers"]:
-            if h["for"] == "/console/*":
-                h["values"]["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline'"
-        errors = check(cfg)
-        self.assertTrue(any("ignores custom 'set-cookie'" in e for e in errors))
-        self.assertTrue(any("frame-ancestors" in e for e in errors))
-        self.assertTrue(any("unsafe-inline" in e for e in errors))
+        self.assertTrue(any("ignores custom 'set-cookie'" in e for e in check(cfg)))
 
     def test_same_header_on_overlapping_paths_fails(self):
         cfg = self.load()
         cfg["headers"].append({"for": "/app/*", "values": {"Permissions-Policy": "camera=(self)"}})
         self.assertTrue(any("also set on '/*'" in e for e in check(cfg)))
+
+    # --- root profile after Option A (D5) and R1 ---
+    def test_root_no_longer_requires_a_console_rule_and_refuses_one(self):
+        self.assertFalse(any("/console" in e for e in check(self.load())))
+        cfg = self.load()
+        cfg["headers"].append({"for": "/console/*", "values": {"Cache-Control": "no-store"}})
+        self.assertTrue(any("console-site/netlify.toml" in e for e in check(cfg)))
+
+    def test_root_requires_the_two_no_referrer_rules(self):
+        for path in ("/app/auth/callback/*", "/app/reset/*"):
+            cfg = self.load()
+            cfg["headers"] = [h for h in cfg["headers"] if h["for"] != path]
+            self.assertTrue(any(e.startswith(f"{path}: expected referrer-policy") for e in check(cfg)), path)
+
+    def test_root_no_referrer_overlap_is_allowed_only_with_that_value_and_path(self):
+        cfg = self.load()
+        self.rule(cfg, "/app/reset/*")["values"]["Referrer-Policy"] = "origin"
+        errors = check(cfg)
+        self.assertTrue(any("/app/reset/*: 'referrer-policy' is also set" in e for e in errors))
+        self.assertTrue(any("/app/reset/*: expected referrer-policy: 'no-referrer'" in e for e in errors))
+        cfg = self.load()
+        cfg["headers"].append({"for": "/app/login/*", "values": {"Referrer-Policy": "no-referrer"}})
+        self.assertTrue(any("/app/login/*: 'referrer-policy' is also set" in e for e in check(cfg)), "no other path gets the exception")
+
+    # --- console profile ---
+    def test_console_profile_catches_weak_files(self):
+        cfg = self.load("console-netlify.toml")
+        csp = self.rule(cfg, "/*")["values"]
+        csp["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline'; connect-src https://*.supabase.co"
+        errors = check(cfg, "console")
+        for needle in ("frame-ancestors", "object-src", "unsafe-inline", "connect-src must name exact hosts"):
+            self.assertTrue(any(needle in e for e in errors), needle)
+        cfg = self.load("console-netlify.toml")
+        del self.rule(cfg, "/*")["values"]["Cache-Control"]
+        cfg["build"]["publish"] = "site"
+        errors = check(cfg, "console")
+        self.assertTrue(any("cache-control" in e for e in errors))
+        self.assertTrue(any("publish must be 'console-site'" in e for e in errors))
+
+    def test_console_overlap_allowed_only_for_reset(self):
+        cfg = self.load("console-netlify.toml")
+        cfg["headers"].append({"for": "/login/", "values": {"Referrer-Policy": "no-referrer"}})
+        self.assertTrue(any("/login/: 'referrer-policy' is also set" in e for e in check(cfg, "console")))
+
+    def test_live_root_netlify_toml_passes_when_present(self):
+        if not REPO_ROOT_TOML.exists():
+            self.skipTest("no root netlify.toml here")
+        self.assertEqual(check(tomllib.loads(REPO_ROOT_TOML.read_text())), [])
+
+    def test_cli_profile_flag(self):
+        run = lambda *a: subprocess.run([sys.executable, str(HERE / "check_netlify_toml.py"), *a], capture_output=True, text=True)
+        self.assertEqual(run(str(HERE / "netlify.toml")).stdout.strip(), "OK")
+        self.assertEqual(run("--profile", "console", str(HERE / "console-netlify.toml")).stdout.strip(), "OK")
+        self.assertEqual(run("--profile", "console", str(HERE / "netlify.toml")).returncode, 1)
 
 
 if __name__ == "__main__":

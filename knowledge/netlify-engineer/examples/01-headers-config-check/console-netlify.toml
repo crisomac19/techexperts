@@ -1,0 +1,26 @@
+# Target console-site/netlify.toml (proposal; docs/deployment-netlify.md section 7.2). The console is its own Netlify site (Option A).
+# <project-ref> is replaced by a dummy value here.
+[build]
+  command = ""
+  publish = "console-site"
+  functions = "netlify/functions-console"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://abcdefghijkl.supabase.co; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Cache-Control = "no-store"
+    X-Robots-Tag = "noindex, nofollow"
+    Cross-Origin-Opener-Policy = "same-origin"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/reset/"
+  [headers.values]
+    Referrer-Policy = "no-referrer"

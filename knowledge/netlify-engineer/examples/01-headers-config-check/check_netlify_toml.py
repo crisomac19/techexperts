@@ -1,6 +1,7 @@
 """Check netlify.toml against Hearthlist's hosting rules and Netlify's documented header limits.
 
-Usage: python3 check_netlify_toml.py path/to/netlify.toml
+Usage: python3 check_netlify_toml.py [--profile root|console] path/to/netlify.toml
+(root = the main site file, the default; console = console-site/netlify.toml)
 """
 import sys
 import tomllib
@@ -9,21 +10,60 @@ import tomllib
 IGNORED = {"accept-ranges", "age", "allow", "alt-svc", "connection", "content-encoding", "content-length",
            "content-range", "date", "location", "server", "set-cookie", "trailer", "transfer-encoding", "upgrade"}
 
+# Root file: the main site (docs/deployment-netlify.md section 7.1). Under Option A the console is its own site with its own
+# console-site/netlify.toml, so the root file must NOT carry a /console/* rule (review 18.5 D5).
 REQUIRED = {
     "/*": {"x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin"},
     "/app/sw.js": {"cache-control": "no-cache"},
     "/app/manifest.webmanifest": {"content-type": "application/manifest+json"},
-    "/console/*": {"cache-control": "no-store"},
+    # R1 (review 18.5): the pages whose URL carries a code or token_hash send no referrer.
+    "/app/auth/callback/*": {"referrer-policy": "no-referrer"},
+    "/app/reset/*": {"referrer-policy": "no-referrer"},
+}
+
+# The only same-header overlaps with "/*" that are allowed, each with its one permitted value (deployment 7.1 item 4, 7.2; Vera 17.4, 18.3).
+# Netlify's docs don't say how two matching rules combine; if two values merge, browsers apply the last valid token, which is no-referrer.
+ALLOWED_OVERLAP = {
+    "root": {("/app/auth/callback/*", "referrer-policy"): "no-referrer", ("/app/reset/*", "referrer-policy"): "no-referrer"},
+    "console": {("/reset/", "referrer-policy"): "no-referrer"},
+}
+
+# Console file: console-site/netlify.toml (deployment 7.2). Every file no-store and noindex, strict CSP, COOP same-origin.
+CONSOLE_REQUIRED = {
+    "/*": {"cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "cross-origin-opener-policy": "same-origin",
+           "x-content-type-options": "nosniff", "x-frame-options": "DENY", "referrer-policy": "strict-origin-when-cross-origin"},
+    "/reset/": {"referrer-policy": "no-referrer"},
 }
 
 
-def check(cfg):
+def check_csp(csp, where):
+    errors = []
+    for directive in ("default-src 'self'", "script-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'self'"):
+        if directive not in csp:
+            errors.append(f"{where}: CSP must include {directive}")
+    if "'unsafe-inline'" in csp or "'unsafe-eval'" in csp:
+        errors.append(f"{where}: CSP must not allow unsafe-inline or unsafe-eval")
+    connect = next((d.split()[1:] for d in csp.split(";") if d.strip().startswith("connect-src")), [])
+    if any(src in ("*", "https:", "http:") or src.startswith("*.") or "://*." in src for src in connect):
+        errors.append(f"{where}: connect-src must name exact hosts, never a wildcard or a bare scheme")
+    return errors
+
+
+def check(cfg, profile="root"):
+    if profile not in ("root", "console"):
+        raise ValueError("profile must be 'root' or 'console'")
     errors = []
     build = cfg.get("build", {})
-    if build.get("publish") != "site":
-        errors.append("build.publish must be 'site'")
-    if build.get("functions") != "netlify/functions":
-        errors.append("build.functions must be 'netlify/functions'")
+    if profile == "root":
+        if build.get("publish") != "site":
+            errors.append("build.publish must be 'site'")
+        if build.get("functions") != "netlify/functions":
+            errors.append("build.functions must be 'netlify/functions'")
+    else:
+        if build.get("publish") != "console-site":
+            errors.append("build.publish must be 'console-site'")
+        if build.get("functions") != "netlify/functions-console":
+            errors.append("build.functions must be 'netlify/functions-console'")
     if build.get("command", "") != "":
         errors.append("no build command (CLAUDE.md hosting rule)")
     if "environment" in build or "context" in cfg:
@@ -35,30 +75,43 @@ def check(cfg):
             if name in IGNORED:
                 errors.append(f"{h['for']}: Netlify ignores custom '{name}'")
         rules.setdefault(h["for"], {}).update(values)
+    if profile == "root":
+        for path in rules:
+            if path == "/console" or path.startswith("/console/"):
+                errors.append(f"{path}: console headers live in console-site/netlify.toml, not in the root file (Option A, D5)")
     # Netlify's headers docs don't say how two matching rules that set the SAME header combine,
-    # so a header set on "/*" must not be set again on a path "/*" also matches.
+    # so a header set on "/*" must not be set again on a path "/*" also matches, except the documented no-referrer rules.
+    allowed = ALLOWED_OVERLAP[profile]
     for path, values in rules.items():
         if path == "/*":
             continue
-        for name in values:
+        for name, value in values.items():
             if name in rules.get("/*", {}):
+                if allowed.get((path, name)) == value:
+                    continue
                 errors.append(f"{path}: '{name}' is also set on '/*' (combination is undocumented; set it in one rule only)")
-    for path, want in REQUIRED.items():
+    for path, want in (REQUIRED if profile == "root" else CONSOLE_REQUIRED).items():
         for name, value in want.items():
             got = rules.get(path, {}).get(name)
             if got != value:
                 errors.append(f"{path}: expected {name}: {value!r}, got {got!r}")
-    csp = rules.get("/console/*", {}).get("content-security-policy", "")
-    for directive in ("default-src 'self'", "frame-ancestors 'none'"):
-        if directive not in csp:
-            errors.append(f"/console/*: CSP must include {directive}")
-    if "'unsafe-inline'" in csp or "'unsafe-eval'" in csp:
-        errors.append("/console/*: CSP must not allow unsafe-inline or unsafe-eval")
+    if profile == "console":
+        errors += check_csp(rules.get("/*", {}).get("content-security-policy", ""), "/*")
     return errors
 
 
-if __name__ == "__main__":
-    with open(sys.argv[1], "rb") as f:
-        problems = check(tomllib.load(f))
+def main(argv):
+    profile = "root"
+    args = list(argv[1:])
+    if "--profile" in args:
+        i = args.index("--profile")
+        profile = args[i + 1]
+        del args[i:i + 2]
+    with open(args[0], "rb") as f:
+        problems = check(tomllib.load(f), profile)
     print("\n".join(problems) or "OK")
-    sys.exit(1 if problems else 0)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
