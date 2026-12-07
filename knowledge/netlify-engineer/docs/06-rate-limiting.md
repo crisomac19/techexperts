@@ -17,8 +17,8 @@ Source (fetched 2026-12-07): Rate limiting: https://docs.netlify.com/manage/secu
 
 ## What this means for Hearthlist (Free plan: 2 rules)
 
-1. `/api/console/login`: 10 requests per 60 s per IP and domain. This blocks password guessing.
-2. `/api/chat`: 20 requests per 60 s per IP and domain. This caps Claude spend.
+1. `/api/chat`: 20 requests per 60 s per IP and domain. This caps Claude spend (review §11 finding N6: today it has no rate limit at all).
+2. Free for the next public or high-cost endpoint (candidates: `notify`, `places-search`). The old rule for `/api/console/login` is gone: there is no console password to guess, and Supabase Auth rate-limits sign-in itself.
 
-- Everything else, such as the console run endpoint, uses an in-code counter in Blobs keyed by session. The 2 rules are used up.
+- Updated 2026-12-07. The console runs on its own Netlify site, which has its own 2 rules per project. Everything else, such as the console run endpoint, uses an in-code counter in Blobs keyed by the verified user id.
 - After deploying, read the deploy log to confirm both rules were accepted.

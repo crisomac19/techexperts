@@ -17,10 +17,10 @@ Source (fetched 2026-12-07): https://cheatsheetseries.owasp.org/cheatsheets/Cros
 
 ## What this means for Hearthlist
 
-- Every state-changing console endpoint (`/api/console/*` POST) checks, in order:
+- Updated 2026-12-07 (review A16 to A19): identity is a Bearer token in `Authorization`, which the browser never attaches by itself, so classic cookie CSRF doesn't apply. Every state-changing console endpoint (`/api/console/*` non-GET) still checks:
   1. `Sec-Fetch-Site` is `same-origin`, or is absent;
-  2. `Origin` equals the site origin (`process.env.URL`, a Netlify read-only variable);
-  3. the custom header `X-Hearthlist-Console: 1` is present;
-  4. the session cookie, `SameSite=Strict`, is valid.
-- There's no CORS allowance for the console. Netlify serves the page and the function from the same origin.
-- Example: `examples/02-session-and-origin/`.
+  2. `Origin` equals the console site's own origin (`process.env.URL`; the main site's origin is refused);
+  3. the custom header `X-Hearthlist-Console: 1` is optional now (A17).
+  The old fourth check, the `SameSite=Strict` session cookie, is gone. If cookie storage is ever adopted, the Origin check becomes mandatory on every method and the header and `SameSite=Strict` come back (A19).
+- There's no CORS allowance for the console or the app (A18). The console has its own origin; its functions are same-origin to its page.
+- Example: `examples/02-session-and-origin/` (only `checkRequestOrigin` is still current).

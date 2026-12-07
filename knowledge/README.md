@@ -81,7 +81,7 @@ Examples: [Example 1: phone e2e with mocked Supabase and an axe scan](qa-enginee
 
 Docs: [OWASP: session management (Agent Console login)](security-expert/docs/01-owasp-session-management.md); [OWASP: CSRF prevention](security-expert/docs/02-owasp-csrf.md); [OWASP: secrets management](security-expert/docs/03-owasp-secrets-management.md); [OWASP: LLM prompt injection prevention](security-expert/docs/04-owasp-llm-prompt-injection.md); [OWASP: HTTP security headers and password storage](security-expert/docs/05-owasp-headers-and-password-storage.md); [GitHub fine-grained personal access tokens](security-expert/docs/06-github-fine-grained-pat.md)
 
-Examples: [Example 1: the server-side path allow-list](security-expert/examples/01-path-allow-list/); [Example 2: console password, session cookie and CSRF checks](security-expert/examples/02-session-and-origin/); [Example 3: secret scan on every proposal](security-expert/examples/03-secret-scan/)
+Examples: [Example 1: the server-side path allow-list](security-expert/examples/01-path-allow-list/); [Example 2: console password, session cookie and CSRF checks (superseded; only the Origin check is current)](security-expert/examples/02-session-and-origin/); [Example 3: secret scan on every proposal](security-expert/examples/03-secret-scan/)
 
 ### software-architect
 

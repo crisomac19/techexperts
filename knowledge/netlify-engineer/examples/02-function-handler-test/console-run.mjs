@@ -5,7 +5,7 @@ export const config = {
   method: "POST",
 };
 
-const REQUIRED_ENV = ["ANTHROPIC_API_KEY", "GITHUB_TOKEN", "CONSOLE_SESSION_SECRET"];
+const REQUIRED_ENV = ["ANTHROPIC_API_KEY", "GITHUB_TOKEN", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"]; // no password or session secret, no Supabase secret key
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,
@@ -15,7 +15,9 @@ const json = (status, body) =>
 // Injected so tests can run without Netlify; production uses the defaults.
 export const deps = {
   env: process.env,
-  checkSession: async (_req) => false, // real one: security-expert example 02
+  // real one: requireRole('super_admin') from netlify/lib/auth (function-auth-guard): Bearer token, role from profiles,
+  // aal2, 12 h limit, session-liveness RPC. Returns null to continue, or the 401/403 Response to send.
+  checkAdmin: async (_req) => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
   startBackground: async (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }),
 };
 
@@ -25,7 +27,8 @@ export default async (req, context) => {
     console.error(`console-run: missing env vars: ${missing.join(", ")}`); // names only, never values
     return json(500, { error: "Console is not configured." });
   }
-  if (!(await deps.checkSession(req))) return json(401, { error: "Please sign in again." });
+  const denied = await deps.checkAdmin(req);
+  if (denied) return json(denied.status, { error: denied.status === 401 ? "Please sign in again." : "Not available." });
 
   let body;
   try { body = await req.json(); } catch { return json(400, { error: "Send JSON." }); }

@@ -1,3 +1,5 @@
+// SUPERSEDED 2026-12-07 for password, cookie and session (the console now uses Supabase Auth; see
+// docs/security/auth-and-console-review.md). STILL CURRENT: checkRequestOrigin (review A16). Kept so its tests keep running.
 // Agent Console auth for Netlify Functions (OWASP Session Management, CSRF, Password Storage).
 import { scrypt as scryptCb, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";

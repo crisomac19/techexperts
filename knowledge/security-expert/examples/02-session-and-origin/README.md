@@ -1,5 +1,7 @@
 # Example 2: console password, session cookie and CSRF checks
 
+> **Superseded 2026-12-07** (`docs/security/auth-and-console-review.md`, `docs/adr/0002-supabase-auth-and-roles.md`). The console has no password and no session cookie any more: it signs in with Supabase Auth and every function uses the guard in `knowledge/supabase-auth-engineer/examples/03-function-auth-guard/`. Do not build `hashPassword`, `verifyPassword`, `issueSession` or the `__Host-hl_console` cookie. **Still current: `checkRequestOrigin`** (review A16, used on every console write). The tests are kept because they run and pass; the password and cookie parts are history.
+
 `console-auth.mjs` puts three OWASP cheat sheets into code:
 - **Password Storage.** scrypt with N=2^17, r=8, p=1 (the OWASP minimum when Argon2id isn't available), a random salt, and a constant-time compare. Node's `maxmem` is raised because the default 32 MiB cap is below the 128 MiB these parameters need.
 - **Session Management.**

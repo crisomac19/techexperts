@@ -7,6 +7,7 @@ export const PATTERNS = [
   ["Stripe webhook secret", /\bwhsec_[A-Za-z0-9]{16,}\b/g],
   ["Resend API key", /\bre_[A-Za-z0-9]{8,}_[A-Za-z0-9]{8,}\b/g],
   ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/g],
+  ["Supabase secret key (never allowed anywhere, review V4)", /\bsb_secret_[A-Za-z0-9_-]{8,}\b/g],
   ["Private key block", /-----BEGIN (RSA |EC |OPENSSH |)PRIVATE KEY-----/g],
   ["JWT (e.g. Supabase service role)", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g],
   ["Generic secret assignment", /\b(api[_-]?key|secret|password|token)\b\s*[:=]\s*["'][^"'\s]{12,}["']/gi],

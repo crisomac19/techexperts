@@ -18,10 +18,12 @@ Source (fetched 2026-12-07): Environment variables and serverless functions: htt
 |---|---|---|
 | `ANTHROPIC_API_KEY` | chat, console | yes |
 | `GITHUB_TOKEN` | console approve and read | yes |
-| `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET` | console auth | yes |
-| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (service role) | functions only | URL no, key yes |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`) | every function that verifies a user, and the browser config | no (public by design) |
+| `SUPABASE_HOOK_SECRET` (name to confirm) | machine hooks from Supabase, only if the owner accepts ADR 0002 §9 | yes |
+| `CONSOLE_ENABLED` | console site only (`"true"`; unset on the main site) | no |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `TWILIO_*`, `ONESIGNAL_REST_API_KEY`, `GOOGLE_MAPS_SERVER_KEY` | integrations | yes |
 
-- Public keys the front end needs (the Supabase publishable or anon key, the OneSignal app ID) are not env-var secrets. They're written into a small `site/app/config.js`.
+- **Updated 2026-12-07 (owner rule, `docs/security/auth-and-console-review.md` §16):** there is **no** Supabase secret or `service_role` key in Netlify, and `CONSOLE_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET` are removed (the console signs in with Supabase Auth). `SUPABASE_PUBLISHABLE_KEY` replaces `SUPABASE_ANON_KEY` and `SUPABASE_SECRET_KEY`. There are two Netlify sites, main and console, each with its own env vars: `ANTHROPIC_API_KEY` is a different key with its own spend limit on each, and `GITHUB_TOKEN` (the console token) exists only on the console site.
+- Public keys the front end needs (the Supabase publishable key, the OneSignal app ID) are not env-var secrets. They're written into a small `site/app/config.js`.
 - Runbook line: "Changed a key? Trigger a redeploy (Deploys, then Trigger deploy) or it won't take effect."
 - Functions fail closed when a variable is missing: log the variable's *name* (never its value) and return 500 (see `examples/02-function-handler-test`).

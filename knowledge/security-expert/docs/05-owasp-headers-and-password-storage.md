@@ -27,6 +27,6 @@ Netlify applies `_headers` and `netlify.toml` headers only to static files. **Fu
 
 ## What this means for Hearthlist
 
-- The console password: Node's built-in `crypto.scrypt` with N=2^17, r=8, p=1. Node needs `maxmem` raised above its 32 MiB default; 128·N·r = 128 MiB. Store `scrypt$N$r$p$salt$hash` in `CONSOLE_PASSWORD_HASH`. Compare with `crypto.timingSafeEqual`.
-- Rate-limit `/api/console/login` with Netlify's `config.rateLimit` (Free plan: 2 code-based rules per project), and add a per-IP counter in Blobs.
-- CSP for `/console/*`: `default-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`.
+- **Superseded 2026-12-07:** there is no console password and no `/api/console/login` (review §1). Supabase Auth stores bcrypt hashes and rate-limits sign-in itself; we never see or store passwords. Our password policy is Supabase's: minimum 12, no composition rules, paste allowed, leaked-password protection on Pro (A39). The scrypt parameters above are kept only as general OWASP knowledge.
+- Rate limits: Supabase Auth's own limits plus CAPTCHA before launch (review §9). Keep Netlify's `config.rateLimit` rules (Free plan: 2 per project) for `/api/chat` and other public endpoints.
+- CSP for the console site: `default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`. Use the exact project host, never `https:` or `*` (A14, N7).

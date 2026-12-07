@@ -13,9 +13,11 @@ Source (fetched 2026-12-07 from the OWASP Cheat Sheet Series source, OWASP/Cheat
 
 ## What this means for the Agent Console
 
+> **Superseded 2026-12-07** by `docs/security/auth-and-console-review.md` (A1 to A40) and `docs/adr/0002-supabase-auth-and-roles.md`: the console password and the HMAC-signed cookie below are gone. The console signs in with Supabase Auth, takes identity only from `Authorization: Bearer`, and only `super_admin` with MFA (`aal2`) gets in. The session limits become: an absolute 12 h from the primary sign-in (`amr`, A3/A7, because the Free plan has no time-box), a session-liveness check on every request (A24), and a fresh TOTP at most 5 min old on Approve (A8). The OWASP points above still hold and are what those rules implement. The old design is kept below for the record.
+
 - The console is high value: it can commit to main. Use a 15-minute idle timeout (owner convenience with re-login is acceptable) and a 12-hour absolute timeout.
 - Netlify Functions are stateless, so the session is an **HMAC-signed cookie** (`__Host-hl_console`) carrying `{iat, exp, last}` and a random nonce, signed with `CONSOLE_SESSION_SECRET` (32+ random bytes, in Netlify env vars only).
   - The function rejects bad signatures, `exp` in the past, and `last` older than the idle timeout.
   - It refreshes `last` on each request.
 - Logout clears the cookie. Rotating the secret is the kill switch: it logs everyone out.
-- Example: `examples/02-session-and-origin/`.
+- Example (superseded, kept for its still-current Origin check): `examples/02-session-and-origin/`.

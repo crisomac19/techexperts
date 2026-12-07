@@ -28,3 +28,13 @@ test("ordinary code and env-var references pass", () => {
   const files = [{ path: "site/app/a.js", content: "const key = process.env.ANTHROPIC_API_KEY;\nconst label = 'password';\nfetch('/api/chat')" }];
   assert.deepEqual(scanFiles(files), []);
 });
+
+test("a Supabase secret key is blocked anywhere, while the publishable key and variable names are not", () => {
+  const secret = "sb_" + "secret_" + "abcdEFGH1234ijklMNOP"; // built at runtime so this file isn't itself a hit
+  const publishable = "sb_" + "publishable_" + "abcdEFGH1234ijklMNOP";
+  const hits = scanFiles([{ path: "docs/x.md", content: `key: ${secret}` }]);
+  assert.equal(hits.length, 1);
+  assert.match(hits[0].kind, /Supabase secret key/);
+  assert.ok(!hits[0].match.includes("abcdEFGH"), "the value is masked");
+  assert.equal(scanFiles([{ path: "site/app/config.js", content: `const k = process.env.SUPABASE_PUBLISHABLE_KEY; // ${publishable}` }]).length, 0);
+});
