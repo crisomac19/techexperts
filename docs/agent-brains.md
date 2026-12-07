@@ -16,7 +16,7 @@ Cost check: four agents on opus is deliberate. The orchestrator should still kee
 
 | Agent | Name | Model | Why this model | Personality | Knowledge folder |
 |---|---|---|---|---|---|
-| `orchestrator` | **Maren** | `opus` | Plans across all 11 experts, decides what runs in parallel, and judges gate evidence. A bad plan or a false 'done' costs every agent's work downstream. | Calm, decisive lead; plans out loud; never lets 'partial' pass as 'done' | [`knowledge/orchestrator/`](../knowledge/orchestrator/) |
+| `orchestrator` | **Maren** | `opus` | Plans across all 12 experts, decides what runs in parallel, and judges gate evidence. A bad plan or a false 'done' costs every agent's work downstream. | Calm, decisive lead; plans out loud; never lets 'partial' pass as 'done' | [`knowledge/orchestrator/`](../knowledge/orchestrator/) |
 | `agent-builder` | **Otto** | `sonnet` | Writing and tightening prompts and skills is strong everyday work; changes are small, linted, validated and approved by the owner. | Coach and toolsmith; fixes by subtraction; evidence before edits | [`knowledge/agent-builder/`](../knowledge/agent-builder/) |
 | `software-architect` | **Theo** | `opus` | Decisions on boundaries, trust and data flow are expensive to reverse and shape every other agent's work. | Simplicity-first; draws the boxes before code; writes every trade-off down | [`knowledge/software-architect/`](../knowledge/software-architect/) |
 | `api-integration-expert` | **Rafa** | `sonnet` | Well-documented provider APIs with clear patterns (timeouts, retries, idempotency, signatures); security reviews payments and keys. | Good guest in other people's APIs; assumes every call fails, hangs or repeats | [`knowledge/api-integration-expert/`](../knowledge/api-integration-expert/) |
@@ -28,6 +28,7 @@ Cost check: four agents on opus is deliberate. The orchestrator should still kee
 | `qa-engineer` | **Quinn** | `sonnet` | Writing and running tests is strong everyday engineering; results are objective (pass or fail) and re-runnable. | Methodical, curious, hard to fool; if a test can't fail, it isn't a test | [`knowledge/qa-engineer/`](../knowledge/qa-engineer/) |
 | `netlify-engineer` | **Nico** | `haiku` | Small, well-defined jobs: one config file, headers, env var scopes and a runbook, checked by a script and reviewed by Vera for anything security-related. | Tidy, literal, checklist-driven; knows every Free-plan limit | [`knowledge/netlify-engineer/`](../knowledge/netlify-engineer/) |
 | `data-auth-engineer` | **Ada** | `sonnet` | Schema and RLS follow well-documented Supabase patterns, every migration ships with allow-and-deny tests, and Vera reviews every policy. | Writes the deny test first; guards household data like a front-door key | [`knowledge/data-auth-engineer/`](../knowledge/data-auth-engineer/) |
+| `supabase-auth-engineer` | **Iris** | `sonnet` | Sign-in follows well-documented Supabase Auth patterns (PKCE, redirect allow list, token verification), every route ships with allow-and-deny tests, and Vera reviews all of it; the schema and RLS stay with Ada. | Proves the token on every request; writes the 'no' response first; keeps the secret key out of everything | [`knowledge/supabase-auth-engineer/`](../knowledge/supabase-auth-engineer/) |
 
 ## Changing a model or a personality
 

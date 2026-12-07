@@ -7,7 +7,7 @@ Sources (fetched 2026-12-07; GitHub docs source and the rendered page):
 ## What the docs say
 
 - Email and password sign-in is on by default. Whether users must confirm their email before signing in is a project setting (**Confirm email**): "On hosted Supabase projects, this is true by default. On self-hosted projects or in local development, this is false by default."
-- `signUp({ email, password })` with **Confirm email** on returns a `user` but a `null` `session`; with it off, both. `options.emailRedirectTo`-style redirect URLs must be on the redirect allow list; without one the user goes to the **Site URL** (default `localhost:3000`).
+- `signUp({ email, password })` with **Confirm email** on returns a `user` but a `null` `session`; with it off, both. The confirmation link's destination is `options: { emailRedirectTo }` (shown in the passwords guide); it must be on the redirect allow list, and without it the user goes to the **Site URL** (default `localhost:3000`).
 - `signUp` for an existing confirmed user: with both Confirm email and Confirm phone on, "an obfuscated/fake user object is returned"; if either is off, the error `User already registered` is returned. So the sign-up screen must not promise that an address is new.
 - `signInWithPassword` "may get back an error message that will not distinguish between the cases where the account does not exist or that the email/phone and password combination is wrong or that the account can only be accessed via social sign-in". Show one message for all of them.
 - Two flows for email links: implicit and PKCE. "The implicit flow is the default in JavaScript and Dart"; PKCE is for server-side auth. Client-only code must opt in with `flowType: 'pkce'` (`docs/04`).

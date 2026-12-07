@@ -89,6 +89,12 @@ Docs: [Architecture decision records (ADRs)](software-architect/docs/01-architec
 
 Examples: [Example 1: an ADR, and a checker that keeps ADRs honest](software-architect/examples/01-adr-push-provider/); [Example 2: an API note another agent can build on](software-architect/examples/02-api-note-pro-photo-url.md); [Example 3: a data-flow spec that places every step](software-architect/examples/03-data-flow-complete-chore-with-photo.md)
 
+### supabase-auth-engineer
+
+Docs: [Supabase Auth: overview and sessions](supabase-auth-engineer/docs/01-supabase-auth-overview-and-sessions.md); [Supabase password auth, email confirmation and password reset](supabase-auth-engineer/docs/02-supabase-password-auth-and-reset.md); [Supabase: Login with Google](supabase-auth-engineer/docs/03-supabase-login-with-google.md); [Supabase: PKCE flow and redirect URLs](supabase-auth-engineer/docs/04-supabase-pkce-and-redirect-urls.md); [supabase-js auth methods](supabase-auth-engineer/docs/05-supabase-js-auth-methods.md); [Supabase JWTs, signing keys and JWKS](supabase-auth-engineer/docs/06-supabase-jwt-signing-keys-and-jwks.md); [Supabase API keys: publishable, secret and legacy](supabase-auth-engineer/docs/07-supabase-api-keys-publishable-vs-secret.md); [Supabase RLS for profiles: auth.uid(), per-command policies, column privileges](supabase-auth-engineer/docs/08-supabase-rls-policies-and-column-privileges.md); [Supabase: a profiles table linked to auth.users, filled by a trigger](supabase-auth-engineer/docs/09-supabase-profiles-table-and-signup-trigger.md)
+
+Examples: [Example 1: Continue with Google and the PKCE callback](supabase-auth-engineer/examples/01-pkce-callback/); [Example 2: forgot password, update password, log out](supabase-auth-engineer/examples/02-reset-password-flow/); [Example 3: the guard every Netlify Function uses](supabase-auth-engineer/examples/03-function-auth-guard/)
+
 ### ui-designer-apple-liquid-glass
 
 Docs: [HIG: materials and Liquid Glass](ui-designer-apple-liquid-glass/docs/01-hig-materials-liquid-glass.md); [HIG: color and Dark Mode](ui-designer-apple-liquid-glass/docs/02-hig-color-and-dark-mode.md); [HIG: typography and Dynamic Type](ui-designer-apple-liquid-glass/docs/03-hig-typography.md); [HIG: layout, buttons, tab bars, toolbars, motion](ui-designer-apple-liquid-glass/docs/04-hig-layout-buttons-bars-motion.md)
