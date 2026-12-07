@@ -1,37 +1,51 @@
 ---
 name: function-auth-guard
-description: "How every Hearthlist Netlify Function proves who is calling and which role they have: Origin check, Authorization Bearer token verified with the Supabase publishable key only (getClaims), role read from profiles through a client carrying the caller's token so RLS applies, deny by default, uniform 401 and 403, never the secret key. Use when writing or reviewing any function, especially the Agent Console and chat functions that only super_admin may use."
+description: "How every Hearthlist Netlify Function proves who is calling: four endpoint classes (public, user, super_admin, machine), Bearer token verified with the Supabase publishable key only (getClaims, asymmetric ES256 keys), iss/aud/is_anonymous checks, role read from profiles on every request so RLS applies, and for the console aal2, a 12 h limit, a session-liveness RPC and a fresh TOTP on Approve. Never the secret key. Use when writing or reviewing any function, especially console functions that only super_admin may use."
 metadata:
   roster-id: S34
 ---
 
 # Function auth guard
 
-Owner: **supabase-auth-engineer**. Code: `netlify/lib/auth/**` (imported read-only by `netlify/functions/*`, including the console functions of **agent-console-engineer**). Run-tested model: `knowledge/supabase-auth-engineer/examples/03-function-auth-guard/`. Reviewed by **security-expert** (veto). Role rows and RLS: **data-auth-engineer**.
+Owner: **supabase-auth-engineer**. Code: `netlify/lib/auth/**` (agent-console-engineer imports it read-only). Run-tested model: `knowledge/supabase-auth-engineer/examples/03-function-auth-guard/` (26 tests). Rules come from `docs/security/auth-and-console-review.md` (Vera, A1 to A40, V1 to V6) and `docs/adr/0002-supabase-auth-and-roles.md`; if they differ from this file, they win. Role rows and RLS: **data-auth-engineer**.
 
-## Rule
-Every function does this on every request, before reading its body or touching any other service. A function is public only if `docs/api/auth.md` lists it as an exception with a reason the owner approved (candidates to settle: the landing page's `/api/chat`, and provider webhooks, which verify a signature instead). Unlisted means guarded; a guard that wasn't wired is a bug found by the test below.
+## Four classes. Every function is exactly one; unlisted means guarded
+| Class | Examples | Wrapper |
+|---|---|---|
+| public | `GET /api/public-config`, `POST /api/chat` (landing helper) | `publicRoute`: no token; Origin check on writes; per-IP `config.rateLimit`; reads no secrets |
+| user | app data calls, notify, places-search, quotes | `requireUser`: role `user` **or** `super_admin` |
+| super_admin | every `/api/console/*`, agent chat, run, proposals, Approve | `requireRole('super_admin')` (= `requireConsoleAdmin`) with the console steps below |
+| machine | scheduled functions, `/api/stripe-webhook`, `/api/hooks/*` from Supabase | `requireMachine` or the provider's own signature; never a user JWT |
 
-1. **Origin.** `POST`/`PUT`/`PATCH`/`DELETE` need an `Origin` equal to one allowed origin (production, previews we trust, `http://localhost:8888`). Missing or foreign: 403. Never `Access-Control-Allow-Origin: *`.
-2. **Token.** `Authorization: Bearer <access token>`. Missing or malformed: 401. Publishable and secret keys are not user tokens and don't go in this header.
-3. **Verify** with a client made from `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` only: `auth.getClaims(jwt)`. Error, no `sub`, or `role` not `authenticated`: 401. (With asymmetric signing keys this checks the public JWKS; with the HS256 secret it asks the Auth server. Same call either way.) Don't decode a token and trust it; don't use `getSession()` on the server.
-4. **Role.** A second client with `global.headers.Authorization = Bearer <jwt>` reads `profiles.role` where `id = sub`. RLS then decides what the caller may see. Role not equal to the required one, or no row, or any error: 403.
-5. **Handler** runs last, with `{ user: { id, role }, db }`. Use `db` for the user's data so RLS keeps applying.
+The public list lives in `docs/api/auth.md` with a reason each. A guard that isn't wired is a bug the static test finds.
 
-## Roles
-`super_admin` only for: the Agents page data, chatting with agents, Approve (and propose), every `netlify/functions/console*`. The required role is a mandatory argument of the guard. There is no default role and no "any signed-in user" shortcut for console routes. Other functions name the role they need explicitly (`user` for the app). The role is never taken from the request body, a header, `user_metadata` or a cookie.
+## Every user and super_admin request (no cross-request caching of identity or role)
+1. **Origin** (non-GET): must equal this site's own origin. Lists are **per site**: the console site accepts only its own `URL`; production accepts `localhost:8888` only when `CONTEXT=dev`. No previews on the production list. Never `Access-Control-Allow-Origin: *`; no function sets CORS headers (A16, A18).
+2. **Token** only from `Authorization: Bearer <access token>`. Cookie, query string or body: 401 (A1). Missing or malformed: 401.
+3. **Verify** with a client from `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`: `auth.getClaims(jwt)`. The project must use **asymmetric (ES256) signing keys**, so this checks the cached public JWKS locally (A22). A legacy shared-secret project is not allowed: it would call `/auth/v1/user` on every request, which is limited to **30 requests per 5 min per IP**, shared by every function (Netlify's IPs). Never verify against the legacy JWT secret (V4); never `getSession()` or a bare decode on a server.
+4. **Claims:** `iss === SUPABASE_URL + "/auth/v1"`, `aud === "authenticated"`, `role === "authenticated"`, `is_anonymous !== true`, `exp` in the future, `sub` present. Else 401. Anonymous sign-ins stay disabled in the project (A23).
+5. **Role** from `profiles` where `id = sub`, through a client carrying `Authorization: Bearer <jwt>` so RLS applies (A25). Never from a JWT claim, `user_metadata`, `app_metadata`, a header or the body. No row, wrong role or any error: 403. App endpoints accept `user` or `super_admin`; console endpoints accept `super_admin` only.
+6. **Handler** runs last with `{ user: { id, role }, db }`; use `db` for data so RLS keeps applying.
+
+## Console endpoints add, on every request (A3 to A9, A24; V2)
+- `aal === "aal2"`, else 403 with code `mfa_required` (the page sends the person to the MFA challenge).
+- The primary sign-in, the newest `amr` entry with method `password` or `oauth`, is **under 12 h old** (not `iat`, which resets on every refresh), else 403 `session_too_old`.
+- **Session-liveness RPC** (a `security definer` function from Ada; it takes no argument and answers only for `auth.uid()`; placeholder name `session_is_live`) returns true, else 401. Sign-out then bites on the next request.
+- **Approve only:** the newest `totp` entry in `amr` is **at most 5 min old**, else 403 `fresh_mfa_required`; and `getUser(jwt)` is called **once**. Never `getUser` on ordinary console requests (the 30 per 5 min bucket; the console polls every 3 s).
+- The background `console-run` repeats the whole check when it starts: its 202 returns before any work.
+- If the owner adopts A33, the caller's id must also be in `CONSOLE_ADMIN_USER_IDS`.
+- `CONSOLE_ENABLED` (404 when not `"true"`) is checked in addition, first (A20).
+
+## Machine endpoints (review §10)
+Database to Netlify hooks carry IDs only, signed HMAC-SHA256 over `timestamp.body` with a secret of at least 32 random bytes (`SUPABASE_HOOK_SECRET`, name to confirm). Reject signatures older than 5 min, compare in constant time, and make the work idempotent by record id. That secret can do nothing but reach that one endpoint.
 
 ## Responses
-One 401 body and one 403 body for the whole app (`{"error":"unauthorized"}` and `{"error":"forbidden"}`), `Cache-Control: no-store`. "No profile", "wrong role" and "role lookup failed" look identical. Misconfiguration is 500 `server_error`, logged without values.
+One 401 body and one 403 body (`{"error":"unauthorized"}`, `{"error":"forbidden"}`), `Cache-Control: no-store`. "No profile", "wrong role" and "lookup failed" look identical. The extra `code` appears only after a valid `super_admin` identity is proven. Misconfiguration is 500 `server_error`, logged without values. Log status and request id, never tokens, headers, codes or emails.
 
 ## Never
-- Read `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY` or the JWT secret in `netlify/lib/auth/**`, or pass a secret key to the guard's clients. The test records every env read and fails on any secret name.
-- Check the role from a cached claim in a long-lived token when a demotion must bite immediately: read `profiles` each time.
-- Log tokens, `Authorization` headers, codes or emails. Log the status and a request id.
-- Put the guard in the browser as the only check, or in `site/`.
+- Read or pass `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, any `sb_secret_` value, the legacy JWT secret or an imported signing key in `netlify/lib/auth/**` or any function. The test records every env read.
+- A general-purpose `security definer` RPC guarded only by a shared secret (V4).
+- Rely on the browser hiding a link. A 401/403 flood is cheap: rate limit per IP in code (`netlify-functions`).
 
-## Rate limits and the kill switch
-A 401/403 flood is cheap to send. Rate limit per IP in code (`netlify-functions`). The console's `CONSOLE_ENABLED` switch stays separate and is checked in addition, not instead.
-
-## Done when (tests, `node --test`, mocks)
-Missing token 401; bad token 401; `anon`-role token 401; role `user` 403; `super_admin` 200; no profile same 403 as wrong role; foreign Origin 403; guard reads only the two public variables; handler never runs on a deny. Add a test that every function file under `netlify/functions/` that handles `/api/agents`, chat-with-agents or Approve is wrapped by the guard. Ask **qa-engineer** to add the two-user RLS case with Ada's migration.
+## Done when (`node --test`, mocks)
+Deny paths first: no token, malformed, cookie-only, expired, wrong `iss` or `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, aal1, sign-in older than 12 h, signed-out session, stale TOTP, failed `getUser`; then allow. Handler never runs on a deny; user routes read only the two public variables. A static test: every `netlify/functions/console*` file is wrapped with `requireRole('super_admin')` (T-GUARD-1). Ask **qa-engineer** for the two-user RLS case with Ada's migration, and the unverified Supabase behaviours in review §15 (T-MFA-2/3/4, T-SESS-1, T-TOK-4).

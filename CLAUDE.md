@@ -41,8 +41,8 @@ Hearthlist is built by a team of Claude Code subagents defined in `.claude/agent
 | `ux-designer-apple-hig` | Wren, sonnet | Flows, navigation and UX copy per Apple's HIG |
 | `qa-engineer` | Quinn, sonnet | Tests, accessibility scans, gate verdicts |
 | `netlify-engineer` | Nico, haiku | `netlify.toml`, headers, function config, env vars, deploys |
-| `data-auth-engineer` | Ada, sonnet | Sole owner of the Supabase schema, RLS, storage policies and auth |
-| `supabase-auth-engineer` | Iris, sonnet | Sign-in with Supabase Auth: sign up, log in, log out, password reset, Google; the browser auth module and the token and role check every function uses (schema and RLS stay with Ada) |
+| `data-auth-engineer` | Ada, sonnet | Sole owner of the Supabase schema, RLS, storage policies, the `profiles` table and its role lock, the signup trigger and `security definer` RPCs (sign-in flows are Iris's) |
+| `supabase-auth-engineer` | Iris, sonnet | Sign-in with Supabase Auth: sign up, log in, log out, password reset, Google, TOTP MFA for `super_admin`; the browser auth module in `site/app/js/auth/` and the guards in `netlify/lib/auth/` that every function uses (schema, RLS and the role lock stay with Ada) |
 
 Names, models and personalities: `docs/agent-brains.md`.
 

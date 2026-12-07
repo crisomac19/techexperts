@@ -2,6 +2,8 @@
 
 Dec 6, 2026 · @Cristian
 
+> **Updated 2026-12-07 by the orchestrator** for owner decisions D10 to D14 ([decisions.md](decisions.md)), [ADR 0002](adr/0002-supabase-auth-and-roles.md) and [Vera's auth and console review](security/auth-and-console-review.md). What changed: sign-in is Supabase Auth with email and password plus Google; **only the Supabase project URL and publishable key are used, never the secret or service-role key**; `profiles.role` is `user` or `super_admin` (household and pro roles live elsewhere); the Agent Console is `super_admin` only, with TOTP MFA, on its own Netlify site. The new section [Sign-in and access: phases, G1 gate and task cards](#sign-in-and-access-phases-g1-gate-and-task-cards) plans that work. The agent team is now 13 agents ([expert-roster.md](expert-roster.md)); the five agents below are the original plan's slices. The owner said **"don't build the app yet"**: build cards wait for the owner's go-ahead.
+
 ## Overview
 
 The app helps households plan and remember chores, keep photos of each chore, and hire a local handyman when a job is too big. Five agents build it in four phases on a free-tier stack: Supabase as the backbone, with Cloudinary, OneSignal, Resend, Twilio, Google Maps and Stripe around it.
@@ -27,7 +29,7 @@ Five agents, each owning a clear slice of the app and its APIs. The Backend agen
 
 | Agent | Owns | APIs | Delivers |
 | --- | --- | --- | --- |
-| 1. Backend & Auth | Database schema, login, security rules, server functions | Supabase (Postgres, Auth, Storage, Edge Functions) | Tables, row-level security, sign-up for homeowners and pros, shared API layer |
+| 1. Backend & Auth | Database schema, login, security rules, server functions | Supabase (Postgres, Auth, Storage); server code runs in Netlify Functions, not Edge Functions (D2, D11) | Tables, row-level security, sign-up for homeowners and pros, shared API layer. Now split between Ada (schema, RLS) and Iris (sign-in, function guards), D14 |
 | 2. Chores & Photos | Chore lists, schedules, recurring chores, photo upload and gallery | Supabase Storage, Cloudinary, Gemini (optional) | Chore screens, before/after photos, thumbnails, AI chore suggestions from a photo |
 | 3. Reminders | Every notification the app sends | OneSignal, Resend, Twilio, Google Calendar API (optional) | Push, email and SMS reminders on schedule; quiet hours; user preferences |
 | 4. Handyman Marketplace | Pro profiles, search, booking, chat, payments | Google Maps Places, JavaScript and Geocoding APIs; Stripe Connect; getstream.io; Twilio Verify | Find-a-pro map, pro onboarding, job requests, quotes, payment and payout |
@@ -49,7 +51,7 @@ Eight core tables in Supabase cover the first release. Photos live in Supabase S
 
 | Table | Key fields | Owner agent |
 | --- | --- | --- |
-| `profiles` | user id, name, role (homeowner or pro), phone, address, lat/lng | Backend |
+| `profiles` | user id, role (`user` or `super_admin`, locked: D12), created at; display fields only if added with column grants that exclude `role`. Homeowner and pro are **not** in this column: household roles are in `household_members`, pro status in `pros` | Backend (Ada) |
 | `households` | id, name, owner id, members | Backend |
 | `chores` | id, household id, title, room, assignee, due date, repeat rule, status | Chores & Photos |
 | `chore_photos` | id, chore id, storage path, Cloudinary id, kind (before, after, receipt), taken at | Chores & Photos |
@@ -64,7 +66,7 @@ Every table gets row-level security from day one: a household sees only its own 
 
 Paste these rules into every agent's instructions so they work the same way.
 
-1. **Keys stay secret.** Every API key goes in `.env` or Supabase secrets and is called from an Edge Function. Only public keys (Supabase anon key, Google Maps browser key restricted to your domain, OneSignal app id, Stripe publishable key) may appear in front-end code.
+1. **Keys stay secret.** Every secret API key goes in a Netlify env var (Functions scope) and is called from a Netlify Function (D2). Only public keys (the Supabase project URL and **publishable** key, Google Maps browser key restricted to your domain, OneSignal app id, Stripe publishable key) may appear in front-end code. **No Supabase secret or service-role key is used anywhere**, in the browser, Functions or the repo (D11); Functions use the publishable key plus the caller's token.
 2. **One schema owner.** Only the Backend agent writes database migrations. Others request changes in writing with the table, fields and reason.
 3. **Security on every table.** No table ships without row-level security policies and a test that a second user cannot read the first user's data.
 4. **Test mode first.** Stripe, Twilio and OneSignal run in test or sandbox mode until Phase 4 sign-off.
@@ -73,12 +75,199 @@ Paste these rules into every agent's instructions so they work the same way.
 7. **Small merges.** One feature per branch and pull request; QA & Release reviews before merge.
 8. **No real payments or messages to real people** without your explicit sign-off.
 
+## Sign-in and access: phases, G1 gate and task cards
+
+Added 2026-12-07. Sources: D10 to D14, [ADR 0002](adr/0002-supabase-auth-and-roles.md), [Vera's review](security/auth-and-console-review.md) (rules A1 to A40, vetoes V1 to V6, tests §15), [docs/api/data-profiles.md](api/data-profiles.md) (Ada), [docs/design/flows/auth.md](design/flows/auth.md) (Wren), [docs/03-architecture.md](03-architecture.md) §10.
+
+### Where auth sits in the phases
+
+| Phase | Auth work in it |
+|---|---|
+| 1 (G1) Backend & Auth | Everything in this section: `profiles` and its RLS, the signup trigger, the session-liveness RPC, the two Supabase projects, email and password, Google, the browser auth module, the app's sign-in screens, the function guards, the console on its own site with `super_admin` + TOTP MFA, and the secret-free G1 rows of ADR 0002 §9 (d, g, h). |
+| 2 (G2) Chores, photos, reminders | Every new app function calls `requireUser`. Reminders and notify use the secret-free designs (ADR 0002 §9 a, b) once the owner accepts them. |
+| 3 (G3) Marketplace | Pro phone verification through Supabase Auth plus a definer RPC (§9 e); pro photo access only after Vera's separate review (§9 c); Stripe webhook per §9 f if payments go ahead. |
+| 4 (G4) Release | CAPTCHA on sign-up, sign-in and reset; Supabase on Pro (leaked-password protection, session time-box); full §15 suite green on production settings. |
+
+### G1 gate: sign-in and access criteria
+
+G1 is not passed until all of these have evidence (a command and its result, or a reviewer's sign-off). They add to the G1 list in [03 §10](03-architecture.md).
+
+1. **profiles migration with its RLS tests.** Ada's migration (from `data-profiles.md` §2, with Vera's §12b changes) applies cleanly; pgTAP tests pass for T-ROLE-1 (user can't update, insert or delete; sees only own row), T-ROLE-2 (`signUp` with `data.role = 'super_admin'` gets `user`), T-ROLE-3 (a stray update policy still can't change `role`; `postgres` can) and T-ROLE-4 (trigger and helpers not callable by `anon`/`authenticated`). A deliberately loosened policy makes at least one test fail.
+2. **Guard 401/403 matrix**, for every endpoint class (public, signed-in user, console, machine): no token, malformed, expired, wrong `iss` or `aud`, anonymous user → 401 (T-TOK-1); token only in a cookie, query or body → 401 (T-TOK-2); valid `user` on a console endpoint → 403; role removed in SQL → 403 on the next request (T-TOK-3); every `console*` handler wrapped by `requireConsoleAdmin` (static check, T-GUARD-1); valid caller → 200.
+3. **MFA and session tests:** `super_admin` at `aal1` → 403 with an "MFA required" code, `aal2` → 200 (T-MFA-1); Approve with a `totp` entry older than 5 min → 403, fresh → 200 (T-MFA-2, which also settles the A8 fallback); refreshed tokens keep old `amr` (T-MFA-3); no second factor enrolled from `aal1` (T-MFA-4); primary sign-in over 12 h → 403; session-liveness RPC true while live, false after `signOut()`, answers only for `auth.uid()` (T-SESS-1); a signed-out token on Approve → 401 (T-TOK-4).
+4. **The rest of Vera's §15 tests pass:** T-CSRF-1 (foreign Origin and the main-site origin refused on console writes), T-KILL-1 (`CONSOLE_ENABLED` unset → 404; no console functions on the main site), T-OAUTH-1 (`next` open-redirect cases), T-OAUTH-2 (redirect not on the production allow-list refused), T-OAUTH-3 (Google PKCE in `sessionStorage` on the console origin), T-ENUM-1 (same response for new and existing emails on sign-up and reset), T-CHAT-1 (`/api/chat` foreign Origin → 403, burst → 429), T-LEAK-1 (no `sb_secret_`, `service_role` JWT or GitHub token in any response or static asset).
+5. **Sign-in flows work** on Android and a real iPhone (installed and in Safari): sign up with confirmation, log in, log out, forgot and reset password with `token_hash` links opened in another browser, Continue with Google (or the documented fallback in the installed iPhone app). Wren's device tests T1 to T8; axe clean on every auth screen.
+6. **Keys and settings:** asymmetric signing keys; no secret key exists in the repo, Netlify env vars or the browser (scan); legacy keys disabled; production redirect allow-list exact paths only, previews on the second project; Confirm email and Confirm phone on; password minimum 12; custom SMTP sending.
+7. **Console on its own site:** second Netlify site live with its own env vars and CSP (exact Supabase host); `CONSOLE_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET` deleted everywhere; the deny-list in [04 §7.2](04-agent-console.md) includes the auth paths and auth migrations (V6).
+8. **Reviews:** Vera signs off the migration, every `security definer` function, both guards, the callback pages and the console; V1 to V6 met, so the console's production veto is lifted. Wren and Sable sign off the auth screens; Quinn gives the gate verdict.
+
+### Task cards (planned; build cards wait for the owner's go-ahead)
+
+Card IDs are `AU-n` so they don't clash with the session's T-numbers or Vera's test IDs. One owner per card; no two cards in the same wave write the same files (Iris's AU-5 and AU-6 write different paths; run them one after the other if only one Iris session is open).
+
+Waves: now AU-1, AU-2 · build wave 1 AU-3, AU-4, AU-5, AU-6, AU-7, AU-8 (AU-8 after AU-1) · wave 2 AU-9, AU-10, AU-11 · wave 3 AU-12, then AU-13 and the G1 verdict.
+
+**Now (docs only, allowed before the build):**
+
+```
+ID: AU-1
+Task: Update the auth flow spec for MFA and the separate console origin
+Owner: ux-designer-apple-hig (Wren)
+Inputs: docs/design/flows/auth.md; Vera's review §12b row 4 and §2-3; ADR 0002 §6-7; D13
+Output: docs/design/flows/auth.md (TOTP enrolment for the super_admin account, MFA challenge, fresh-TOTP step before Approve, console sign-in on its own origin; remove the Agents row from the app's Profile; settle Q3, Q4, Q7 as decided)
+Done when: every new screen has states and copy; no screen links the app to the console; Vera's 12b conflicts closed
+Depends on: none
+Reviewers: security-expert, ui-designer-apple-liquid-glass
+```
+
+```
+ID: AU-2
+Task: Apply Vera's 12b changes to the profiles note
+Owner: data-auth-engineer (Ada)
+Inputs: docs/api/data-profiles.md; Vera's review §12b row 1; D12
+Output: docs/api/data-profiles.md (promotion statement requires email_confirmed_at and a verified TOTP factor, looks up by UUID; §5 sample marked "role check only"; session-liveness RPC spec added)
+Done when: PGlite tests still pass, plus new cases for the promotion preconditions
+Depends on: none
+Reviewers: security-expert
+```
+
+**Build wave 1 (after the owner's go-ahead and ADR 0002 accepted):**
+
+```
+ID: AU-3
+Task: profiles migration and session-liveness RPC
+Owner: data-auth-engineer (Ada)
+Inputs: docs/api/data-profiles.md §2, §9; Vera A27-A31, A24; ADR 0002 §4-5
+Output: supabase/migrations/<ts>_profiles.sql, supabase/migrations/<ts>_session_liveness.sql
+Done when: supabase db reset clean; Quinn's profiles tests green (AU-4)
+Depends on: ADR 0002 accepted
+Reviewers: security-expert, qa-engineer
+```
+
+```
+ID: AU-4
+Task: pgTAP tests for profiles and session liveness
+Owner: qa-engineer (Quinn)
+Inputs: docs/api/data-profiles.md §9; Vera §15 T-ROLE-1..4, T-SESS-1
+Output: supabase/tests/profiles_rls_test.sql, supabase/tests/session_liveness_test.sql
+Done when: green against AU-3; a loosened policy or a role-copying signup trigger makes them fail
+Depends on: the spec only (written in parallel with AU-3, deny tests first)
+Reviewers: security-expert
+```
+
+```
+ID: AU-5
+Task: Function guards requireUser and requireConsoleAdmin
+Owner: supabase-auth-engineer (Iris)
+Inputs: ADR 0002 §4, §8; Vera A1, A3, A6-A9, A16, A22-A26, A33 if adopted; knowledge/supabase-auth-engineer/examples/03-function-auth-guard
+Output: netlify/lib/auth/**, docs/api/auth.md (incl. the list of public exceptions), tests/auth/guard.test.mjs
+Done when: node --test green for the full 401/403/200 matrix, MFA and amr cases (mocked); static check that no module reads a secret key; mocked parts listed
+Depends on: ADR 0002 accepted; AU-3's RPC name (mock until then)
+Reviewers: security-expert, qa-engineer
+```
+
+```
+ID: AU-6
+Task: Browser auth module and owner runbooks
+Owner: supabase-auth-engineer (Iris)
+Inputs: ADR 0002 §1-3; Vera A34-A40; docs/design/flows/auth.md; knowledge/supabase-auth-engineer/examples/01-02
+Output: site/app/js/auth/**, docs/auth/** (Supabase settings, two projects, Google client, exact redirect URLs, signing keys, SMTP, TOTP recovery, first super_admin linking Ada's SQL), tests/auth/*.test.mjs
+Done when: node --test green; next-validation and enumeration cases covered; runbook says what could not be checked without the real project
+Depends on: ADR 0002 accepted
+Reviewers: security-expert, qa-engineer
+```
+
+```
+ID: AU-7
+Task: Second Netlify site for the console, env vars and headers
+Owner: netlify-engineer (Nico)
+Inputs: ADR 0002 §6; Vera A12, A14, A20, §11, §16; docs/03-architecture.md §6
+Output: netlify.toml (and per-site config), site/_headers, docs/deployment-netlify.md
+Done when: console CSP has the exact Supabase host; callback pages send Referrer-Policy: no-referrer; CONSOLE_PASSWORD_HASH and CONSOLE_SESSION_SECRET gone; SUPABASE_PUBLISHABLE_KEY replaces SUPABASE_ANON_KEY; Free-plan cost of a second site confirmed; netlify checker script passes
+Depends on: owner names the console origin
+Reviewers: security-expert
+```
+
+```
+ID: AU-8
+Task: Visual specs for the auth and MFA screens
+Owner: ui-designer-apple-liquid-glass (Sable)
+Inputs: docs/design/flows/auth.md (after the "now" update); design tokens
+Output: docs/design/ auth visual spec, site/app/css/ auth styles
+Done when: contrast passes WCAG 2.2 AA on every state, light and dark; Google's official button used as provided
+Depends on: AU-1
+Reviewers: ux-designer-apple-hig, qa-engineer
+```
+
+**Build wave 2:**
+
+```
+ID: AU-9
+Task: App sign-in screens and callback pages
+Owner: mobile-pwa-expert (Juno)
+Inputs: docs/design/flows/auth.md; Sable's spec; Iris's module and docs/api/auth.md
+Output: site/app/ auth screens (signup, login, forgot, reset), site/app/auth/** callback pages
+Done when: Playwright on the android and iphone projects green; axe clean; next validation and pageshow reset in place
+Depends on: AU-6, AU-8
+Reviewers: ux-designer-apple-hig, ui-designer-apple-liquid-glass, security-expert, qa-engineer
+```
+
+```
+ID: AU-10
+Task: Console on Supabase sign-in, super_admin and MFA
+Owner: agent-console-engineer (Ines)
+Inputs: ADR 0002 §4, §6-7; Vera A1-A21; docs/04-agent-console.md §2, §4, §7; Iris's guard
+Output: site/console/** (sign-in, MFA challenge, Approve step-up, vendored supabase-js), netlify/functions/console*, netlify/lib/console/** (requireSession and login/logout removed; policy.mjs deny-list per V6; audit of factor changes)
+Done when: T-GUARD-1, T-MFA-1/2, T-CSRF-1, T-KILL-1 green (mocked where needed); no console function issues its own session
+Depends on: AU-5, AU-7, AU-1
+Reviewers: security-expert (veto), qa-engineer, ux-designer-apple-hig, ui-designer-apple-liquid-glass
+```
+
+```
+ID: AU-11
+Task: Public config and a bounded /api/chat; wrap app functions
+Owner: api-integration-expert (Rafa)
+Inputs: ADR 0002 §8; Vera §11 (finding N6)
+Output: netlify/functions/public-config.mjs, netlify/functions/chat.mjs (rateLimit, Origin check), requireUser in any app function
+Done when: T-CHAT-1 green; public-config returns only URL, publishable key and public IDs
+Depends on: AU-5
+Reviewers: security-expert, qa-engineer
+```
+
+**Build wave 3 and the gate:**
+
+```
+ID: AU-12
+Task: Security and device test suite for G1 sign-in and access
+Owner: qa-engineer (Quinn)
+Inputs: Vera §15; Wren's T1-T8; the G1 criteria above
+Output: tests/** (e2e, security, axe), a G1 verdict
+Done when: every §15 test run against the dev project, with results recorded; iPhone runs on a real device; unrun items listed as blockers
+Depends on: AU-9, AU-10, AU-11 (and AU-3 to AU-7)
+Reviewers: security-expert
+```
+
+```
+ID: AU-13
+Task: Code review of sign-in and the console; lift or keep the veto
+Owner: security-expert (Vera)
+Inputs: every wave 1-3 change; V1-V6
+Output: docs/security/ G1 auth review
+Done when: each V1-V6 marked met or not, with evidence
+Depends on: AU-12
+Reviewers: none
+```
+
+Owner-only steps along the way: accept ADR 0002, create the two Supabase projects and the Google client, choose the console origin, set up SMTP, create the dedicated console account, enrol TOTP, then run the promotion SQL.
+
 ## Setup checklist
 
 Create these accounts before the agents start, using one email for all of them. Phase 1 needs only the first three.
 
 - [ ] GitHub repository for the project
-- [ ] Supabase project: copy the project URL, anon key and service role key
+- [ ] Supabase projects (two: production, and previews/dev with test data): copy the project URL and the **publishable** key only. Use asymmetric JWT signing keys. Create no secret key, and disable the legacy `anon` and `service_role` keys once nothing uses them (D11). Turn on TOTP MFA. Runbook: `docs/auth/` (Iris)
+- [ ] Google Cloud OAuth client for Continue with Google (secret goes only into the Supabase dashboard)
+- [ ] A dedicated email for the `super_admin` console account, and an authenticator app (D13)
 - [ ] Netlify or Render account for hosting
 - [ ] Cloudinary account: cloud name, API key and secret
 - [ ] OneSignal app: app id and REST API key
@@ -92,7 +281,7 @@ Create these accounts before the agents start, using one email for all of them. 
 
 Open questions to settle before Phase 3:
 
-- [ ] Phone app, web app, or both? This decides Expo vs plain web and how push is set up.
+- [x] Phone app, web app, or both? **Decided:** an installable PWA on Netlify (D2); push through OneSignal (D8).
 - [ ] What fee does the app take per handyman job, if any?
 - [ ] How are pros verified: phone code only, or ID and license checks too?
 

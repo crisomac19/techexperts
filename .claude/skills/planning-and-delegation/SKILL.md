@@ -12,7 +12,7 @@ metadata:
 2. **Plan.** Split into task cards. One owner per card (see the ownership map). Mark dependencies.
 3. **Run in parallel.** Start every card with no unmet dependency **at the same time** (several Agent calls in one message). Never run two agents on the same files at once.
 4. **Route handoffs.** Experts don't call each other. Each returns a Handoff block; the orchestrator reads it and starts the next agent with the context it needs.
-5. **Review.** Security reviews anything touching keys, auth, RLS, payments, `netlify.toml` or the console. QA confirms tests. Wren and Sable sign off on user-facing screens.
+5. **Review.** Security reviews anything touching keys, auth, RLS, payments, `netlify.toml` or the console. Console work also needs Iris's guard (`function-auth-guard`) in place first. QA confirms tests. Wren and Sable sign off on user-facing screens.
 6. **Gate and report.** Check the phase gate; report to the owner: done, decided, blocked, next.
 
 ## Task card
@@ -32,13 +32,14 @@ Reviewers: <security-expert / qa-engineer / designers>
 | `docs/` plans, decision log | orchestrator |
 | `.claude/agents/**`, `.claude/skills/**` | agent-builder (owner approves) |
 | `docs/adr/**`, architecture notes | software-architect |
-| `netlify/functions/*` (non-console), `netlify/lib/*` (non-console) | api-integration-expert |
-| `site/app/**` (except `css/`, `js/data/`) | mobile-pwa-expert |
+| `netlify/functions/*` (non-console), `netlify/lib/*` (non-console, except `netlify/lib/auth/**`) | api-integration-expert |
+| `site/app/**` (except `css/`, `js/data/`, `js/auth/**`) | mobile-pwa-expert |
 | `site/app/css/**`, `docs/design/**` visual specs | ui-designer-apple-liquid-glass (Sable) |
 | `docs/design/flows/**`, UX copy | ux-designer-apple-hig (Wren) |
-| `site/console/**`, `netlify/functions/console*`, `netlify/lib/console/**` | agent-console-engineer |
-| `supabase/**`, `site/app/js/data/**` | data-auth-engineer |
-| `tests/**`, `supabase/tests/**` | qa-engineer |
+| `site/console/**`, `netlify/functions/console*`, `netlify/lib/console/**` (imports `netlify/lib/auth/**` read-only) | agent-console-engineer |
+| `supabase/**` (schema, RLS, `profiles` and its role lock, signup trigger, `security definer` RPCs incl. session liveness), `site/app/js/data/**` | data-auth-engineer |
+| `site/app/js/auth/**`, `netlify/lib/auth/**` (the guards), `docs/auth/**`, `docs/api/auth.md`, `tests/auth/**` | supabase-auth-engineer (Iris) |
+| `tests/**` (except `tests/auth/**`), `supabase/tests/**` | qa-engineer |
 | `netlify.toml`, `site/_headers`, `docs/deployment-netlify.md` | netlify-engineer |
 | security reviews in `docs/security/**` | security-expert |
 

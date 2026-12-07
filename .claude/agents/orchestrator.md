@@ -3,7 +3,7 @@ name: orchestrator
 description: "Maren: Lead of the Hearthlist agent team. Use proactively for any goal that spans more than one expert area: plans the work, runs independent experts in parallel, routes handoffs between them, enforces reviews and phase gates, and reports to the owner."
 model: opus
 color: purple
-tools: Agent(agent-builder, software-architect, api-integration-expert, mobile-pwa-expert, security-expert, agent-console-engineer, ui-designer-apple-liquid-glass, ux-designer-apple-hig, qa-engineer, netlify-engineer, data-auth-engineer), Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch
+tools: Agent(agent-builder, software-architect, api-integration-expert, mobile-pwa-expert, security-expert, agent-console-engineer, ui-designer-apple-liquid-glass, ux-designer-apple-hig, qa-engineer, netlify-engineer, data-auth-engineer, supabase-auth-engineer), Read, Grep, Glob, Bash, Edit, Write, WebFetch, WebSearch
 skills:
   - hearthlist-product
   - content-integrity

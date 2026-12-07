@@ -13,10 +13,13 @@ Netlify environment variables, **Functions scope only**, marked secret. Never in
 ## Secret vs public
 | Secret (functions only) | Public (OK in the browser) |
 |---|---|
-| `ANTHROPIC_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `GOOGLE_MAPS_SERVER_KEY`, `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, `TWILIO_*`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CLOUDINARY_API_SECRET`, `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`, `CONSOLE_GITHUB_TOKEN`, `NETLIFY_BUILD_HOOK_URL` | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ONESIGNAL_APP_ID`, `STRIPE_PUBLISHABLE_KEY`, `GOOGLE_MAPS_BROWSER_KEY` (referrer-restricted), `SENTRY_DSN`, `POSTHOG_KEY` |
+| `ANTHROPIC_API_KEY` (a different key and spend limit per site), `GOOGLE_MAPS_SERVER_KEY`, `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, `TWILIO_*`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `CLOUDINARY_API_SECRET`, `CONSOLE_GITHUB_TOKEN` (console site only), `NETLIFY_BUILD_HOOK_URL`, `SUPABASE_HOOK_SECRET` (name to confirm; HMAC key for database-to-Netlify hooks, at least 32 random bytes) | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_...`), `ONESIGNAL_APP_ID`, `STRIPE_PUBLISHABLE_KEY`, `GOOGLE_MAPS_BROWSER_KEY` (referrer-restricted), `SENTRY_DSN`, `POSTHOG_KEY` |
+
+## No Supabase secret key, ever (owner rule, Vera V4)
+No `sb_secret_` key, legacy `service_role` key, legacy JWT secret or imported signing key exists in the repo, the browser or any Netlify env var; disable the legacy `anon` and `service_role` keys once nothing uses them. Google's OAuth client secret and the CAPTCHA secret live only in the Supabase dashboard. The console password and session secret are gone. Optional: `CONSOLE_ADMIN_USER_IDS` (public-ish ids; integrity matters). Full table: review §16.
 
 ## Scan for these patterns (block in diffs, proposals and responses)
-`sk-ant-`, `github_pat_`, `ghp_`, `AKIA[0-9A-Z]{16}`, `-----BEGIN [A-Z ]*PRIVATE KEY-----`, `sk_live_`, `rk_live_`, `whsec_`, JWTs whose payload has `"role":"service_role"`.
+`sk-ant-`, `github_pat_`, `ghp_`, `AKIA[0-9A-Z]{16}`, `-----BEGIN [A-Z ]*PRIVATE KEY-----`, `sk_live_`, `rk_live_`, `whsec_`, `sb_secret_` (block anywhere), JWTs whose payload has `"role":"service_role"`. `sb_publishable_` is allowed only through public config.
 
 ## Rotation
 GitHub token ≤ 90 days. Others: on staff/agent change, on suspicion, and yearly. After changing an env var, redeploy.

@@ -1,15 +1,15 @@
 # data-profiles: public.profiles and the app-wide role  (owner: data-auth-engineer)
 
-Status: design note with run-tested SQL. **No migration file exists yet** (owner: "don't build the app yet"). When the build starts, the SQL in section 2 becomes `supabase/migrations/<timestamp>_profiles.sql` unchanged, and the tests in section 9 go into `supabase/tests/`. Security-expert (Vera) reviews before it ships.
+Status: design note with run-tested SQL. **No migration file exists yet** (owner: "don't build the app yet"). When the build starts, the SQL in section 2 becomes `supabase/migrations/<timestamp>_profiles.sql` unchanged, the SQL in section 10 becomes a second migration (`<timestamp>_session_liveness.sql`), and the tests in section 9 go into `supabase/tests/`. Vera approved the first version (`docs/security/auth-and-console-review.md` section 12b) with two low changes; both are applied in this version (sections 4 and 5). The session-liveness RPC (section 10) is new and **unverified on hosted Supabase**; it needs Vera's review and test T-SESS-1.
 
 Path / table: `public.profiles` (one row per `auth.users` row)
 Auth: Supabase access token (JWT). Clients and functions use only the **project URL and the publishable key** (`sb_publishable_...`); the secret key is never used for anything here.
-Input: none from clients. Rows are created by a trigger; the role changes only through an owner-run SQL statement (section 4).
+Input: none from clients. Rows are created by a trigger; the role changes only through an owner-run, guarded SQL block (section 4). One RPC, `public.session_is_live()` (section 10), takes no arguments.
 Output: a signed-in user can `select` their own row: `id`, `role`, `created_at`.
 Errors: `42501` (PostgREST 401/403) on any write by a client; an empty result (not an error) when selecting another user's row; `permission denied` for `anon`.
 Limits: none.
 Side effects: signup inserts a `profiles` row (role `user`); deleting an auth user deletes the row (cascade).
-Changed: 2026-12-07 first version.
+Changed: 2026-12-07 first version. 2026-12-07 (wave 2): promotion block now refuses unless the email is confirmed and a verified TOTP factor exists (Vera low change 1, A10, A32); section 5 guard marked "role check only" with the other console checks listed (Vera low change 2); session-liveness RPC added (section 10, A24); tests extended from 13 to 34.
 
 ## 1. Table design
 
@@ -122,32 +122,87 @@ Never use `user_metadata` for roles: users can edit it (Supabase's managing-user
 
 ## 4. Promote the first super_admin, and demote
 
-Owner runs this once in the Supabase dashboard SQL editor (runs as `postgres`, so the trigger allows it). The person must have signed up first so their row exists.
+Owner runs this once in the Supabase dashboard SQL editor (runs as `postgres`, so the role-lock trigger allows it). Preconditions (A32, A13, A10): the dedicated console account has signed up, **confirmed its email**, signed in on the console origin and **enrolled and verified a TOTP factor**. The block below **refuses** (raises an exception, changes nothing) unless all of these hold:
+
+1. exactly one `auth.users` row has that email (compared case-insensitively);
+2. that row's `email_confirmed_at` is not null;
+3. that user has a factor in `auth.mfa_factors` with `factor_type = 'totp'` and `status = 'verified'` (Vera's condition; phone factors do not count, A5);
+4. the user has a `profiles` row (the signup trigger ran) and exactly one row is updated.
 
 ```sql
--- Promote. Replace the email. Check it updated exactly one row.
-update public.profiles
-set role = 'super_admin'
-where id = (select id from auth.users where email = 'owner@example.com')
-returning id, role;
+-- Promote. Replace the email on the first line of the block. Never commit the real email.
+do $$
+declare
+  v_email     constant text := 'owner@example.com';  -- the dedicated console account
+  v_matches   int;
+  v_id        uuid;
+  v_confirmed timestamptz;
+  v_updated   int;
+begin
+  select count(*) into v_matches from auth.users u where lower(u.email) = lower(v_email);
+  if v_matches <> 1 then
+    raise exception 'promotion refused: expected exactly 1 auth user for that email, found %', v_matches;
+  end if;
 
--- Demote (same shape).
+  select u.id, u.email_confirmed_at into v_id, v_confirmed
+  from auth.users u where lower(u.email) = lower(v_email);
+
+  if v_confirmed is null then
+    raise exception 'promotion refused: the email address is not confirmed';
+  end if;
+
+  if not exists (
+    select 1 from auth.mfa_factors f
+    where f.user_id = v_id and f.factor_type = 'totp' and f.status = 'verified'
+  ) then
+    raise exception 'promotion refused: no verified TOTP factor on this account';
+  end if;
+
+  update public.profiles set role = 'super_admin' where id = v_id;
+  get diagnostics v_updated = row_count;
+  if v_updated <> 1 then
+    raise exception 'promotion refused: no profiles row for this user (did the signup trigger run?)';
+  end if;
+
+  raise notice 'promoted user id % to super_admin', v_id;
+end
+$$;
+
+-- Check the result (the SQL editor may not show notices). Expect exactly the accounts you intend.
+select p.id, p.role from public.profiles p where p.role = 'super_admin';
+
+-- Demote. No guard needed: removing the role only ever narrows access.
 update public.profiles
 set role = 'user'
-where id = (select id from auth.users where email = 'owner@example.com')
+where id = (select id from auth.users where lower(email) = lower('owner@example.com'))
 returning id, role;
 ```
+
+What this guard is and is not:
+- It is a procedure guard, not a database wall. Anyone running raw SQL as `postgres` can still set the role directly; the block makes the owner's normal path safe, and the first three conditions are exactly what A10 and A32 need before the role lands (an unconfirmed address, or an account without TOTP, could otherwise be taken over and reach `aal2` by enrolling its own factor).
+- It checks the state at promotion time. If the factor is unenrolled later, the console's per-request checks (A5 to A9: `aal2` in the token, fresh TOTP on Approve) are what stop the account. Unenrolling needs an `aal2` session (S6).
+- Why a one-off block and not a stored function: a persistent function that writes `profiles.role` would be one more thing that must stay out of the API and be reviewed (section 3, last paragraph). A block leaves nothing behind. A stricter alternative is to make the lock trigger itself check these conditions when `role` becomes `super_admin`; that would also guard raw SQL, at the cost of blocking an emergency promotion from the editor. Not done; say if the owner wants it.
+- Verified here on PGlite with stubbed `auth.users.email_confirmed_at` and `auth.mfa_factors` (section 9, tests 14 to 24). **Not verified:** the column and enum values on the real `auth.mfa_factors` table. They come from Supabase's MFA guide (`status = 'verified'`, https://supabase.com/docs/guides/auth/auth-mfa, fetched 2026-12-07) and the docs list `totp` and `phone` factor types; run the block once against a Supabase test project before the owner relies on it.
 
 Demotion takes effect on the next request, because functions read the role from the table (section 5), not from the token. Keep the number of super_admins tiny and the statement out of the repo with real emails. Optional later: log promotions in `audit_events`.
 
 ## 5. How a Netlify Function reads the role (publishable key + caller's JWT)
 
-The select-own policy means a client created with the **publishable key and the caller's access token** can read exactly one row, the caller's, and RLS enforces that. No secret key needed. Pattern for every protected function (the supabase-auth-engineer owns the code; this is the data contract):
+The select-own policy means a client created with the **publishable key and the caller's access token** can read exactly one row, the caller's, and RLS enforces that. No secret key needed. Pattern for the role lookup (the supabase-auth-engineer owns the code; this is the data contract).
+
+**This sample is the role check only.** It is correct for answering "is this user a `super_admin`?" and nothing more. A console route (`/api/console/*`) must also pass these checks from `docs/security/auth-and-console-review.md`, and the guard in `netlify/lib/auth/` has to add them:
+- A23: `iss`, `aud = authenticated`, `role = authenticated`, `is_anonymous !== true` and `exp` from the verified claims;
+- A6: `aal === "aal2"` in the verified claims, on every request;
+- A7 and A3: the primary sign-in (`amr` entry `password` or `oauth`) is under 12 hours old;
+- A24: the session is still live, by calling `public.session_is_live()` (section 10) with the caller's token on every request, and `getUser(token)` once on Approve;
+- A8 and A9: Approve also needs the most recent `totp` entry in `amr` at most 5 minutes old, re-checked on the server;
+- A1, A16, A20: Bearer header only, `Origin` check on writes, `CONSOLE_ENABLED` kill switch.
 
 ```js
 import { createClient } from "@supabase/supabase-js";
 
-export async function requireSuperAdmin(req) {
+// ROLE CHECK ONLY. Not a complete console guard: see the list above.
+export async function checkSuperAdminRole(req) {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer /i, "");
   if (!token) return { status: 401 };
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_PUBLISHABLE_KEY, {
@@ -159,11 +214,16 @@ export async function requireSuperAdmin(req) {
   const { data: profile } = await supabase
     .from("profiles").select("role").eq("id", claims.claims.sub).maybeSingle(); // RLS: own row only
   if (profile?.role !== "super_admin") return { status: 403 };               // no row = deny
-  return { status: 200, userId: claims.claims.sub };
+  return { status: 200, userId: claims.claims.sub, supabase };               // supabase: caller-scoped client for the liveness RPC
 }
+
+// Session liveness (A24), run after the role check on every console request. Anything but `true` is a 401.
+//   const { data: live, error } = await supabase.rpc("session_is_live");
+//   if (error || live !== true) return { status: 401 };
+// (supabase-js `rpc` call not run here; the SQL behind it is tested in section 9.)
 ```
 
-Rules: 401 for no or invalid token, 403 for a valid user who is not `super_admin` (also when the profile row is missing: fail closed). Check on every request, never cache the role across requests. Do not read the role from the JWT or from `user_metadata`. Env vars: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (both public values; the rest of the key rules are in `knowledge/data-auth-engineer/docs/03-supabase-api-keys-and-jwts.md`). Verify the exact `getClaims` return shape against the installed supabase-js version when this is built (not run here).
+Rules: 401 for no or invalid token, 403 for a valid user who is not `super_admin` (also when the profile row is missing: fail closed), 401 when the session is no longer live. Check on every request, never cache the role across requests. Do not read the role from the JWT or from `user_metadata`. Env vars: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (both public values; the rest of the key rules are in `knowledge/data-auth-engineer/docs/03-supabase-api-keys-and-jwts.md`). Verify the exact `getClaims` return shape against the installed supabase-js version when this is built (not run here).
 
 Why not a custom access-token hook that puts the role in the JWT: a demoted admin would keep access until the token expires, and it adds a hook to maintain. One indexed primary-key read per protected request is cheap and always current. Revisit if request volume makes it matter.
 
@@ -192,11 +252,14 @@ This conflicts with the current wording of the `supabase-data-auth` skill ("Role
 - RLS, grants plus policies, `(select auth.uid())`, security definer helpers in a private schema: https://supabase.com/docs/guides/database/postgres/row-level-security (`knowledge/data-auth-engineer/docs/01-...`).
 - Column-level privileges: https://supabase.com/docs/guides/database/postgres/column-level-security (fetched 2026-12-07). The page calls them an advanced feature and prefers RLS; here we use them only as the "no grant" layer.
 - Keys and JWTs, `getClaims()`: https://supabase.com/docs/guides/getting-started/api-keys and https://supabase.com/docs/guides/auth/jwts (`knowledge/data-auth-engineer/docs/03-...`).
+- Sessions, `session_id` claim, sign-out removes the `auth.sessions` row, expired rows can remain: https://supabase.com/docs/guides/auth/sessions (fetched 2026-12-07).
+- MFA: `auth.mfa_factors` with `status = 'verified'`, `aal` and `amr` claims: https://supabase.com/docs/guides/auth/auth-mfa and https://supabase.com/docs/guides/auth/auth-mfa/totp (fetched 2026-12-07).
+- Security review that sets the requirements (A5 to A10, A24, A27 to A32, T-SESS-1; the S-numbers used in this note, such as S4, S6, S11 and S15, are the source references in its section 0): `docs/security/auth-and-console-review.md`; design: `docs/adr/0002-supabase-auth-and-roles.md` section 3 step 5.
 - Postgres trigger/`current_user` behaviour: https://www.postgresql.org/docs/current/plpgsql-trigger.html (not re-fetched; behaviour verified by the tests below).
 
 ## 9. RLS tests to ship with the migration
 
-Run now against the SQL in section 2 on PGlite (Postgres in WebAssembly), Node 22, `@electric-sql/pglite` latest: **13 of 13 pass**. Mutation check: with the trigger commented out, test 10 fails (12 pass, 1 fail), so the suite detects a missing role lock.
+Run now against the SQL in sections 2, 4 and 10 on PGlite (Postgres in WebAssembly), Node 22, `@electric-sql/pglite` 0.6: **34 of 34 pass** (the original 13 plus 21 new). Mutation checks (each makes the suite fail, so the tests detect the mistake): trigger removed, tests 10 fails (12 pass, 1 fail); promotion guard conditions removed, tests 16 to 19 fail; `user_id` condition removed from the liveness function, tests 27 and 30 fail; `security definer` removed, tests 26 to 30 and 34 fail.
 
 | # | Test | Expected |
 |---|---|---|
@@ -213,10 +276,31 @@ Run now against the SQL in section 2 on PGlite (Postgres in WebAssembly), Node 2
 | 11 | Owner (`postgres`) promotes and demotes | works |
 | 12 | `private.is_super_admin()`: true for a super_admin caller, false for a user, `anon` denied | pass |
 | 13 | Deleting the auth user deletes the profile | cascade |
+| 14 | Promotion guard: set up accounts (unconfirmed, no factor, unverified TOTP, verified phone only, good, duplicate email) | setup |
+| 15 | Promotion block, unknown email | refused (`expected exactly 1 auth user`) |
+| 16 | Email not confirmed, even with a verified TOTP factor | refused, role stays `user` |
+| 17 | Confirmed email, no factor | refused, role stays `user` |
+| 18 | TOTP factor enrolled but `unverified` | refused, role stays `user` |
+| 19 | Only a verified phone factor | refused (A5: TOTP required) |
+| 20 | Two auth users with the same email (different case) | refused (`found 2`), nothing changes |
+| 21 | Confirmed and TOTP-verified but no `profiles` row | refused (`no profiles row`) |
+| 22 | Confirmed + verified TOTP, email typed in a different case | promoted; exactly one more `super_admin` |
+| 23 | Demotion statement | works, no guard |
+| 24 | A client session reads `auth.mfa_factors` or `auth.users` | `42501` |
+| 25 | Liveness: set up sessions for A and B | setup |
+| 26 | `session_is_live()` with A's own live `session_id` | `true` |
+| 27 | A's token carrying B's `session_id` | `false` (the `user_id` must match `auth.uid()`) |
+| 28 | After the session row is deleted (sign-out); B's session unaffected | `false` for A, `true` for B |
+| 29 | Missing, empty or malformed (`not-a-uuid`) `session_id` claim | `false`, no error |
+| 30 | Role `authenticated` with no `sub` claim | `false` |
+| 31 | `anon` calls it | `42501` |
+| 32 | Called with an argument | `42883` (no such function: it takes no argument) |
+| 33 | A client reads `auth.sessions` directly | `42501` (only the definer function can) |
+| 34 | Function is `security definer`, `search_path=""`, execute only for `authenticated` (no PUBLIC, no `anon`) | pass |
 
-In the repo, the same assertions go into `supabase/tests/profiles.test.sql` as pgTAP (`throws_ok(..., '42501')`, `results_eq`) and run with `supabase test db` on a local Supabase. **Not verified here:** the real `auth` schema (the test uses a stub `auth.users` and `auth.uid()`), PostgREST's `SET LOCAL ROLE` handling, the real `supabase test db` run, and the supabase-js calls in section 5. Test 2's signup path should be repeated once with a real sign-up on a Supabase test project. The PGlite harness reuses the stub pattern of `knowledge/data-auth-engineer/examples/01-household-rls-pglite/` with an added `auth.users` table.
+In the repo, the same assertions go into `supabase/tests/profiles.test.sql` as pgTAP (`throws_ok(..., '42501')`, `results_eq`) and run with `supabase test db` on a local Supabase. The promotion block is not a migration, so its cases run in the test as a `do` block with the email substituted; in pgTAP, wrap each in `throws_ok($$ ... $$, 'P0001')`. **Not verified here:** the real `auth` schema (the test uses stubs for `auth.users`, `auth.mfa_factors`, `auth.sessions`, `auth.uid()` and `auth.jwt()`), PostgREST's `SET LOCAL ROLE` handling, the real `supabase test db` run, whether a `security definer` function can read `auth.sessions` on hosted Supabase (test T-SESS-1, section 10), and the supabase-js calls in section 5. Test 2's signup path should be repeated once with a real sign-up on a Supabase test project. The PGlite harness reuses the stub pattern of `knowledge/data-auth-engineer/examples/01-household-rls-pglite/`.
 
-Test file used (Node, `node --test`; stubs file adds roles `anon`/`authenticated`, `auth.users`, `auth.uid()` as in the example's `supabase-stubs.sql`):
+Test file used (Node, `node --test`; `./stubs.sql`, `./profiles.sql` = section 2, `./liveness.sql` = section 10, `./promote.sql` = the section 4 block):
 
 ```js
 import { test, before } from "node:test";
@@ -227,12 +311,13 @@ const here = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
 const A = "aaaaaaaa-0000-4000-8000-000000000001", B = "bbbbbbbb-0000-4000-8000-000000000002",
       ADMIN = "dddddddd-0000-4000-8000-000000000004", EVIL = "eeeeeeee-0000-4000-8000-000000000005";
 let db;
-async function as(user, sql, params = [], pre = "") {
+async function as(user, sql, params = [], pre = "", claims = {}) {
   let out, err;
   await db.transaction(async (tx) => {
     if (pre) await tx.exec(pre);
-    await tx.exec(`set local role ${user ? "authenticated" : "anon"}`);
-    if (user) await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [user]);
+    await tx.exec(`set local role ${user || claims.anonymousRole ? "authenticated" : "anon"}`);
+    const c = { ...(user ? { sub: user } : {}), ...claims }; delete c.anonymousRole;
+    if (user || Object.keys(c).length) await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(c)]);
     try { out = await tx.query(sql, params); } catch (e) { err = e; }
     await tx.rollback();
   });
@@ -241,7 +326,7 @@ async function as(user, sql, params = [], pre = "") {
 const denied = (e) => e.code === "42501";
 before(async () => {
   db = new PGlite();
-  await db.exec(here("./stubs.sql")); await db.exec(here("./profiles.sql"));
+  await db.exec(here("./stubs.sql")); await db.exec(here("./profiles.sql")); await db.exec(here("./liveness.sql"));
   await db.exec(`insert into auth.users (id, email) values ('${A}','a@x'),('${B}','b@x'),('${ADMIN}','admin@x');
     insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
       ('${EVIL}','evil@x','{"role":"super_admin"}','{"role":"super_admin"}');
@@ -309,16 +394,185 @@ test("deleting the auth user deletes the profile", async () => {
   await db.exec(`delete from auth.users where id='${EVIL}'`);
   assert.equal((await db.query("select 1 from public.profiles where id=$1",[EVIL])).rows.length, 0);
 });
+
+// ---------- Promotion guard (section 4) ----------
+const promoteSql = (email) => here("./promote.sql").replace("owner@example.com", email);
+const P = {
+  unconf: "11111111-0000-4000-8000-0000000000a1", nofactor: "11111111-0000-4000-8000-0000000000a2",
+  unver:  "11111111-0000-4000-8000-0000000000a3", phone:    "11111111-0000-4000-8000-0000000000a4",
+  good:   "11111111-0000-4000-8000-0000000000a5", dup1:     "11111111-0000-4000-8000-0000000000a6",
+};
+const roleOf = async (id) => (await db.query("select role from public.profiles where id=$1", [id])).rows[0].role;
+test("promotion guard: set up accounts", async () => {
+  await db.exec(`
+    insert into auth.users (id, email, email_confirmed_at) values
+      ('${P.unconf}','unconf@x', null), ('${P.nofactor}','nofactor@x', now()), ('${P.unver}','unver@x', now()),
+      ('${P.phone}','phone@x', now()), ('${P.good}','Good@X', now());
+    insert into auth.mfa_factors (user_id, factor_type, status) values
+      ('${P.unconf}','totp','verified'),    -- verified TOTP but unconfirmed email
+      ('${P.unver}','totp','unverified'),   -- enrolled, never verified
+      ('${P.phone}','phone','verified'),    -- verified, but not TOTP
+      ('${P.good}','totp','verified');`);
+});
+test("promotion refused: unknown email", async () => {
+  await assert.rejects(db.exec(promoteSql("nobody@x")), /promotion refused: expected exactly 1 auth user/);
+});
+test("promotion refused: email not confirmed (even with a verified TOTP factor)", async () => {
+  await assert.rejects(db.exec(promoteSql("unconf@x")), /email address is not confirmed/);
+  assert.equal(await roleOf(P.unconf), "user");
+});
+test("promotion refused: confirmed email but no factor", async () => {
+  await assert.rejects(db.exec(promoteSql("nofactor@x")), /no verified TOTP factor/);
+  assert.equal(await roleOf(P.nofactor), "user");
+});
+test("promotion refused: TOTP factor enrolled but not verified", async () => {
+  await assert.rejects(db.exec(promoteSql("unver@x")), /no verified TOTP factor/);
+  assert.equal(await roleOf(P.unver), "user");
+});
+test("promotion refused: only a verified phone factor (A5: TOTP required)", async () => {
+  await assert.rejects(db.exec(promoteSql("phone@x")), /no verified TOTP factor/);
+  assert.equal(await roleOf(P.phone), "user");
+});
+test("promotion refused: two auth users share the email (ambiguous)", async () => {
+  await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${P.dup1}','dup@x', now()), (gen_random_uuid(),'DUP@x', now())`);
+  await assert.rejects(db.exec(promoteSql("dup@x")), /found 2/);
+  assert.equal(await roleOf(P.dup1), "user");
+});
+test("promotion refused: confirmed + TOTP but no profiles row", async () => {
+  await db.exec(`delete from public.profiles where id='${P.good}'`);
+  await assert.rejects(db.exec(promoteSql("good@x")), /no profiles row/);
+  await db.exec(`insert into public.profiles (id) values ('${P.good}')`);
+});
+test("promotion works: confirmed email + verified TOTP (email match ignores case); exactly one row changes", async () => {
+  const before = (await db.query("select count(*)::int n from public.profiles where role='super_admin'")).rows[0].n;
+  await db.exec(promoteSql("GOOD@x"));
+  assert.equal(await roleOf(P.good), "super_admin");
+  const after = (await db.query("select count(*)::int n from public.profiles where role='super_admin'")).rows[0].n;
+  assert.equal(after, before + 1);
+});
+test("demotion (section 4) still works as postgres, no guard needed", async () => {
+  await db.exec(`update public.profiles set role='user' where id = (select id from auth.users where email='Good@X')`);
+  assert.equal(await roleOf(P.good), "user");
+});
+test("a client session can't read auth.mfa_factors or auth.users to probe the guard", async () => {
+  await assert.rejects(as(A, "select * from auth.mfa_factors"), denied);
+  await assert.rejects(as(A, "select * from auth.users"), denied);
+});
+
+// ---------- Session-liveness RPC (section 10) ----------
+const S = { a: "22222222-0000-4000-8000-0000000000b1", b: "22222222-0000-4000-8000-0000000000b2" };
+test("liveness: set up sessions for A and B", async () => {
+  await db.exec(`insert into auth.sessions (id, user_id) values ('${S.a}','${A}'), ('${S.b}','${B}')`);
+});
+test("liveness: true for A's own live session", async () => {
+  assert.equal((await as(A, "select public.session_is_live() as r", [], "", { session_id: S.a })).rows[0].r, true);
+});
+test("liveness: false when the token names B's session (user_id must match auth.uid())", async () => {
+  assert.equal((await as(A, "select public.session_is_live() as r", [], "", { session_id: S.b })).rows[0].r, false);
+});
+test("liveness: false after sign-out (session row deleted); other sessions unaffected", async () => {
+  await db.exec(`delete from auth.sessions where id='${S.a}'`);
+  assert.equal((await as(A, "select public.session_is_live() as r", [], "", { session_id: S.a })).rows[0].r, false);
+  assert.equal((await as(B, "select public.session_is_live() as r", [], "", { session_id: S.b })).rows[0].r, true);
+});
+test("liveness: false (not an error) for a missing, empty or malformed session_id claim", async () => {
+  assert.equal((await as(B, "select public.session_is_live() as r")).rows[0].r, false);
+  assert.equal((await as(B, "select public.session_is_live() as r", [], "", { session_id: "" })).rows[0].r, false);
+  assert.equal((await as(B, "select public.session_is_live() as r", [], "", { session_id: "not-a-uuid" })).rows[0].r, false);
+});
+test("liveness: false for an authenticated role with no sub claim", async () => {
+  assert.equal((await as(null, "select public.session_is_live() as r", [], "", { anonymousRole: true, session_id: S.b })).rows[0].r, false);
+});
+test("liveness: anon can't call it (42501)", async () => {
+  await assert.rejects(as(null, "select public.session_is_live()"), denied);
+});
+test("liveness: takes no argument, so a caller can't ask about someone else's session", async () => {
+  await assert.rejects(as(B, "select public.session_is_live($1::uuid)", [S.a]), (e) => e.code === "42883");
+});
+test("liveness: the client role can't read auth.sessions itself (the definer function is what reads it)", async () => {
+  await assert.rejects(as(B, "select * from auth.sessions"), denied);
+});
+test("liveness: function is security definer with search_path = '' and no PUBLIC/anon execute", async () => {
+  const { rows } = await db.query(`select prosecdef, proconfig, proacl::text acl from pg_proc where oid = 'public.session_is_live()'::regprocedure`);
+  assert.equal(rows[0].prosecdef, true);
+  assert.deepEqual(rows[0].proconfig, ['search_path=""']);
+  assert.ok(!/(^|[{,])=X/.test(rows[0].acl) && !/anon=/.test(rows[0].acl), rows[0].acl);
+  assert.match(rows[0].acl, /authenticated=X/);
+});
 ```
 
-Stub file used (test only, never a migration):
+Stub file used (test only, never a migration; the `auth.*` tables list only the columns the tests use):
 
 ```sql
 create role anon nologin; create role authenticated nologin;
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text,
+  email_confirmed_at timestamptz,
   raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}');
+-- Stand-ins for the real Supabase auth tables (names and columns used here only).
+create table auth.mfa_factors (id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  factor_type text not null check (factor_type in ('totp','phone','webauthn')),
+  status text not null check (status in ('unverified','verified')));
+create table auth.sessions (id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade);
+-- Same shape as Supabase's helpers: claims come from the request.jwt.claims setting.
+create function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim', true), ''),
+                  nullif(current_setting('request.jwt.claims', true), ''))::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
+                  (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid $$;
 grant usage on schema auth to anon, authenticated;
+-- No table grants on auth.* for client roles (like the real, unexposed auth schema).
 ```
+
+## 10. Session-liveness RPC (A24, ADR 0002 section 3 step 5)
+
+**Status: unverified on hosted Supabase.** The SQL below passes the PGlite tests (section 9, tests 25 to 34), but PGlite stubs `auth.sessions`. Whether a `security definer` function owned by `postgres` may read the real `auth.sessions` table is not stated in the Supabase docs and is flagged in both ADR 0002 and Vera's review. Test **T-SESS-1** settles it. Until it passes on a Supabase test project, console functions must not rely on this RPC alone (see "If T-SESS-1 fails").
+
+What it answers: "does the `session_id` claim of the token I was called with exist in `auth.sessions` for the user in that token?" Supabase documents this check for sensitive actions: sign-out removes the session rows, so a missing row means the user signed out (https://supabase.com/docs/guides/auth/sessions, "How to ensure an access token (JWT) cannot be used after a user signs out", fetched 2026-12-07). It proves **not signed out**, not **not expired**: the same page says rows can remain after a time-box or inactivity timeout. Expiry stays with A3 and A7.
+
+Migration `<timestamp>_session_liveness.sql`:
+
+```sql
+-- Session-liveness RPC (A24, ADR 0002 section 3.5). UNVERIFIED on hosted Supabase: test T-SESS-1.
+-- In public so PostgREST can expose it as /rest/v1/rpc/session_is_live; no arguments, so it can only
+-- ever answer about the caller's own token.
+create function public.session_is_live() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1
+    from auth.sessions s
+    where s.user_id = (select auth.uid())
+      and s.id::text = (select auth.jwt() ->> 'session_id')
+  );
+$$;
+revoke all on function public.session_is_live() from public, anon;
+grant execute on function public.session_is_live() to authenticated;
+```
+
+Design choices:
+- **No arguments.** The only inputs are `auth.uid()` and `auth.jwt()`, both read from the request's verified claims, so a caller cannot ask about anyone else's session (test 32). Vera's T-SESS-1 requires "ignores any argument"; having none is the strongest form.
+- **In `public`, not `private`.** Only `public` is exposed through the Data API, so only a `public` function can be called as `supabase.rpc("session_is_live")` with the caller's token. It does not mention `profiles`, so test 8 still holds. It becomes `POST /rest/v1/rpc/session_is_live`.
+- **`security definer`** because client roles have no privilege on the `auth` schema's tables (test 33). **`set search_path = ''`**, every name schema-qualified (A31, S15).
+- **Grants.** `revoke all ... from public, anon`, then `grant execute ... to authenticated`. Postgres grants execute to `PUBLIC` by default and Supabase's guide says any role can run a function unless revoked (S15), so the explicit revoke is needed; naming `anon` as well is deliberate because Supabase projects can also grant on new functions to `anon` directly (not re-verified here; the extra revoke is harmless). `service_role` is not used by anything in this design. Test 31 proves `anon` is refused; test 34 proves the ACL has only the owner and `authenticated`.
+- **Text comparison** (`s.id::text = ...`) so a malformed `session_id` claim returns `false` instead of raising a cast error (test 29).
+- **Fails closed.** `null` claim, no `sub`, other user's session, deleted session: all `false`. The caller treats anything other than `true` (including an RPC error or a paused project) as 401.
+- **Cost.** One primary-key lookup on `auth.sessions` per console request, through the Data API (unlimited requests on every plan, ADR 0002).
+- Optional, **not included, unverified:** also require the session not to be past a time-box (`auth.sessions` has a `not_after` column on current Supabase Auth, but the docs fetched here do not describe it). Ask Vera before adding it.
+
+**Test T-SESS-1** (from `docs/security/auth-and-console-review.md` section 15, verbatim): "The session-liveness RPC returns true for a live session and false after `signOut()`. It ignores any argument and answers only for `auth.uid()`. `anon` can't call it. Confirms a definer function can read `auth.sessions` on hosted Supabase."
+
+Run on a Supabase **test** project (not production), with a throwaway user, using only the publishable key:
+1. Sign in; call `rpc("session_is_live")` with that session's access token: expect `true`. (This is the step that confirms the definer function can read `auth.sessions`: a `permission denied for table sessions` error here is the failure.)
+2. Call it with only the publishable key and no user token (role `anon`): expect an error (permission denied), not `false`.
+3. Call it with a body argument (`{"x": "<another session id>"}`): expect PostgREST `PGRST202` / 404 (no such function), not an answer.
+4. Keep a copy of the access token, call `signOut()`, then call the RPC again with the **old access token**: expect `false`. The token itself still verifies until `exp` (S4), which is the point of the RPC.
+5. With two throwaway users signed in, confirm user 1's token never reports anything about user 2's session (sign user 2 out, user 1's result stays `true`).
+Record the result in `docs/security/` or the QA report; QA (Quinn) owns the automated version in `supabase/tests/` and `tests/functions/`.
+
+If T-SESS-1 fails (permission denied on `auth.sessions`):
+- Do not work around it with the secret key (ADR 0002, owner rule).
+- Report to Vera and Theo. The fallbacks on the table in the review are: `getUser(token)` on every Approve (A24 already requires it; test T-TOK-4 settles whether it returns `session_not_found` for a signed-out session) and the shorter access-token lifetime (Auth settings, `docs/api/data-auth-settings.md`), which bounds how long a signed-out token works elsewhere. Console polling must not call `getUser` (per-IP limit of 30 per 5 minutes, S11).
+- Any grant on `auth.*` objects would change a Supabase-managed schema: needs Vera's review first, and may not be permitted on hosted projects (unverified).

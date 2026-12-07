@@ -24,7 +24,7 @@ Runbook: `docs/deployment-netlify.md`. Decisions: Netlify **Free plan**; deploys
 Secrets: Functions scope only, never in `netlify.toml`, redeploy after changes. Full list in `docs/03-architecture.md` §6.
 
 ## Free plan (decided)
-- No site-wide password protection (that's Pro): the console uses its own login in functions.
+- No site-wide password protection (that's Pro): the console uses Supabase sign-in with MFA and the `super_admin` role, checked in functions, on its own site.
 - Rate limiting in function code, background functions, scheduled functions and Blobs are available.
 - Monthly allowances (Netlify Free plan announcement, Nov 2024; check the current pricing page): 100 GB bandwidth, 300 build minutes, 125,000 function invocations, 10 GB storage. Watch usage in the Netlify dashboard; console polling and reminder ticks use invocations.
 
