@@ -3,7 +3,7 @@
 Owner: netlify-engineer (Nico). Task T7, revised 2026-12-07 (console layout Option A decided, canonical auth URLs, A48 secret contexts, step 23 guarded promotion). Status of this file:
 
 - **Live today:** one Netlify site (the main site) with the landing page and the chat helper.
-- **Planned, not applied:** the console site, Supabase Auth settings, the per-site env vars, the rate-limit rules and the header changes. Nothing in `netlify.toml` or `site/_headers` changes until security-expert (Vera) has reviewed the planned changes in section 7 and the owner has approved them (`netlify-platform`, change rules).
+- **Planned, not applied:** the console site, Supabase Auth settings, the per-site env vars and the rate-limit rules. Two header changes are applied in the root `netlify.toml` (D5 and R1, 2026-12-07, after Vera's review in `docs/security/auth-and-console-review.md` §18 and the owner's approval). Any further change to `netlify.toml` or `site/_headers` needs security-expert (Vera) review and owner approval first (`netlify-platform`, change rules).
 - Every planned item names its owner in the checklist (section 9). Items marked **unverified** have not been confirmed against a live deploy.
 
 ## 1. What gets deployed
@@ -44,7 +44,6 @@ So each site needs its own publish folder and its own function folder.
 - **Console site:** package directory `console-site/` (set in the UI). `console-site/netlify.toml` sets `command = ""`, `publish = "console-site"`, `functions = "netlify/functions-console"`.
 - **Console pages** live in `console-site/` and are served at the root of their own host: `https://<console-host>/`, `/login/`, `/forgot/`, `/reset/` (the canonical list in section 4). Nothing is served under `/console/`.
 - **Console functions** live in `netlify/functions-console/`. The main site never bundles them. `netlify/lib/` stays shared by both sites.
-- The ADR 0002 §6 and `CLAUDE.md` wording that says `site/console/` or `/console/` is for the architect to update (Needs, Handoff).
 
 **Fallback rule:** if the first console test deploy shows the root `netlify.toml` overriding the console settings, stop, report to Vera and the owner, and do not fall back to `publish = "site"` on the console site.
 
@@ -93,7 +92,7 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `ANTHROPIC_API_KEY` | **yes** | console agent calls | **a different key** from the main site, with its own spend limit | unset | Planned |
 | `CONSOLE_GITHUB_TOKEN` | **yes** | Approve (commits to `main`) | fine-grained PAT: one repository, Contents read and write, expiry 90 days or less; expiry date recorded | **unset**, so an Approve can never run from a preview | Planned |
 | `CONSOLE_ENABLED` | no | every console function returns 404 unless the value is `"true"` | unset until the owner's go-live step (checklist step 22), then `"true"` | unset | Planned (kill switch, A20) |
-| `CONSOLE_ADMIN_USER_IDS` | no, but integrity matters | console functions (only if the owner adopts A33) | the admin's user ID | unset | Optional, owner decides |
+| `CONSOLE_ADMIN_USER_IDS` | no, but integrity matters (only the owner changes it) | every console function except `GET /api/console/config`: the caller's `sub` must be in this list, in addition to `profiles.role = 'super_admin'` (owner decision 9, A33) | comma-separated `super_admin` user IDs (UUIDs); set after the account exists (checklist step 21a) | unset (previews are off, so no preview context needs it) | Adopted 2026-12-07. **Fail closed:** if unset or empty, every console function except the public config returns 403 |
 | `NETLIFY_BUILD_HOOK_URL` | **yes** | a manual rebuild, if wanted | optional | unset | Optional |
 | `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |
 
@@ -182,10 +181,10 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
 
 ### 7.1 Main site: root `netlify.toml`
 
-1. Remove the `/console/*` header block: under Option A the console files are no longer in `site/`.
+1. **Applied 2026-12-07 (D5):** the `/console/*` header block is removed. Under Option A the console is served only by `console-site/netlify.toml`, and `https://<main-host>/console/` is a 404.
 2. Keep all current headers (`/*` security headers, `/app/sw.js` `no-cache`, manifest type, font caching).
 3. Later, not part of T7: a CSP for `/app/*` with the exact Supabase host, plus the OneSignal, Sentry and PostHog hosts once those are used (`web-security`). Vera reviews it with the `/app/` build.
-4. **Open for Vera:** the main `/app/auth/callback/` and `/app/reset/` pages also receive a `code` or `token_hash` in the URL. Vera decides whether they get the `Referrer-Policy: no-referrer` rule that section 7.2 gives the console's `/reset/`. Until she decides, the `/*` value (`strict-origin-when-cross-origin`) sends only the origin to other hosts.
+4. **Applied 2026-12-07 (R1, Vera's review §18.3):** `/app/auth/callback/*` and `/app/reset/*` get `Referrer-Policy: no-referrer`, because those URLs carry a `code` or `token_hash`. The `/*` rule also sets `Referrer-Policy`, so the two rules overlap. Netlify's docs on how they combine were not checked; the checker `knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py` flags the overlap by design. After deploy, `curl -I` on `/app/reset/` must show the header once. The pages also need `<meta name="referrer" content="no-referrer">` and a `history.replaceState` that drops the code from the URL (mobile-pwa-expert, review §18.3).
 
 ### 7.2 Console site: `console-site/netlify.toml` (new file)
 
@@ -259,7 +258,7 @@ Steps marked **owner** are yours. Steps marked with a name are that agent's (rou
 
 1. **Decided (owner, 2026-12-07): Option A**, section 2.3. The console is served at the root of its own host. Architect (Theo) updates ADR 0002 §6 and `CLAUDE.md` to match (Needs).
 2. **Security-expert (Vera):** review sections 2, 3 and 7 of this file. Required for any change to `netlify.toml` or headers.
-3. **Owner:** approve the Free-plan cost (section 8) and whether Approve auto-publishes both sites (default: yes).
+3. **Decided (owner, 2026-12-07, D23): Approve auto-publishes both sites.** "Stop auto publishing" stays off on both sites, and Approve is the owner's publish action. The owner still approves the Free-plan cost (section 8).
 
 **Supabase (owner, with data-auth-engineer)**
 
@@ -274,7 +273,7 @@ Steps marked **owner** are yours. Steps marked with a name are that agent's (rou
 
 7. Create the console site: Add new site, Import from GitHub, `crisomac19/techexperts`, branch `main`. Set the package directory to `console-site` in the UI once the file exists. Note its host name.
 8. Turn **off** Deploy Previews for the console site (Branches and deploy contexts).
-9. Set the console variables from section 3.3, production values only. Leave `CONSOLE_ENABLED` unset.
+9. Set the console variables from section 3.3, production values only. Leave `CONSOLE_ENABLED` and `CONSOLE_ADMIN_USER_IDS` unset for now (`CONSOLE_ADMIN_USER_IDS` is set in step 21a, once the account exists).
 10. **Owner:** create two Anthropic API keys (one for the main site, one for the console), each with its own monthly spend limit in the Claude Console. Store both in your password manager. Never in the repo or a chat.
 11. **Owner:** create a GitHub fine-grained personal access token: resource owner the repository owner, only `crisomac19/techexperts`, Contents read and write, expiry 90 days or less. Write the expiry date in your calendar. Set it as `CONSOLE_GITHUB_TOKEN` on the console site only.
 12. Set **Stop auto publishing** per the decision in step 3.
@@ -314,6 +313,7 @@ If any header appears twice on the console, stop and report it to Vera (section 
 **Console go-live (owner, only after QA sign-off and Vera's go)**
 
 21. **Owner (decision 7):** create the console account yourself in the Supabase dashboard (Authentication, Users, add user, email confirmed). There is no open sign-up on the console. The account is dedicated, not the everyday one (review A13). Google sign-in stays off on the console. Then complete one password reset from `https://<console-host>/reset/` (review Q9, A47): this proves the mailbox and that the link lands on the console host, not the main site.
+21a. **Owner (A33, decision 9):** copy the console account's user ID (Supabase dashboard, Authentication, Users) into `CONSOLE_ADMIN_USER_IDS` on the console site's production context, comma-separated, then redeploy. Only the owner edits this variable. If it is unset or empty, every console function except `GET /api/console/config` returns 403 (fail closed), so the console cannot be used until it is set.
 22. Enrol the TOTP authenticator on that account first (review A5). Then enrol a **second** authenticator on another device (review Q13, decision 7) and keep its setup key offline, **not** in the password manager that holds the console password (one vault would hold both factors). Only then set `CONSOLE_ENABLED = "true"` on the console site's production context and redeploy (review A20).
 23. **Owner: promote with the guarded block, never a bare update.** Run the block in `docs/api/data-profiles.md` §4 (Ada's guarded promotion, in the Supabase SQL editor, email replaced in the block, not committed). It refuses unless exactly one auth user has that email, the email is confirmed, and a verified TOTP factor exists on that account. Run it once on the second (dev) project first: the real `auth.mfa_factors` columns are not tested in the PGlite suite (`data-profiles.md` §4 caveat). Demotion is the block's last statement. Never through a migration, seed, function, proposal or the app.
 
@@ -330,6 +330,7 @@ If any header appears twice on the console, stop and report it to Vera (section 
 - Limits enforced by the function now: 20 messages per conversation, 2,000 characters per user message, 800 output tokens per reply (`max_tokens`).
 - In code (review §11, N6): a per-IP rate limit of 20 requests a minute (section 6) and an Origin check so only the main site can call `/api/chat`. The Claude spend limit on `ANTHROPIC_API_KEY` stays as the last cap.
 - Optional env var `CHAT_ENABLED` (main site, not secret). Only the exact value `false` turns the chat off: it then returns the busy text. Any other value, or unset, leaves it on. It takes effect on the next deploy, not instantly.
+- **Fastest stop for chat spend (C4):** disable or rotate the main site's `ANTHROPIC_API_KEY` in the Claude Console. That takes effect at once, because Anthropic refuses the calls. Then set `CHAT_ENABLED=false` and redeploy, which is the code-level stop and applies only after the next deploy. Do not wait for the redeploy to stop spend.
 - The widget keeps history in the page only; nothing is stored.
 - The bot is told the product is pre-launch: it must not claim people can book pros, sign in or use the app yet, and must not invent stats, reviews or dates.
 
@@ -361,6 +362,7 @@ The first `deploy` asks you to link or create a site. Use `npx netlify-cli deplo
 - The page loads at the site URL, fonts show the serif headings, and the mobile menu opens below 1024px wide.
 - The **Ask Hearthlist** button opens the chat and a question gets a streamed answer.
 - In the deploy log, confirm the `/api/chat` rate-limit rule was accepted.
+- Emergency stop for chat spend: section 10 (C4). Disable the main site's Claude key first, then `CHAT_ENABLED=false` and a redeploy.
 - If the site answers on a host other than the primary one (a `www` or apex alias, a branch URL), the Origin check returns 403 and the chat fails there. Check once the site is live and fix the allowed host list if needed.
 - If the chat fails: Netlify, **Logs, Functions, chat** shows the error (missing key, invalid key, rate limit).
 
@@ -409,14 +411,12 @@ Changes made (owner decisions, 2026-12-07):
 - `.gitignore`: `.env`, `.env.*`, `!.env.example` (existing entries kept).
 
 Needs:
-- software-architect (Theo) → update ADR 0002 §6 and `CLAUDE.md` from `site/console/` and `/console/` to the root of the console host (Option A); why: the runbook's layout is now final and the ADR still describes the old paths.
 - security-expert (Vera) → review §2, §3, §6 and §7 before any `netlify.toml` or header change; why: required by the headers rule. Specific calls: (a) the `Referrer-Policy` set on `/*` and `/reset/` in the console file (approved in §17.4 with the meta tag; confirm it still stands); (b) whether the main `/app/auth/callback/` and `/app/reset/` need `no-referrer` too (§7.1 item 4); (c) the final console CSP with `object-src 'none'`.
 - supabase-auth-engineer (Iris) → confirm the code uses exactly the §4 canonical URLs (with trailing slash): `/app/auth/callback/`, `/app/reset/`, console `/reset/`, and the `redirectTo` or `emailRedirectTo` each call sends; why: the allow list is exact-match.
 - data-auth-engineer (Ada) → confirm the §4 guarded promotion block runs on the dev project before the owner uses it on production (checklist step 23); why: the real `auth.mfa_factors` columns are stubbed in the PGlite suite.
 - agent-builder (Otto) → knowledge and skill fixes, all conflicts with the owner decisions:
   - `knowledge/netlify-engineer/docs/02`: lists `SUPABASE_SECRET_KEY`, `CONSOLE_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET` as Hearthlist variables (removed by the owner rule); says public keys go in `site/app/config.js` (the architecture uses `GET /api/public-config`).
   - `knowledge/netlify-engineer/docs/01`, `06` and the `netlify-platform` skill: 2024 Free allowances (100 GB, 300 build minutes, 125,000 invocations). The pricing page shows a 300-credit pool; update once the owner confirms the dashboard numbers.
-  - `netlify-platform` skill line 24 and `secrets-management` line 11: "Functions scope only" (not possible on Free; A48).
   - `knowledge/netlify-engineer/docs/06`: plans a `/api/console/login` rule (login is gone).
   - `knowledge/netlify-engineer/docs/03`: plans a Blobs login counter (replaced by Supabase's auth limits).
   - Checker example `01-headers-config-check`: checks only the root `netlify.toml`. Add a console profile for `console-site/netlify.toml` (§7.3); why: the console file needs its own rules.

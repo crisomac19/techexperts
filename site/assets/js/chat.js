@@ -53,7 +53,6 @@
   launcher.className = 'hl-chat-launcher';
   launcher.setAttribute('aria-expanded', 'false');
   launcher.setAttribute('aria-controls', 'hl-chat');
-  launcher.setAttribute('aria-label', 'Chat with the Hearthlist helper');
   launcher.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg><span class="hl-chat-launcher-label">Ask Hearthlist</span>';
 
   var panel = document.createElement('section');

@@ -1,7 +1,7 @@
 # 0002 Supabase Auth with the publishable key only, a super_admin role read from the table, and the console on its own origin
 
 Status: accepted
-Date: 2026-12-07. Proposed, revised the same day to match the security review, then **accepted by the owner on 2026-12-07** with the answers in "Owner answers" below (console layout Option A, no Google on the console, §9 rows as recommended with row c held).
+Date: 2026-12-07. Proposed, revised the same day to match the security review, then **accepted by the owner on 2026-12-07** with the answers in "Owner answers" below (console layout Option A, no Google on the console, §9 rows as recommended with row c held). **Amended 2026-12-07 (round 2)**: see "Amendments" at the end; where they differ, the amendments win.
 Deciders: owner (accepted), software-architect (author). Reviewed by security-expert: [docs/security/auth-and-console-review.md](../security/auth-and-console-review.md) (rulings A1–A51, vetoes V1–V9, tests §15 and §17.6; final review §17 approved this ADR with the changes now applied: A46, A49, A51, F7a, F7d). Verified by qa-engineer: [docs/qa/auth-design-verification.md](../qa/auth-design-verification.md) (I1, I2 fixed here). Other reviews: data-auth-engineer (schema), supabase-auth-engineer (auth flows and the guard), netlify-engineer (second site, Option A).
 
 Rule numbers in brackets (A3, V1 …) point to the security review. Order of precedence: the owner's decisions, then the security review, then this ADR. A conflict found later is fixed in this file and reported to the orchestrator.
@@ -108,7 +108,7 @@ Each wrapper runs on every request, with no cross-request caching of identity or
 Bodies are `{"error":"unauthorized"}` and `{"error":"forbidden"}` with `Cache-Control: no-store`; a `code` (`mfa_required`, `session_too_old`, `fresh_mfa_required`) is added only as the guard below allows.
 
 `requireUser(handler)`: **app functions** (A23):
-1. Origin check on non-GET requests (403).
+1. Origin check on non-GET requests (403). Plus the `Sec-Fetch-Site` rule on every method (Amendment 3).
 2. `getClaims(token)` on a client built from the publishable key. Require `iss === SUPABASE_URL + "/auth/v1"`, `aud === "authenticated"`, `role === "authenticated"`, `is_anonymous !== true`, `exp` in the future, `sub` present (else 401).
 3. Build a client that carries the caller's token and **query as the user**, so PostgREST checks the token again and RLS applies to every row. Read `profiles.role` through it (own row only); `user` or `super_admin` passes. No row, wrong role or any lookup error is a single **403**.
 4. The handler runs with `{ user: { id, role }, db }` and uses `db`, so RLS keeps applying.
@@ -116,12 +116,12 @@ Bodies are `{"error":"unauthorized"}` and `{"error":"forbidden"}` with `Cache-Co
 `requireConsoleAdmin(handler, { approve })`: **console functions** (A6–A9, A24, A25, A46, A49), in this order:
 1. **Host check:** the request host equals the host of `process.env.URL` (`localhost:8888` only when `CONTEXT=dev`), else 404. Old deploy permalinks are dead (A46, V8).
 2. **`CONSOLE_ENABLED === "true"`**, else 404 (A20, L4). Both checks sit inside the guard so no console function can forget them.
-3. Origin check on non-GET requests: `Origin` equals the console's own `URL` (403).
+3. Origin check on non-GET requests: `Origin` equals the console's own `URL` (403). Plus the `Sec-Fetch-Site` rule on every method (Amendment 3).
 4. Token and claims as in `requireUser` step 2 (401).
 5. **`aal === "aal2"`**, checked **before** the role, so the server is role-blind until the second factor is proven: any `aal1` caller gets 403 `mfa_required` (A49).
 6. Role `super_admin` read from `profiles` as the caller (never from a claim, `user_metadata`, `app_metadata` or the request), else 403.
-7. If the owner adopts A33 (see "Owner answers"): the caller's UUID is also in `CONSOLE_ADMIN_USER_IDS`, else 403.
-8. The primary sign-in in `amr` (method `password` or `oauth`, as in the guard example; with Google off only `password` occurs on the console) is **under 12 hours old**, else 403 `session_too_old`. This is our absolute session limit, because the Free plan has none (A3, A7).
+7. If the owner adopts A33 (see "Owner answers"): the caller's UUID is also in `CONSOLE_ADMIN_USER_IDS`, else 403. **Adopted, fail closed: Amendment 1.**
+8. The primary sign-in in `amr` (method `password` or `oauth`, as in the guard example; with Google off only `password` occurs on the console) is **under 12 hours old**, else 403 `session_too_old`. **Amendment 2:** that entry must be `password`; `oauth` is refused. This is our absolute session limit, because the Free plan has none (A3, A7).
 9. The **session-liveness RPC** `public.session_is_live()` (data-auth-engineer, `docs/api/data-profiles.md` §10) returns true, else 401. Sign-out takes effect on the next request.
 10. **Approve only (`{ approve: true }`):** the newest `totp` entry in `amr` is **at most 5 minutes old** (else 403 `fresh_mfa_required`), and `getUser(token)` is called once (else 401). Approve is rare, so the per-IP bucket is safe.
 
@@ -138,7 +138,7 @@ A 30-minute idle limit runs as a client-side timer on the console: no pointer, k
 - **A dedicated `super_admin` account**, created by the owner in the Supabase dashboard (no open sign-up on the console) and used only on the console origin. The owner uses a separate ordinary account for the household app, so the admin session never exists in the main origin's storage (A13). The app has no link to the console; the owner bookmarks it.
 - **Client storage:** the console's supabase-js client uses `storage: window.sessionStorage`, its own `storageKey` and `flowType: 'pkce'` (A12a). With no Google on the console, the earlier `sessionStorage`-across-OAuth concern (T-OAUTH-3) no longer applies to it.
 - **No third-party scripts** after sign-in. supabase-js is vendored and pinned under `console-site/vendor/`. CSP for the console: `default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, with the **exact** project host (A14; `data:` is for the TOTP QR code). If CAPTCHA is used, its script loads only on `/login/`; the MFA challenge and everything after it run on `/`, a document whose CSP has no CAPTCHA host (A15).
-- **Requests:** non-GET console requests must pass the Origin check (`Origin` equals the console site's own `URL`; `Sec-Fetch-Site: same-origin` checked too when present). No console or app function sets CORS headers (A16, A18). Every console function response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex` from one helper in `netlify/lib/console/` (A50).
+- **Requests:** non-GET console requests must pass the Origin check (`Origin` equals the console site's own `URL`; `Sec-Fetch-Site: same-origin` checked too when present; widened to every method by Amendment 3). No console or app function sets CORS headers (A16, A18). Every console function response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex` from one helper in `netlify/lib/console/` (A50).
 - **Removed:** `POST /api/console/login` and `/logout`, `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`, the HMAC cookie and `requireSession` (A1, review §1).
 - **Emergency runbook, fastest first** (A21 as reordered in review §17): (1) set `role = 'user'` in the SQL editor (next request is refused); (2) revoke `CONSOLE_GITHUB_TOKEN` at GitHub (instant, and covers old deploys); (3) unset `CONSOLE_ENABLED` on the console site and redeploy, then delete or lock old console deploys; (4) if a bad commit shipped, publish the main site's last good deploy, then revert in Git.
 
@@ -201,7 +201,7 @@ The owner accepted the recommendation in every row (owner decision 4):
   - One wrapper form and one status table: a reviewer can check every function with a static test (T-GUARD-1, T-GUARD-2).
   - One URL list (§2) for the code, the Supabase allow-list and the runbooks.
 - **Negative / harder:**
-  - **Two Netlify sites** to configure and deploy. An Approve commit to `main` redeploys both if both are Git-linked. Env vars, Blobs and rate-limit rules are per site. Whether the Free plan's invocation and bandwidth limits are per site or per team is **unverified**.
+  - **Two Netlify sites** to configure and deploy. An Approve commit to `main` redeploys both if both are Git-linked (and publishes both: Amendment 5). Env vars, Blobs and rate-limit rules are per site. Whether the Free plan's invocation and bandwidth limits are per site or per team is **unverified**.
   - Option A changes the console URL from `/console/` to the root of its own host; docs, CLAUDE.md and the allow-list examples must follow.
   - Secrets have production-only values, so deploy previews can't exercise anything that needs a provider key; previews test static pages and the dev Supabase project only.
   - The owner keeps **two accounts** (admin and household), two authenticators and an offline setup key. Losing every factor locks the owner out of the console until the factor is removed in the Supabase dashboard (recovery path **unverified**; supabase-auth-engineer documents it).
@@ -213,7 +213,7 @@ The owner accepted the recommendation in every row (owner decision 4):
   - A free Supabase project that pauses stops sign-in, every function check and the cron; everything fails closed until resumed. Free also lacks session time-boxing and leaked-password protection, which we partly replace with the 12-hour `amr` limit until the move to Pro.
   - Several behaviours are **unverified** and have tests in the review's §15 and §17.6: whether `mfa.verify()` refreshes the `totp` timestamp (T-MFA-2), whether a refreshed token keeps old `amr` timestamps (T-MFA-3), whether Supabase refuses a second factor enrolled from `aal1` (T-MFA-4), whether `updateUser({ password })` is refused at `aal1` (T-MFA-5), whether a definer function can read `auth.sessions` on hosted Supabase (T-SESS-1), whether `getUser` rejects a signed-out session's token (T-TOK-4), that reset links land on their own origin (T-OAUTH-4), and that old deploy permalinks get 404 (T-KILL-3).
   - Google sign-in with PKCE from an **installed iOS Home Screen app** may return to Safari and fail the exchange. **Unverified;** QA tests it on a real iPhone at G1. Fallback: email and password in the installed app.
-  - Console agents could propose changes that weaken auth. The console never accepts proposals touching `console-site/**`, `netlify/functions-console/**`, `supabase/**`, the auth client config, `site/app/auth/**`, `site/app/reset/**`, `netlify/lib/auth/**`, `site/app/js/auth/**`, any `netlify.toml`/`_headers`/`_redirects`, or the owner runbooks and ADRs (V6, A41–A43). Approve commits only a proposal whose hash matches what the page showed (V7, A44). Those changes are made in Claude Code with security review.
+  - Console agents could propose changes that weaken auth. The console never accepts proposals touching `console-site/**`, `netlify/functions-console/**`, `supabase/**`, the auth client config, `site/app/auth/**`, `site/app/reset/**`, `netlify/lib/auth/**`, `site/app/js/auth/**`, any `netlify.toml`/`_headers`/`_redirects`, or the owner runbooks and ADRs (V6, A41–A43; the service worker and vendored files too: Amendment 4). Approve commits only a proposal whose hash matches what the page showed (V7, A44). Those changes are made in Claude Code with security review.
 - **Follow-ups:**
   - supabase-auth-engineer: the wrappers in `netlify/lib/auth/` in this form and order (host, `CONSOLE_ENABLED`, aal before role), with `docs/api/auth.md`; auth settings; MFA enrollment, challenge and Approve step-up; TOTP recovery runbook; the 64-hex hook-secret check (A51a).
   - data-auth-engineer: the email-template and secure-email-change rows in `data-auth-settings.md`; the redirect list from §2; the second (preview) project; the row a/b/e/g/h RPCs; `not_after` in the liveness RPC after T-SESS-1.
@@ -246,7 +246,7 @@ The open questions of the proposed ADR, resolved. The orchestrator records them 
 1. **Public exceptions** (§8): `GET /api/public-config` and `POST /api/chat` stay public; `/api/chat` with a rate limit, Origin check and caps, and it is the only public Claude endpoint. On the console, `GET /api/console/config` is the one public route.
 2. **§9 rows a–h:** the recommendation in every row; row c stays held pending security review.
 3. **Edge Functions and "the secret key":** never, anywhere.
-4. **`CONSOLE_ADMIN_USER_IDS` (A33):** not named in the owner's recorded answers. The owner answered "yes" to the recommended options and this was recommended, so §4 step 7 is written ready to switch on. **Still to confirm** by the orchestrator with the owner; until then netlify-engineer doesn't set it and the guard treats an unset list as "not adopted".
+4. **`CONSOLE_ADMIN_USER_IDS` (A33):** not named in the owner's recorded answers. The owner answered "yes" to the recommended options and this was recommended, so §4 step 7 is written ready to switch on. **Still to confirm** by the orchestrator with the owner; until then netlify-engineer doesn't set it and the guard treats an unset list as "not adopted". **Superseded by Amendment 1:** adopted; an unset list now fails closed.
 5. **Console origin name:** a `*.netlify.app` host chosen by the owner when creating the site (`<console-host>`).
 6. **Supabase Pro:** before any real household signs up.
 7. **Supabase region:** the same region as the Netlify Functions; the owner confirms the value in both dashboards.

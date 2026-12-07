@@ -88,7 +88,7 @@ Each skill has an ID; section 3 lists every agent's IDs. **Primary** means the a
 
 | ID | Skill | What it means here | Primary | Shared by |
 |---|---|---|---|---|
-| S18 | Secrets management | Keys only in Netlify env vars (Functions scope); public vs secret keys; rotation; secret scanning of diffs | security-expert | netlify-engineer, api-integration-expert, agent-console-engineer, data-auth-engineer, supabase-auth-engineer |
+| S18 | Secrets management | Keys only in Netlify env vars, secret, with a value in the Production context only (the Free plan can't scope a variable to Functions, A48), plus `NPM_FLAGS=--ignore-scripts`; public vs secret keys; rotation; secret scanning of diffs | security-expert | netlify-engineer, api-integration-expert, agent-console-engineer, data-auth-engineer, supabase-auth-engineer |
 | S19 | AuthN/AuthZ and web security | Sessions and bearer tokens, CSRF/Origin checks, CSP and headers, rate limiting, input validation | security-expert | agent-console-engineer, data-auth-engineer, netlify-engineer, supabase-auth-engineer |
 | S20 | LLM and agent security | Prompt-injection awareness, human approval on full diffs, path allow-lists enforced server-side, least-privilege tools | security-expert | agent-console-engineer, agent-builder, orchestrator |
 | S21 | Privacy | Household photos and addresses as private data; pros see only jobs sent to them; minimal data in push payloads and logs | security-expert | data-auth-engineer, mobile-pwa-expert, ux-designer-apple-hig, supabase-auth-engineer |

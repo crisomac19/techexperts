@@ -61,7 +61,7 @@ async function setup(page, handler) {
     await handler(route, body, requests.length);
   });
   await page.goto(base + '/');
-  await page.getByRole('button', { name: 'Chat with the Hearthlist helper' }).click();
+  await page.getByRole('button', { name: 'Ask Hearthlist' }).click();
   return { consoleProblems, external, requests };
 }
 
@@ -147,27 +147,28 @@ test('chat widget: axe on the open chat panel finds nothing, and Escape returns 
   expect(panel.violations).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.locator('#hl-chat')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Chat with the Hearthlist helper' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Ask Hearthlist' })).toBeFocused();
   expect(s.consoleProblems).toEqual([]);
 });
 
-// Whole page with the widget open. Known findings are fingerprinted by rule id (not snapshotted whole).
-// Both exist on origin/main and are not introduced by the chat changes: see docs/qa/owner-decisions-verification.md (B1, B2).
-// A NEW rule id fails this test; fixing a known one makes the list below stale, so shrink it then.
-test('chat widget: axe on the whole page shows no violation beyond the known two', async ({ page }) => {
+// Whole page with the widget open: no axe violation at all (B1 and B2 were fixed; see docs/qa/owner-decisions-verification.md).
+test('chat widget: axe on the whole page shows no violation', async ({ page }) => {
   await setup(page, reply('ok'));
   const all = await new AxeBuilder({ page }).withTags(WCAG).analyze();
-  const ids = [...new Set(all.violations.map((v) => v.id))].sort();
-  expect(ids).toEqual(['color-contrast', 'label-content-name-mismatch']);
+  expect(all.violations.map((v) => ({ id: v.id, targets: v.nodes.map((n) => n.target) }))).toEqual([]);
 });
 
-// B1: the launcher shows "Ask Hearthlist" but its aria-label is "Chat with the Hearthlist helper"
-// (WCAG 2.5.3 Label in Name, level A). Expected to FAIL until the owner of chat.js fixes it; remove test.fail then.
-test('chat widget: launcher accessible name contains its visible text (B1, known bug)', async ({ page }) => {
-  test.fail(true, 'B1: aria-label does not contain the visible text "Ask Hearthlist"');
+// B1 (WCAG 2.5.3 Label in Name): each accessible name contains its visible text.
+test('chat widget: launcher accessible name is its visible text (B1)', async ({ page }) => {
   await setup(page, reply('ok'));
   const launcher = page.locator('.hl-chat-launcher');
-  const visible = (await launcher.locator('.hl-chat-launcher-label').innerText()).trim().toLowerCase();
-  const name = (await launcher.getAttribute('aria-label')).toLowerCase();
-  expect(name).toContain(visible);
+  await expect(launcher).toHaveAccessibleName('Ask Hearthlist');
+});
+
+test('landing page: play-demo accessible name contains its visible text (B1)', async ({ page }) => {
+  await setup(page, reply('ok'));
+  const play = page.locator('button[data-action="play-demo"]');
+  const visible = (await play.locator('span').last().innerText()).trim().toLowerCase();
+  const name = (await play.getAttribute('aria-label')).toLowerCase();
+  expect(name.startsWith(visible)).toBe(true);
 });

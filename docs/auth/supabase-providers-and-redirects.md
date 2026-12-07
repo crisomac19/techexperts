@@ -17,7 +17,7 @@ Exact URLs come from `docs/api/auth.md` section 1. Other settings (confirm email
    - **Phone:** stays off as a sign-in method; the Confirm phone toggle is on (Ada's row 2).
    - No other provider. Anonymous sign-ins off.
 3. Console: there is **no Google on the console** and no console callback (decision 7). Do not add a console OAuth URL anywhere.
-4. Automatic linking by verified email stays on, manual linking off (Ada's row 13).
+4. Automatic linking by verified email stays on, manual linking off (Ada's row 13). Because of linking, the console account's address must not be a Google account (`console-account.md`, A53).
 
 ## B. Dev and preview project (synthetic data only)
 

@@ -29,12 +29,17 @@
   [headers.values]
     Content-Type = "application/manifest+json"
 
-# The Agent Console (site/console/): never cached, strict CSP, can't be framed.
+# The installable app's auth return pages get a code or token_hash in the URL: send no referrer.
+# Harmless until /app/auth/callback/ and /app/reset/ exist (security-expert review §18.3, R1).
 [[headers]]
-  for = "/console/*"
+  for = "/app/auth/callback/*"
   [headers.values]
-    Cache-Control = "no-store"
-    Content-Security-Policy = "default-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/app/reset/*"
+  [headers.values]
+    Referrer-Policy = "no-referrer"
 
 [[headers]]
   for = "/assets/fonts/*"

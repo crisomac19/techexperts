@@ -24,7 +24,7 @@ Do the steps in this order. The order matters: while the role is `super_admin` a
 2. **Reset the password** with `console-password-reset.md` if you doubt the password, or from the dashboard **(unverified menu)**. If the password may be known to someone else, do this before step 3.
 3. **Remove the factor** in the Supabase dashboard (Authentication, Users, the account, its factors) **(unverified menu and wording)**. Do not delete rows in the `auth` schema with SQL unless Ada has checked that it is safe on hosted Supabase **(unverified)**.
 4. Log in at `https://<console-host>/login/`. The setup screen appears (no authenticator). Enroll a new factor on two devices and write the new setup key offline, as in `console-account.md` step 3. Delete the old paper copy.
-5. **Promote again** with Ada's guarded block (`console-account.md` step 4). It refuses unless the new factor is verified.
+5. **Promote again** with Ada's guarded block (`console-account.md` step 4; the id stays in `CONSOLE_ADMIN_USER_IDS` unless you removed it, step 4b). It refuses unless the new factor is verified.
 6. Note the date and the reason in your own log. Ask Vera whether it belongs in `docs/security/incidents.md`.
 
 Never remove a factor while the account is still `super_admin` unless you are inside this procedure.

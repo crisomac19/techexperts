@@ -4,8 +4,9 @@
 //   requireUser(handler)          app endpoints: role user OR super_admin.
 //   requireConsoleAdmin(h, { approve }) console endpoints, the canonical wrapper form (Vera F7a; requireRole("super_admin", h, opts) is the same guard).
 //                                 In this order: 404 unless the request host is this site's own host and CONSOLE_ENABLED === "true" (A46, L4);
-//                                 Origin 403; Bearer token 401; aal2 (403 mfa_required, before the role is read, A49); role super_admin 403;
-//                                 a 12 h limit from the primary sign-in; a session-liveness RPC (401), on every request. { approve: true } adds a TOTP
+//                                 Sec-Fetch-Site and Origin 403 (A54); Bearer token 401; aal2 (403 mfa_required, before the role is read, A49); role super_admin 403;
+//                                 the caller's sub must be in CONSOLE_ADMIN_USER_IDS, empty or unset = 403 (A33, fail closed); no oauth in amr (403, A53);
+//                                 a 12 h limit from the primary password sign-in; a session-liveness RPC (401), on every request. { approve: true } adds a TOTP
 //                                 verified at most 5 minutes ago and one getUser() call (Vera A5-A9, A24).
 //   publicRoute(h, { console: true }) the one public console route, GET /api/console/config: same 404 gate first.
 // Status codes: 401 not signed in, bad token or dead session; 403 signed in but wrong role or aal; 404 console disabled or wrong host.
@@ -15,13 +16,22 @@
 // The role comes from public.profiles on every request, read through a client carrying the caller's token so RLS applies.
 // createClient is injected (production: `import { createClient } from "@supabase/supabase-js"`); env is read at call time.
 // User routes read only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY; console routes add URL, CONTEXT and CONSOLE_ENABLED (the 404 gate);
-// a machine route reads only SUPABASE_HOOK_SECRET.
+// a machine route reads only SUPABASE_HOOK_SECRET (exactly 64 hex characters, A51a). Console routes also read CONSOLE_ADMIN_USER_IDS (A33), after the role.
+// G1: every wrapper's return value is marked with GUARD_MARK and registered in a module-private WeakSet; the runtime test T-GUARD-1b
+// (check-runtime.mjs) imports each console file and asserts guardInfo(mod.default). A copied symbol is not enough: the WeakSet decides.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const SAFE = new Set(["GET", "HEAD"]);
 export const MAX_SESSION_AGE_S = 12 * 3600; // console: absolute limit from the primary sign-in (amr), A3/A7
 export const FRESH_TOTP_S = 5 * 60;         // Approve: newest totp entry in amr, A8
 export const HOOK_MAX_SKEW_S = 5 * 60;      // machine hooks: reject older or future-dated signatures
+export const GUARD_MARK = Symbol("hearthlist.guard"); // G1: set on every wrapped handler (see guardInfo)
+const GUARDED = new WeakSet();                        // module-private: only this file can add to it, so a forged symbol does not count
+const mark = (fn, info) => { Object.defineProperty(fn, GUARD_MARK, { value: Object.freeze(info) }); GUARDED.add(fn); return fn; };
+// { kind: "public"|"user"|"console"|"machine", console?, approve? } for a handler this module wrapped, else null.
+export const guardInfo = (fn) => (typeof fn === "function" && GUARDED.has(fn) ? fn[GUARD_MARK] ?? null : null);
+export const isGuarded = (fn, kind) => { const i = guardInfo(fn); return i !== null && (kind === undefined || i.kind === kind); };
+export const HOOK_SECRET_RE = /^[0-9a-fA-F]{64}$/; // A51a: exactly 64 hex characters (32 random bytes); anything shorter or other is a 500
 export const LIVENESS_RPC = "session_is_live"; // defined by data-auth-engineer in docs/api/data-profiles.md §10 (answers only for auth.uid())
 
 const body = (status, error, code) => new Response(JSON.stringify(code ? { error, code } : { error }), {
@@ -47,6 +57,16 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
     const origin = req.headers.get("origin");
     return origin ? allowedOrigins.includes(origin) : SAFE.has(req.method);
   };
+  // A54: Sec-Fetch-Site (a header the browser sets; page scripts cannot change it). same-origin passes to the Origin rule; none (typed URL, bookmark)
+  // only on GET and HEAD; same-site, cross-site and any unknown value are refused; absent (curl, older browsers) lets the Origin rule decide alone.
+  const fetchSiteOk = (req) => {
+    const v = req.headers.get("sec-fetch-site");
+    if (v === null || v === "same-origin") return true;
+    return v === "none" && SAFE.has(req.method);
+  };
+  const requestOk = (req) => fetchSiteOk(req) && originOk(req);
+  // A33: comma-separated super_admin ids in CONSOLE_ADMIN_USER_IDS (Production context). Unset, empty or only commas = nobody (fail closed).
+  const adminIds = () => new Set(String(env.CONSOLE_ADMIN_USER_IDS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
   const mk = (url, key, jwt) => createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     ...(jwt ? { global: { headers: { Authorization: `Bearer ${jwt}` } } } : {}),
@@ -66,9 +86,9 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
   };
 
   function userRoute(allowedRoles, handler, { console: isConsole = false, approve = false } = {}) {
-    return async function guarded(req, context) {
+    const guarded = async function guarded(req, context) {
       if (isConsole && !consoleOpen(req)) return NOT_FOUND();
-      if (!originOk(req)) return FORBIDDEN();
+      if (!requestOk(req)) return FORBIDDEN();
       const m = /^Bearer ([A-Za-z0-9._~+/=-]{10,4096})$/.exec(req.headers.get("authorization") ?? "");
       if (!m) return UNAUTHORIZED(); // identity comes only from this header: never a cookie, query string or body (A1)
       const jwt = m[1];
@@ -93,8 +113,13 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         const { data: profile, error: profileError } = await db.from("profiles").select("role").eq("id", userId).maybeSingle();
         if (profileError || !allowedRoles.includes(profile?.role)) return FORBIDDEN();
 
+        // A33: after the role, so a caller without it learns nothing about the list. Both the role and this list must say yes; no list = 403.
+        if (isConsole && !adminIds().has(String(userId).toLowerCase())) return FORBIDDEN();
+
         if (isConsole) {
-          if (now() - latest(c.amr, ["password", "oauth"]) > MAX_SESSION_AGE_S) return FORBIDDEN("session_too_old"); // A3, A7
+          // A53: a Google (oauth) sign-in can never open the console, even with a TOTP; the console account is password plus TOTP only.
+          if ((Array.isArray(c.amr) ? c.amr : []).some((e) => e?.method === "oauth")) return FORBIDDEN("oauth_not_allowed");
+          if (now() - latest(c.amr, ["password"]) > MAX_SESSION_AGE_S) return FORBIDDEN("session_too_old"); // A3, A7
           const { data: live, error: liveError } = await db.rpc(LIVENESS_RPC);                      // A24, every request
           if (liveError || live !== true) return UNAUTHORIZED();                                    // signed out or unknown
           if (approve) {
@@ -109,14 +134,15 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         return userId ? FORBIDDEN() : UNAUTHORIZED();
       }
     };
+    return mark(guarded, { kind: isConsole ? "console" : "user", approve });
   }
 
   const g = {
     publicRoute(handler, { console: isConsole = false } = {}) {
-      return async (req, context) => {
+      return mark(async (req, context) => {
         if (isConsole && !consoleOpen(req)) return NOT_FOUND(); // the config endpoint: same gate as every console function
-        return originOk(req) ? handler(req, context) : FORBIDDEN();
-      };
+        return requestOk(req) ? handler(req, context) : FORBIDDEN();
+      }, { kind: "public", console: isConsole });
     },
     requireUser(handler) {
       return userRoute(["user", "super_admin"], handler);
@@ -128,9 +154,10 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         : userRoute(["super_admin"], handler, { console: true, approve: opts.approve === true });
     },
     requireMachine(handler) {
-      return async (req, context) => {
+      // A54 does not apply here: Supabase and Netlify call this route server to server, with no browser headers.
+      return mark(async (req, context) => {
         const secret = env.SUPABASE_HOOK_SECRET;
-        if (!secret || secret.length < 32) { log("hook secret missing or short"); return body(500, "server_error"); }
+        if (typeof secret !== "string" || !HOOK_SECRET_RE.test(secret)) { log("hook secret missing or not 64 hex characters"); return body(500, "server_error"); } // A51a
         const raw = await req.text();
         const ts = Number(req.headers.get("x-hearthlist-timestamp"));
         const sig = req.headers.get("x-hearthlist-signature") ?? "";
@@ -138,7 +165,7 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         const want = createHmac("sha256", secret).update(`${ts}.${raw}`).digest();
         if (!timingSafeEqual(want, Buffer.from(sig, "hex"))) return UNAUTHORIZED();
         return handler(req, { ...context, rawBody: raw });
-      };
+      }, { kind: "machine" });
     },
   };
   // The canonical console wrapper (handler first, so the handler cannot run unless the guard passes); identical to requireRole("super_admin", handler, { approve }).

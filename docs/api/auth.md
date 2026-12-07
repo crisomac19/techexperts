@@ -8,7 +8,7 @@ Output: the guard's status codes are in section 6.
 Errors: section 6. Callers treat 401 as "sign in again" and 403 as "you may not do this"; neither reveals whether an account or a role exists.
 Limits: Supabase Auth limits are per IP and shared by all our functions (`docs/api/data-auth-settings.md` section 2). Guards therefore verify tokens locally with `getClaims()` (asymmetric signing keys), never `getUser()` per request.
 Side effects: none from the guards except one `profiles` read and, on console routes, one `session_is_live()` RPC per request. Browser calls create and end Supabase sessions.
-Changed: 2026-12-07 first version. Follows the owner decisions of 2026-12-07 (URL list in section 1) and `docs/security/auth-and-console-review.md` section 17 (A41 to A51, Q9, Q12, Q13).
+Changed: 2026-12-07 first version. Round 2 (same day): A33 allow-list, A53 `oauth` refusal, A54 `Sec-Fetch-Site`, G1 guard marks, C3 `/api/chat` exceptions, D1, N2, R1. Follows the owner decisions of 2026-12-07 (URL list in section 1) and `docs/security/auth-and-console-review.md` section 17 (A41 to A51, Q9, Q12, Q13).
 
 Where things come from (they win over this note if they differ): `docs/adr/0002-supabase-auth-and-roles.md`, `docs/security/auth-and-console-review.md`, the owner decisions. Dashboard settings are **not** repeated here: they live in Ada's `docs/api/data-auth-settings.md` (the single checklist). Owner runbooks are in `docs/auth/README.md`.
 
@@ -40,7 +40,7 @@ Guard call form (canonical, Vera accepted): `export default requireConsoleAdmin(
 
 GitHub token env var name: `CONSOLE_GITHUB_TOKEN` everywhere.
 
-Other documents that still show older URLs and must be corrected to link here (not mine to edit): `docs/deployment-netlify.md` section 4.1 (`/app/auth/confirm`, `/auth/callback` on the console, console host as a Google origin, `{{ .SiteURL }}` in step 16); `docs/design/flows/auth.md` section 11.1 (`/console/...` paths and a console callback); `.claude/skills/supabase-auth-flows` (`/console/auth/callback/`, `{{ .SiteURL }}` templates, `/app/auth/callback/` carrying the recovery link). `<main-host>` and `<console-host>` are placeholders until the owner creates both Netlify sites.
+`<main-host>` and `<console-host>` are placeholders until the owner creates both Netlify sites.
 
 ## 2. Browser auth module
 
@@ -65,7 +65,7 @@ Flows and their `redirect` values. Every email-sending call passes its own origi
 | Log out | `signOut({ scope: "local" })`; "Sign out everywhere" is a separate button | n/a | clears cached household data and the outbox (main) |
 | MFA, console only | `mfa.enroll({ factorType: "totp" })`, `mfa.challenge`, `mfa.verify`; Approve runs challenge and verify again and sends the new token | n/a | TOTP only, no SMS (A5) |
 
-The console has no sign-up screen, no Google and no callback page. Its account is created in the Supabase dashboard (decision 7). The callback page on the main origin sends `Referrer-Policy: no-referrer` and carries `<meta name="referrer" content="no-referrer">`.
+The console has no sign-up screen, no Google and no callback page. Its account is created in the Supabase dashboard (decision 7). Main `/app/auth/callback/` and `/app/reset/` (R1, review 18.3) each: send `Referrer-Policy: no-referrer` (header rule from netlify-engineer, checked once with `curl -I` that it appears once), carry `<meta name="referrer" content="no-referrer">`, and call `history.replaceState` to drop `code` or `token_hash` from the URL right after the page has consumed it (success or failure), so the value is not in history, a reload or a later `Referer`. The console's `/reset/` already has the same header.
 
 Browser rules that do not change: the role is read from `profiles` with the user's own session and never written; no tokens in cookies, IndexedDB or the service-worker cache; no tokens, codes or emails in logs; show signed-in state from `onAuthStateChange` and treat `getSession()` as UI-only (the server decides).
 
@@ -100,11 +100,18 @@ export default publicRoute(handler)                      // only the listed publ
 
 `handler(req, { user: { id, role }, db, ...context })`. `db` is a Supabase client built from the publishable key that carries the caller's token, so RLS still applies to whatever the handler reads. Handlers use `db`, never a second client. `approve: true` is passed literally on the Approve function and on any function that must prove a fresh TOTP.
 
+**Every wrapped function is marked (G1, review 18.5).** `requireUser`, `requireConsoleAdmin` and `publicRoute` register the function they return in a module-private registry inside `netlify/lib/auth/` (a `WeakMap` or a non-enumerable symbol that is not `Symbol.for`-registered, so a hand-written export cannot carry the mark by accident) and the module exports a read-only accessor, `guardInfo(fn)`, which returns `{ kind: "user" | "console" | "public", approve: boolean }` or `undefined`. The static check in T-GUARD-1 stays as a lint but is not proof: three inputs pass it while the real default export is unguarded (a comment-stripping trick with a decoy string, a local `const requireConsoleAdmin = (h) => h`, an import from another file). The mark closes that gap at run time.
+
+**T-GUARD-1b (runtime):** the test imports every `netlify/functions-console/*.mjs` and asserts `guardInfo(mod.default)` is `kind: "console"`, except the config file, which must be `kind: "public"` and is the only one allowed; the Approve file must have `approve: true` and no other file may. The three bypass inputs are kept as failing fixtures for the static lint. T-GUARD-2 also pins the guard's import specifier (`netlify/lib/auth/`) and refuses a local declaration of the wrapper names.
+
 Required test (T-GUARD-1/2): every file under `netlify/functions-console/` has a default export that is the return value of `requireConsoleAdmin(...)`, except the config file, which is `publicRoute(...)` and returns exactly `{ supabaseUrl, publishableKey }`. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages.
 
 ### 4.1 `requireUser(handler)`: order of checks
 
-1. **Origin** on non-GET: must equal this site's own origin (`URL`, plus `http://localhost:8888` only when `CONTEXT=dev`). No previews on the production list. When `Sec-Fetch-Site` is present it must be `same-origin` (A16; not yet in the example guard). Failure: 403.
+1. **Cross-site checks, both in this step (A16, A54).** Failure of either: 403.
+   - **`Sec-Fetch-Site`**, on any method, when the header is present: `same-origin` passes; `none` passes on `GET` and `HEAD` only; `same-site` and `cross-site` get 403; any other value gets 403. When the header is **absent** (older browsers, curl, scripts), the Origin rule below decides alone: the fallback is mandatory (OWASP). Never applied to `machine` routes (Stripe, `pg_net` and the scheduler send no fetch metadata; their proof is the signature) and never to static pages (email links arrive as `cross-site` navigations to `/reset/` and `/app/auth/...`).
+   - **Origin** on non-GET: must equal this site's own origin (`URL`, plus `http://localhost:8888` only when `CONTEXT=dev`). No previews on the production list. `Sec-Fetch-Site` is added to this check, never a replacement for it: a request that passes `Sec-Fetch-Site` still needs the Origin rule.
+   Test T-FETCH-1: `cross-site` and `same-site` get 403 on every class; `same-origin` and absent go on to the Origin rule; `none` passes on GET only; machine routes ignore it.
 2. **Bearer token** from `Authorization: Bearer <access token>` only. Missing or malformed: 401.
 3. **`auth.getClaims(jwt)`** on a client built from `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. This is a local JWKS check and needs the project on asymmetric (ES256) signing keys (A22; runbook `docs/auth/signing-keys.md`). Never `getSession()`, a bare decode or the legacy JWT secret on a server.
 4. **Claims:** `iss === SUPABASE_URL + "/auth/v1"`, `aud === "authenticated"`, `role === "authenticated"`, `is_anonymous !== true`, `exp` in the future, `sub` present. Any miss: 401.
@@ -119,24 +126,35 @@ No identity or role is cached between requests.
 |---|---|---|
 | 1 | **Host:** `new URL(req.url).host` equals the host of `process.env.URL` (`localhost:8888` only when `CONTEXT=dev`). Kills old deploy permalinks (A46, V8) | 404 |
 | 2 | **`CONSOLE_ENABLED === "true"`** (the kill switch, A20) | 404 |
-| 3 | **Origin** on non-GET, as 4.1 step 1 (A16) | 403 |
+| 3 | **Cross-site checks:** `Sec-Fetch-Site` and Origin, as 4.1 step 1 (A16, A54) | 403 |
 | 4 | **Bearer token**, as 4.1 step 2 | 401 |
 | 5 | **`getClaims`** with `iss`, `aud`, `role`, `is_anonymous`, `exp`, `sub`, as 4.1 steps 3 and 4 | 401 |
 | 6 | **`aal === "aal2"`**, checked before the role so a non-admin learns nothing and sees the "not available" screen only after the code (A49) | 403 `mfa_required` |
-| 7 | **Role** `super_admin` from `profiles` through the caller's token. If A33 is adopted, `sub` must also be in `CONSOLE_ADMIN_USER_IDS` | 403, no `code` |
-| 8 | **12 h limit:** the newest `amr` entry with method `password` or `oauth` is under 12 h old (not `iat`, which resets on refresh; A3, A7) | 403 `session_too_old` |
-| 9 | **`session_is_live()`** RPC (`public.session_is_live()`, Ada's `docs/api/data-profiles.md` section 10) returns `true`. No argument; answers only for the caller's token. Sign-out bites on the next request (A24) | 401 |
-| 10 | **Approve only** (`{ approve: true }`): the newest `totp` entry in `amr` is at most 5 min old (A8) | 403 `fresh_mfa_required` |
-| 11 | **Approve only:** `auth.getUser(jwt)` once, and its id equals `sub`. Never on ordinary console requests: `getUser` shares the 30 per 5 min per IP bucket and the console polls every 3 s | 401 |
-| 12 | Handler | |
+| 7 | **Role** `super_admin` from `profiles` through the caller's token | 403, no `code` |
+| 8 | **Allow-list (A33, owner decision 9):** `sub` must be in `CONSOLE_ADMIN_USER_IDS` (comma-separated UUIDs; entries trimmed, compared in lower case). The variable **unset, empty or holding no valid UUID fails closed**: 403 on every console function. Only the `publicRoute` config is exempt. Read on every request, no cache | 403, no `code` (same body as step 7) |
+| 9 | **Sign-in method and 12 h limit (A53, A3, A7):** take the newest `amr` entry whose method is `password` or `oauth` (not `iat`, which resets on refresh). Its method must be `password`: `oauth` (Google) is refused, and so is no such entry. Then it must be under 12 h old | `oauth` or none: 403, no `code`. Too old: 403 `session_too_old` |
+| 10 | **`session_is_live()`** RPC (`public.session_is_live()`, Ada's `docs/api/data-profiles.md` section 10) returns `true`. No argument; answers only for the caller's token. Sign-out bites on the next request (A24) | 401 |
+| 11 | **Approve only** (`{ approve: true }`): the newest `totp` entry in `amr` is at most 5 min old (A8) | 403 `fresh_mfa_required` |
+| 12 | **Approve only:** `auth.getUser(jwt)` once, and its id equals `sub`. Never on ordinary console requests: `getUser` shares the 30 per 5 min per IP bucket and the console polls every 3 s | 401 |
+| 13 | Handler | |
 
-The background `console-run` function repeats steps 1 to 9 when it starts, because its 202 returns before any work. Extra `code` values appear only after a valid token was proven; `mfa_required` is the one that can reach a non-admin holding a valid aal1 token, by design (A49).
+Why steps 8 and 9 exist: the console account is protected by its role, its `aal2` and its allow-listed id. A Google identity linked to it (automatic linking by verified email is on, A37) would put a `super_admin` session on the main origin (V1), so the console also refuses a session that began with Google. The account's address must never be a Google account (`docs/auth/console-account.md`); Ada's promotion block (`docs/api/data-profiles.md` section 4) refuses an account with any identity other than `email`. Test T-OAUTH-5: a `super_admin` token whose newest primary `amr` is `oauth` gets 403; the same user with `password` passes.
 
-Differences between this order and the run-tested example (`knowledge/supabase-auth-engineer/examples/03-function-auth-guard/`): the example has no host check or `CONSOLE_ENABLED`, checks the role before `aal` (A49), has no `Sec-Fetch-Site` check (A16) and accepts a 32-character hook secret (A51a). The example and its tests must be updated by agent-builder; the production code follows this note.
+The background `console-run` function repeats steps 1 to 10 when it starts, because its 202 returns before any work. Extra `code` values appear only after a valid token was proven; `mfa_required` is the one that can reach a non-admin holding a valid aal1 token, by design (A49).
 
-### 4.3 `publicRoute(handler)`
+Differences between this order and the run-tested example (`knowledge/supabase-auth-engineer/examples/03-function-auth-guard/`): the host and `CONSOLE_ENABLED` 404 gate, `aal` before the role and the response headers are now in the example. Still missing there: the `Sec-Fetch-Site` check (A54), the 32-byte hook secret by decoded length (A51a, example line 133), and the three additions of this round (the `CONSOLE_ADMIN_USER_IDS` allow-list, the `oauth` refusal, the guard marks and T-GUARD-1b). agent-builder updates the example and its tests; the production code follows this note.
 
-No token. Origin check on non-GET (403 on a foreign or missing Origin), then the handler. Reads no secrets. Each public function also sets `config.rateLimit` per IP. A public function may not call a paid or privileged API without its own caps.
+### 4.3 `publicRoute(handler)` and the `/api/chat` exceptions
+
+`publicRoute`: no token. `Sec-Fetch-Site` and Origin as 4.1 step 1 (a missing Origin on a write is 403), then the handler. Reads no secrets. Each public function also sets `config.rateLimit` per IP. A public function may not call a paid or privileged API without its own caps.
+
+**`POST /api/chat` is the one documented exception (C3, review 18.2).** It is not wrapped in `publicRoute`; `netlify/functions/chat.mjs` has its own checks, and Vera ruled these accepted:
+- A **missing `Origin` is allowed**. Every current browser sends `Origin` on a `fetch` POST, so no third-party page can make its visitors' browsers spend our budget. A script can forge any `Origin`, so refusing a missing one would add nothing. A present but foreign or `null` Origin is 403. (The one place a missing Origin is not 403.)
+- **No sign-in.** Visitors have no account (owner decision 5). It is the **only public Claude endpoint**.
+- **Rate limit plus caps:** `config.rateLimit` per IP, body, message-count, per-message and total character caps, `max_tokens` 800, no tools, no user data and no secret in its prompt.
+- **Capped assistant turns are accepted** (assistant turns up to 3,200 characters, 12,000 in total). Forged assistant turns can steer tone only.
+- **The spend limit is the backstop.** Per-IP limits can be sidestepped (IPv6 ranges, botnets), so the main site's own Anthropic key carries a monthly spend limit the owner can lose in full. The fastest stop is disabling that key in the Claude Console; `CHAT_ENABLED=false` applies only on the next deploy.
+- `Sec-Fetch-Site` (A54) applies to it as a public function: `cross-site` and `same-site` get 403, absent falls through to the Origin rule. **Not in `chat.mjs` yet** (it has the Origin rule only); see the Handoff.
 
 ### 4.4 `requireMachine(handler)`
 
@@ -149,10 +167,10 @@ For callers that are not users. A user JWT is never accepted here.
 
 | Class | Wrapper | Who may call | Origin rule |
 |---|---|---|---|
-| public | `publicRoute` | anyone, no token | non-GET checked |
-| user | `requireUser` | role `user` or `super_admin` | non-GET checked |
-| super_admin | `requireConsoleAdmin` | `super_admin` at `aal2`, console host only | non-GET checked |
-| machine | `requireMachine` | the named system, signed | not applicable |
+| public | `publicRoute` | anyone, no token | `Sec-Fetch-Site` any method, Origin on non-GET (`/api/chat`: missing Origin allowed, 4.3) |
+| user | `requireUser` | role `user` or `super_admin` | `Sec-Fetch-Site` any method, Origin on non-GET |
+| super_admin | `requireConsoleAdmin` | `super_admin` at `aal2` and in `CONSOLE_ADMIN_USER_IDS`, password sign-in, console host only | `Sec-Fetch-Site` any method, Origin on non-GET |
+| machine | `requireMachine` | the named system, signed | not applicable (no `Sec-Fetch-Site` check either) |
 
 Unlisted means guarded: a new function with no wrapper is a bug the static test finds.
 
@@ -162,7 +180,7 @@ Unlisted means guarded: a new function with no wrapper is a bug the static test 
 |---|---|---|
 | 200 and the handler's own codes | handler's | All checks passed |
 | 401 | `{"error":"unauthorized"}` | No or malformed Bearer, token not verified, claim mismatch, anonymous user, signed-out or dead session (RPC false), failed `getUser` on Approve |
-| 403 | `{"error":"forbidden"}` | Foreign or missing Origin on a write; no profile, wrong role or lookup error (all identical) |
+| 403 | `{"error":"forbidden"}` | `Sec-Fetch-Site` of `same-site` or `cross-site` (any method), or `none` on a non-GET/HEAD; foreign or missing Origin on a write (not on `/api/chat`, 4.3); no profile, wrong role or lookup error (all identical); console: `sub` not in `CONSOLE_ADMIN_USER_IDS` or the variable unset or empty; console: newest primary sign-in is `oauth` |
 | 403 | `{"error":"forbidden","code":"mfa_required"}` | Console, valid token, not `aal2`: the page sends the person to the TOTP screen |
 | 403 | `{"error":"forbidden","code":"session_too_old"}` | Console, `super_admin`, primary sign-in over 12 h |
 | 403 | `{"error":"forbidden","code":"fresh_mfa_required"}` | Approve, `super_admin`, TOTP older than 5 min |
@@ -177,7 +195,7 @@ All guard responses carry `Cache-Control: no-store`, `X-Content-Type-Options: no
 
 | Endpoint | Site | Class | Why it needs no token | Conditions |
 |---|---|---|---|---|
-| `POST /api/chat` | main | public | The landing page helper; visitors have no account (decision 5). The only public Claude endpoint | Own Origin check, `config.rateLimit`, input caps, no client-supplied assistant turns, its own Anthropic key and spend limit. Owner: api-integration-expert |
+| `POST /api/chat` | main | public | The landing page helper; visitors have no account (decision 5). The only public Claude endpoint | Own Origin check (a missing Origin is allowed, a foreign one is 403), `config.rateLimit`, input caps including capped client-supplied assistant turns (accepted, review 18.2), `max_tokens` 800, no tools, its own Anthropic key with a monthly spend limit as the backstop. Not wrapped in `publicRoute`; exceptions in 4.3. Owner: api-integration-expert |
 | `GET /api/public-config` | main | public | Returns the Supabase URL and publishable key to the static app (both public by design). Skip it if the architect picks a committed config file **(open: does this endpoint exist or is it a file?)** | GET only; exactly `{ supabaseUrl, publishableKey }`; reads exactly two env vars; refuses a key starting `sb_secret_` with 500; `no-store` |
 | `GET /api/console/config` | console | public | Same payload for the console page before sign-in | As above, plus 404 unless the host check and `CONSOLE_ENABLED` pass (review 17.4). The CSP's exact `connect-src` host is the backstop |
 
@@ -201,19 +219,19 @@ The guard reads only the rows marked guard. Full table: review section 16. Every
 | `SUPABASE_PUBLISHABLE_KEY` | no, public by design | yes | yes | guard (user, console, config) |
 | `URL`, `CONTEXT` | no, set by Netlify | provided | provided | guard (Origin list, host check) |
 | `CONSOLE_ENABLED` | no | unset | `"true"` | guard (console, console config) |
-| `CONSOLE_ADMIN_USER_IDS` | no (integrity matters) | none | optional, only if the owner adopts A33 | guard (console). Not in the example guard yet |
+| `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | none | **required** (A33, decision 9): comma-separated `super_admin` UUIDs, Production context only. Unset or empty: every console function except the `publicRoute` config returns 403 | guard (console, step 8). Not in the example guard yet |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes | only if the owner accepts ADR 0002 section 8a | none | `requireMachine` |
 | `STRIPE_WEBHOOK_SECRET` | yes | with the Stripe work | none | the webhook (not mine) |
 | `ANTHROPIC_API_KEY` | yes | its own key and spend limit (`/api/chat`) | a different key and spend limit | not the guard |
 | `CONSOLE_GITHUB_TOKEN` | yes | **never** | yes | not the guard |
 | `NETLIFY_BUILD_HOOK_URL` | yes | none | optional | not the guard |
 
-Never set on either site: `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, any `sb_secret_` value, the legacy JWT secret, `SUPABASE_ANON_KEY` (replaced by the publishable key), `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`. Google's client secret and the CAPTCHA secret live only in the Supabase dashboard; the Resend key for Supabase's own mail lives only there too (`docs/auth/smtp-and-email-templates.md`). The guard test records every env read; for user and console routes it must show only the first five rows.
+Never set on either site: `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, any `sb_secret_` value, the legacy JWT secret, `SUPABASE_ANON_KEY` (replaced by the publishable key), `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`. Google's client secret and the CAPTCHA secret live only in the Supabase dashboard; the Resend key for Supabase's own mail lives only there too (`docs/auth/smtp-and-email-templates.md`). The guard test records every env read; a user route may read only the first three rows (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `URL`/`CONTEXT`); a console route also reads `CONSOLE_ENABLED` and `CONSOLE_ADMIN_USER_IDS`.
 
 **(unverified)** what `URL` holds when a custom domain is set (Netlify documents it as the site's primary URL), and whether `new URL(req.url).host` equals the public host behind Netlify's edge. T-KILL-3 and a deploy check settle both; the rule stays either way.
 
 ## 9. Tests this note requires
 
-Deny paths first, then allow, in `tests/auth/**` with `node --test` and mocks: no token, malformed, cookie-only, query-only, body-only, expired, wrong `iss`, wrong `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, wrong host (404), `CONSOLE_ENABLED` unset (404), aal1 (403 `mfa_required`, even for a plain user), sign-in older than 12 h, signed-out session (401), stale TOTP, failed `getUser`; then allow. Every guarded route has a 401, a 403 and a 200 test. Static: T-GUARD-1 and T-GUARD-2. Env-read recorder with a dummy secret present.
+Deny paths first, then allow, in `tests/auth/**` with `node --test` and mocks: no token, malformed, cookie-only, query-only, body-only, expired, wrong `iss`, wrong `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, wrong host (404), `CONSOLE_ENABLED` unset (404), aal1 (403 `mfa_required`, even for a plain user), sign-in older than 12 h, signed-out session (401), stale TOTP, failed `getUser`; then allow. Every guarded route has a 401, a 403 and a 200 test. Also: `Sec-Fetch-Site` on every class (T-FETCH-1), `CONSOLE_ADMIN_USER_IDS` unset, empty, malformed, or without the caller (403, config route still 200), `oauth` primary sign-in (T-OAUTH-5). Static: T-GUARD-1 and T-GUARD-2; runtime: T-GUARD-1b. Env-read recorder with a dummy secret present.
 
 Unverified on real Supabase, for qa-engineer on a test project: `amr` shape (`method`, `timestamp`), whether `mfa.verify()` refreshes the `totp` timestamp (T-MFA-2), whether a definer function can read `auth.sessions` (T-SESS-1), whether `getUser` rejects a signed-out session (T-TOK-4), whether `updateUser({ password })` is refused at `aal1` for an account with a verified factor (T-MFA-5), the `{{ .RedirectTo }}` behaviour (T-OAUTH-4), refusal of an unlisted redirect (T-OAUTH-2).
