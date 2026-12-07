@@ -79,6 +79,7 @@ So each site needs its own publish folder and its own function folder.
 | `SUPABASE_PUBLISHABLE_KEY` | no, public by design (`sb_publishable_…`) | functions, `/api/public-config` | production publishable key | test project publishable key | Planned (replaces `SUPABASE_ANON_KEY`) |
 | `ANTHROPIC_API_KEY` | **yes** | `/api/chat` only | the main site's own key, with a monthly spend limit in the Claude Console | unset in Deploy Previews (chat then answers "not configured"); a local key in `.env` for `netlify dev` | Live (own key to be split from the console's) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | **yes** | `/api/hooks/*` only, if the owner accepts ADR 0002 §8a | production value | unset | Conditional |
+| `CHAT_ENABLED` | no | `/api/chat` kill switch: only `false` disables it (busy text); effective on the next deploy | unset (chat on) | unset | Optional, in code |
 | `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |
 
 Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, `GOOGLE_MAPS_SERVER_KEY`, Stripe and Twilio keys. Each is secret and goes here.
@@ -164,7 +165,7 @@ Free allows **2 code-based rules per project** (per site). Enforcement can lag b
 
 | Site | Rule 1 | Rule 2 | Notes |
 |---|---|---|---|
-| Main | `/api/chat`: 20 requests per 60 s, `aggregateBy: ["ip", "domain"]` (review N6) | Reserved for the first money-spending app endpoint. Proposed: `/api/places-search`, 10 per 60 s, set with api-integration-expert | Rule 1 is not in code yet (`chat.mjs` has no `rateLimit`). Rafa adds it with the Origin check. |
+| Main | `/api/chat`: 20 requests per 60 s, `aggregateBy: ["ip", "domain"]` (review N6) | Reserved for the first money-spending app endpoint. Proposed: `/api/places-search`, 10 per 60 s, set with api-integration-expert | Rule 1 is in code: `config.rateLimit = { windowLimit: 20, windowSize: 60, aggregateBy: ["ip", "domain"] }` in `netlify/functions/chat.mjs`. Not live until the next deploy; confirm in the deploy log. |
 | Console | `/api/console/run`: 5 per 60 s (starts a background Claude and GitHub job) | `/api/console/chat`: 20 per 60 s (Claude spend) | Proposed. Both are set by agent-console-engineer in function config. |
 
 Not covered by a platform rule, on purpose:
@@ -173,7 +174,7 @@ Not covered by a platform rule, on purpose:
 - `/api/console/jobs/:id` is polled every 3 s, which is 20 requests a minute from one user. A 20-per-minute rule would trip on normal use. Limit it with an in-code counter in Blobs if needed.
 - `/api/console/approve` is rare and calls GitHub, which has its own limits (about 80 content-creating requests a minute). Use an in-code counter.
 
-After each deploy, read the post-processing section of the deploy log to confirm both rules were accepted. An invalid rule does not fail the deploy.
+After each deploy, read the post-processing section of the deploy log to confirm the rules were accepted (on the main site: the `/api/chat` rule). An invalid rule does not fail the deploy.
 
 ## 7. Planned netlify.toml and headers changes (not applied)
 
@@ -220,7 +221,7 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
 
 Notes:
 
-- **Canonical path (owner, 2026-12-07):** `/reset/` is the only console page that takes a token from the URL (the recovery link). Google is off on the console, so there is no `/auth/callback` on the console and this rule no longer names one.
+- **Canonical path (owner, 2026-12-07):** `/reset/` is the only console page that takes a token from the URL (the recovery link). Google is off on the console, so there is no `/auth/callback` on the console and this rule no longer names one. **Unverified:** whether `for = "/reset/"` matches the trailing-slash URL that Netlify serves; check with `curl -I https://<console-host>/reset/` at checklist step 18.
 - **T-KILL-2 (qa-engineer, review §17.6): the ignore command can skip a build the owner needs.** `ignore` compares only the last commit (`HEAD^` to `HEAD`). A manual "Trigger deploy" after changing `CONSOLE_ENABLED` has no commit of its own, so the command may skip it. If it does, the kill switch (A21 step 3) does nothing. Before go-live: unset `CONSOLE_ENABLED`, press Trigger deploy, and confirm the build runs and every console function returns 404. If the build is skipped, delete the `ignore` line before relying on the kill switch. Unverified until T-KILL-2 has been run.
 - **Two matching rules for `Referrer-Policy`:** this rule and the `/*` rule both set the same header on `/reset/`. The docs don't say how they combine (section 2.1), and `knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py` flags this overlap. Vera approved the callback rule (review §17.4): if Netlify merges the two values, browsers apply the last valid one, which is `no-referrer`. She also asked for `<meta name="referrer" content="no-referrer">` on the page itself. After deploy, `curl -I` on `/reset/` shows the value. If `Referrer-Policy` appears twice, stop and report to Vera.
 
@@ -252,7 +253,7 @@ Steps marked **owner** are yours. Steps marked with a name are that agent's (rou
 
 **Before any Git-linked deploy**
 
-0. **Owner (gate):** in the Claude Console, set a monthly spend limit on the **main site's** `ANTHROPIC_API_KEY`. Do this before any Git-linked deploy. `/api/chat` has no rate limit or Origin check yet (review F4, N6), so a push to `main` can deploy an open spend amplifier until the limit is in place.
+0. **Owner (gate):** in the Claude Console, set a monthly spend limit on the **main site's** `ANTHROPIC_API_KEY`. Do this before any Git-linked deploy. `/api/chat` now has a rate limit and an Origin check in code (review F4, N6), but the spend limit is still the last line of defence, so set it before the first Git-linked deploy.
 
 **Decisions and reviews**
 
@@ -326,8 +327,9 @@ If any header appears twice on the console, stop and report it to Vera (section 
 
 - Model: `claude-opus-5-5` at `effort: "low"`. Change `MODEL` in `netlify/functions/chat.mjs` to switch models.
 - Server-side fallback is on (`fallbacks: "default"`): if a safety classifier wrongly declines a normal question, the API retries on Anthropic's recommended fallback model.
-- Limits enforced by the function now: 20 messages per conversation, 2,000 characters per user message, 4,096 output tokens per reply.
-- Planned (section 6): a per-IP rate limit of 20 requests a minute, and an Origin check so only the main site can call `/api/chat` (review §11, N6). Until then, the only cap is the Claude spend limit on `ANTHROPIC_API_KEY`.
+- Limits enforced by the function now: 20 messages per conversation, 2,000 characters per user message, 800 output tokens per reply (`max_tokens`).
+- In code (review §11, N6): a per-IP rate limit of 20 requests a minute (section 6) and an Origin check so only the main site can call `/api/chat`. The Claude spend limit on `ANTHROPIC_API_KEY` stays as the last cap.
+- Optional env var `CHAT_ENABLED` (main site, not secret). Only the exact value `false` turns the chat off: it then returns the busy text. Any other value, or unset, leaves it on. It takes effect on the next deploy, not instantly.
 - The widget keeps history in the page only; nothing is stored.
 - The bot is told the product is pre-launch: it must not claim people can book pros, sign in or use the app yet, and must not invent stats, reviews or dates.
 
@@ -358,6 +360,8 @@ The first `deploy` asks you to link or create a site. Use `npx netlify-cli deplo
 
 - The page loads at the site URL, fonts show the serif headings, and the mobile menu opens below 1024px wide.
 - The **Ask Hearthlist** button opens the chat and a question gets a streamed answer.
+- In the deploy log, confirm the `/api/chat` rate-limit rule was accepted.
+- If the site answers on a host other than the primary one (a `www` or apex alias, a branch URL), the Origin check returns 403 and the chat fails there. Check once the site is live and fix the allowed host list if needed.
 - If the chat fails: Netlify, **Logs, Functions, chat** shows the error (missing key, invalid key, rate limit).
 
 ## 12. Running locally
@@ -380,39 +384,51 @@ These are visible on purpose and must be replaced before a public launch (see th
 
 ## Handoff
 
-Status: done (runbook only; the planned netlify.toml and headers changes are not applied and need review).
+Status: done (runbook and `.gitignore` only). `netlify.toml` is unchanged; the planned console file is in this document, not applied.
 
-Changed: `docs/deployment-netlify.md`. Nothing else edited, no commit, no push.
+Changed: `docs/deployment-netlify.md`, `.gitignore`.
+
+Commit note: I did not commit or push. Commit `6a2e78f` ("wip: owner-decision cleanup in progress", 11:56, another session, branch `claude/brave-dijkstra-3reuyq`, already on `origin`) already contains my earlier edits to this file and to `.gitignore`. I did not amend or rewrite it. My later edits (the `/reset/` note and this Handoff) are not committed.
+
+Edits by another agent, not mine, kept as they are: the `CHAT_ENABLED` row in §3.2, the chat rate-limit wording in §6 (now says the rule is in code), the chat limits and Origin-check notes in §10 and §11 (including `max_tokens` 800). I did not check those against `netlify/functions/chat.mjs`.
 
 Verified:
-- Read `knowledge/netlify-engineer/docs/01` to `06`, `examples/01`, `docs/security/auth-and-console-review.md` (sections 0 to 16), `docs/adr/0002-supabase-auth-and-roles.md` (re-read after it changed on disk), `docs/deployment-netlify.md` and `netlify.toml`.
-- Netlify docs checked 2026-12-07: monorepos (base and package directories, config search order, root file overriding UI, builds per commit), file-based configuration (UI overridden by TOML), deploy previews (host pattern, disabling previews), environment variables (scopes are Pro and Enterprise, per-context values, TOML overrides UI), rate limiting (2 code-based rules on Free per project, 10 s enforcement lag, `windowSize` max 180), pricing (credit-based Free pool of 300 credits).
-- Supabase docs checked: redirect URLs (exact paths, `**` and `*` syntax, Netlify preview example, Site URL default) and Google sign-in (JavaScript origins, Supabase callback in Authorized redirect URIs).
-- Ran `check_netlify_toml.py` on the live `netlify.toml`: `OK` (unchanged file).
-- Not run: any deploy, any curl against a live site, the `ignore` command, the Google console, the Supabase dashboard.
+- Read `knowledge/netlify-engineer/docs/01` to `06`, examples `01` to `03` (READMEs and checker), `docs/security/auth-and-console-review.md` §17.1 to §17.6, `docs/qa/auth-design-verification.md` I1 and I8, `docs/api/data-profiles.md` §4, and `/tmp/claude-0/s/351589212989/scratchpad/owner-decisions.md`.
+- `python3 -I knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py netlify.toml`: `OK`, exit 0. Its unit tests: 4 of 4 pass.
+- Planned console file (§7.2) extracted to `/tmp/claude-0/s/351589212989/scratchpad/nico-console-check/console-netlify.toml` and run through the checker. The checker's rules target the root file, so most messages are expected. The one real finding is the `Referrer-Policy` set on both `/*` and `/reset/` (documented in §7.2, Vera's call).
+- `git check-ignore`: `.env`, `.env.local`, `.env.production` are ignored; `.env.example` is not.
+- Not run: any deploy, any `curl`, the `ignore` command, Netlify, Supabase, Google, `NPM_FLAGS` in a real build, T-KILL-2.
+
+Changes made (owner decisions, 2026-12-07):
+- Layout Option A written as final (§1, §2.3); Option B removed. Console `netlify.toml` (§7.2) watches `package.json`, `package-lock.json` and the root `netlify.toml`.
+- Canonical auth URL list in §4.1 and §4.2 (dev: `http://localhost:8888/**` and the deploy-preview pattern). `/app/auth/confirm` and the console Google origin/callbacks removed. §5 Google production origin is `https://<main-host>` only. The header rule in §7.2 now names `/reset/`.
+- A48: production-only secret values, `NPM_FLAGS=--ignore-scripts` on both sites (§3.1 rule, §3.2, §3.3). "Functions scope only" replaced with the Free-plan statement.
+- T-KILL-2 note added after the console `netlify.toml`.
+- Checklist: new step 0 (spend limit before any Git-linked deploy); step 1 decided; step 5 second project (region owner-confirmed); steps 13, 15, 21, 22 and 23 updated. Step 23 uses the guarded block in `docs/api/data-profiles.md` §4.
+- `object-src 'none'` added to the console CSP.
+- `.gitignore`: `.env`, `.env.*`, `!.env.example` (existing entries kept).
 
 Needs:
-- software-architect (Theo) → choose the console layout (Option A or B, section 2.3); update ADR 0002 §6 (`site/console/` wording, console URL at the root of its host if Option A) and `CLAUDE.md`; confirm the console-site rule set; why: the ADR's "serves only site/console/" can't be met on one shared function folder without the layout change.
-- security-expert (Vera) → review sections 2, 3, 6 and 7 of this file, including the CSP exact host, COOP, `no-store` on vendored files, the `Referrer-Policy` callback rule, and the function bundling decision (a function split is needed so the main site doesn't bundle console code); required by the netlify.toml and headers rules.
-- agent-console-engineer (Ines) → move console functions to `netlify/functions-console/`; set the two rate-limit rules (`/api/console/run`, `/api/console/chat`) in function config; update the allow-list and `policy.mjs` paths; keep the `/api/console/jobs/:id` poll out of any platform rule.
-- api-integration-expert (Rafa) → add `config.rateLimit` (20/60 s) and the Origin check to `netlify/functions/chat.mjs` (review N6); choose the second main-site rule (proposed `/api/places-search`, 10/60 s).
-- data-auth-engineer (Ada) and supabase-auth-engineer → confirm the exact callback and confirm paths in section 4 match the code; name `SUPABASE_HOOK_SECRET` if ADR §8a is accepted.
-- agent-builder (Otto) → knowledge conflicts to fix:
-  - `knowledge/netlify-engineer/docs/02` lists `SUPABASE_SECRET_KEY` (service role), `CONSOLE_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET` as Hearthlist variables. The owner rule and ADR 0002 remove them.
-  - `knowledge/netlify-engineer/docs/02` says public keys go in `site/app/config.js`; the architecture says `GET /api/public-config`.
-  - `knowledge/netlify-engineer/docs/06` plans a `/api/console/login` rule and says the console run endpoint uses the second rule. Login is gone; the two rules are now listed in section 6.
-  - `knowledge/netlify-engineer/docs/03` plans a Blobs login counter. Replaced by Supabase's auth limits.
-  - `knowledge/netlify-engineer/docs/01` and `06` and the `netlify-platform` skill quote Free allowances (100 GB, 300 build minutes, 125,000 invocations) from a 2024 announcement. The pricing page now shows a 300-credit pool. Update after the owner confirms the real numbers.
-  - The `netlify-engineer` checker example checks only the root `netlify.toml`.
-- Owner → decide the console layout (step 1), whether Approve auto-publishes both sites (step 3), Pro upgrade timing (ADR open question 5), and the console URL change if Option A.
-- Owner → confirm the Free-plan credit use per deploy and the site limit in the dashboard (section 8); both are unverified.
+- software-architect (Theo) → update ADR 0002 §6 and `CLAUDE.md` from `site/console/` and `/console/` to the root of the console host (Option A); why: the runbook's layout is now final and the ADR still describes the old paths.
+- security-expert (Vera) → review §2, §3, §6 and §7 before any `netlify.toml` or header change; why: required by the headers rule. Specific calls: (a) the `Referrer-Policy` set on `/*` and `/reset/` in the console file (approved in §17.4 with the meta tag; confirm it still stands); (b) whether the main `/app/auth/callback/` and `/app/reset/` need `no-referrer` too (§7.1 item 4); (c) the final console CSP with `object-src 'none'`.
+- supabase-auth-engineer (Iris) → confirm the code uses exactly the §4 canonical URLs (with trailing slash): `/app/auth/callback/`, `/app/reset/`, console `/reset/`, and the `redirectTo` or `emailRedirectTo` each call sends; why: the allow list is exact-match.
+- data-auth-engineer (Ada) → confirm the §4 guarded promotion block runs on the dev project before the owner uses it on production (checklist step 23); why: the real `auth.mfa_factors` columns are stubbed in the PGlite suite.
+- agent-builder (Otto) → knowledge and skill fixes, all conflicts with the owner decisions:
+  - `knowledge/netlify-engineer/docs/02`: lists `SUPABASE_SECRET_KEY`, `CONSOLE_PASSWORD_HASH` and `CONSOLE_SESSION_SECRET` as Hearthlist variables (removed by the owner rule); says public keys go in `site/app/config.js` (the architecture uses `GET /api/public-config`).
+  - `knowledge/netlify-engineer/docs/01`, `06` and the `netlify-platform` skill: 2024 Free allowances (100 GB, 300 build minutes, 125,000 invocations). The pricing page shows a 300-credit pool; update once the owner confirms the dashboard numbers.
+  - `netlify-platform` skill line 24 and `secrets-management` line 11: "Functions scope only" (not possible on Free; A48).
+  - `knowledge/netlify-engineer/docs/06`: plans a `/api/console/login` rule (login is gone).
+  - `knowledge/netlify-engineer/docs/03`: plans a Blobs login counter (replaced by Supabase's auth limits).
+  - Checker example `01-headers-config-check`: checks only the root `netlify.toml`. Add a console profile for `console-site/netlify.toml` (§7.3); why: the console file needs its own rules.
+- qa-engineer (Quinn) → run T-KILL-2 (unset `CONSOLE_ENABLED`, Trigger deploy, confirm the build is not skipped by `ignore`) and T-ENV-1 (no secret value in deploy-preview or branch-deploy contexts on either site); why: the `ignore` line compares only the last commit, and A48 is a gate.
+- orchestrator → the commit `6a2e78f` was made by another session while this task ran, so it already holds these edits. Decide whether that `wip:` commit stays on `claude/brave-dijkstra-3reuyq`; this task did not commit or push. Also `docs/api/auth.md` is untracked and not created by this task.
+- Owner → (1) set the Anthropic monthly spend limit on the main site's key before any Git-linked deploy (step 0); (2) confirm the second Supabase project's region value in both dashboards (step 5); (3) create the console account and set up the second authenticator with the offline setup key (steps 21 and 22); (4) check the NPM_FLAGS build log line and the "Contains secret values" option on Free (§3.1); (5) check whether Netlify's fork-PR approval setting for sensitive variables exists on Free (A48); (6) Supabase Pro before any real household signs up (§8).
 
 Risks / open questions:
-- Netlify's root-file rule and package-directory rule may combine in a way the docs don't describe. A wrong combination could publish the main site on the console origin. The first console deploy is the test (checklist step 18); roll back and report if it fails.
-- Until the console functions move, the main site bundles console code. It stays inert because `CONSOLE_ENABLED` is unset there, but that is a defence in depth, not isolation.
-- The `ignore` command's exit-code behaviour is unverified.
-- The Free-plan credit pool may be too small for two sites with Approve-driven deploys if the estimator's 15-credit figure applies on Free.
-- Google's wildcard-origin and consent-screen behaviour is unverified (section 5).
-- The "Contains secret values" option on Free is unverified (section 3.1).
-- Callback and confirm paths in section 4 are placeholders until the auth code exists.
-- Deploy Previews are disabled for the console on purpose; if the owner later wants previews for console changes, the redirect list and the token rules need revisiting.
+- The `ignore` command may skip a manual "Trigger deploy" (T-KILL-2). If it does, the kill switch does nothing. Its exit-code meaning is unverified.
+- I added `netlify.toml` to the `ignore` watch list, beyond the owner's list. The root file applies to the console site too, so skipping a build on a root change would be silent. Say if you want it removed.
+- Two `Referrer-Policy` rules overlap on `/reset/`. The combination is undocumented; Vera's approval depends on the meta tag and the post-deploy `curl -I` check.
+- `for = "/reset/"` and its trailing-slash matching: unverified until curl on the console host.
+- `NPM_FLAGS=--ignore-scripts`: unverified in a real Netlify build.
+- Free plan credit pool and the per-deploy cost are unverified (§8).
+- Nothing here is applied: no `netlify.toml`, no `site/_headers`, no Netlify or Supabase setting.
