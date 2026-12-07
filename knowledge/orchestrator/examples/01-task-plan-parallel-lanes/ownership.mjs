@@ -9,11 +9,11 @@ export const OWNERSHIP = [
   ["docs/api/", "*"], // each agent writes the API note for its own area
   ["docs/", "orchestrator"],
   [".claude/", "agent-builder"],
-  ["netlify/functions/console", "agent-console-engineer"],
+  ["netlify/functions-console/", "agent-console-engineer"], // Option A: the console is its own Netlify site
   ["netlify/lib/console/", "agent-console-engineer"],
   ["netlify/functions/", "api-integration-expert"],
   ["netlify/lib/", "api-integration-expert"],
-  ["site/console/", "agent-console-engineer"],
+  ["console-site/", "agent-console-engineer"],
   ["site/app/css/", "ui-designer-apple-liquid-glass"],
   ["site/app/js/data/", "data-auth-engineer"],
   ["site/app/", "mobile-pwa-expert"],

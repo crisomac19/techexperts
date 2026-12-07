@@ -16,7 +16,7 @@ test("the example plan is valid and yields 4 waves", () => {
 test("longest prefix wins in the ownership map", () => {
   assert.equal(ownerOf("supabase/tests/x.sql"), "qa-engineer");
   assert.equal(ownerOf("supabase/migrations/x.sql"), "data-auth-engineer");
-  assert.equal(ownerOf("netlify/functions/console-run.mjs"), "agent-console-engineer");
+  assert.equal(ownerOf("netlify/functions-console/run.mjs"), "agent-console-engineer");
   assert.equal(ownerOf("netlify/functions/notify.mjs"), "api-integration-expert");
   assert.equal(ownerOf("README.md"), null);
 });

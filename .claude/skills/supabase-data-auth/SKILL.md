@@ -13,15 +13,19 @@ Owner: **data-auth-engineer** (the only agent that writes migrations). Others re
 `profiles`, `households`, `household_members` (household_id, user_id, role), `chores`, `chore_photos`, `reminders`, `notification_prefs`, `pros` (incl. `place_id`), `jobs`, `quotes`, `payments`, optional `audit_events`.
 
 ## RLS: on for every table from day one
-Membership check pattern:
+Membership check pattern. A `security definer` helper lives in a **private schema** (not exposed through the API), pins `search_path = ''`, schema-qualifies every name, and has execute revoked from `public` and `anon` (A31):
 ```sql
-create function public.is_member(h uuid) returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from household_members m
-                 where m.household_id = h and m.user_id = auth.uid());
+create schema if not exists private;
+create function private.is_member(h uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.household_members m
+                 where m.household_id = h and m.user_id = (select auth.uid()));
 $$;
-create policy "members read chores" on chores for select using (is_member(household_id));
-create policy "members write chores" on chores for insert with check (is_member(household_id));
+revoke execute on function private.is_member(uuid) from public, anon;
+grant execute on function private.is_member(uuid) to authenticated;
+grant usage on schema private to authenticated;
+create policy "members read chores" on public.chores for select using (private.is_member(household_id));
+create policy "members write chores" on public.chores for insert with check (private.is_member(household_id));
 ```
 Pros: a pro sees a chore and its photos only when a `jobs` row links that chore to them (`jobs.pro_id = auth.uid()`).
 

@@ -22,7 +22,7 @@ Sources (fetched 2026-12-07):
 - Use consistent language across multi-step processes.
 - **Use possessive pronouns sparingly** ("Favorites", not "Your Favorites"). Avoid "we".
 - **Give clear next steps on any blank screen.** Empty states should guide.
-- **Write clear error messages.** Show them close to the problem, don't blame, and say how to fix it. "Choose a password with at least 8 characters" beats "That password is too short". Avoid "oops!".
+- **Write clear error messages.** Show them close to the problem, don't blame, and say how to fix it. "Choose a password with at least 12 characters" (Hearthlist's minimum is 12) beats "That password is too short". Avoid "oops!".
 - Keep settings labels clear and simple. Show hints in text fields.
 
 ## What this means for Hearthlist (Jessica, brand voice: warm, plain, no blame)

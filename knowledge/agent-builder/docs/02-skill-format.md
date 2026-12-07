@@ -19,6 +19,6 @@ Source (fetched 2026-12-07): https://code.claude.com/docs/en/skills
 
 ## What this means for Hearthlist
 
-- Our 32 skills are reference content preloaded by agents via `skills:`. None may set `disable-model-invocation: true`, or preloading breaks.
-- We use `metadata.roster-id` (S1–S32) to tie skills to `docs/expert-roster.md`. That is safe: Claude Code doesn't act on `metadata`.
+- Our 34 skills are reference content preloaded by agents via `skills:`. None may set `disable-model-invocation: true`, or preloading breaks.
+- We use `metadata.roster-id` (S1–S34) to tie skills to `docs/expert-roster.md`. That is safe: Claude Code doesn't act on `metadata`.
 - Because unknown fields are silently ignored, the team lint checks field names against the documented list.

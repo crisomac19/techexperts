@@ -18,7 +18,7 @@ Sources (fetched 2026-12-07, GitHub docs source):
 - Wildcards: `*` matches non-separator characters (separators are `.` and `/`), `**` matches any characters, `?` one non-separator character. So `http://localhost:3000/*` matches `/foo` but not `/foo/bar`; `/**` matches both.
 - "While the globstar (`**`) is useful for local development and preview URLs, we recommend setting the exact redirect URL path for your site URL in production."
 - Netlify: set `SITE_URL` to the official URL and add `http://localhost:3000/**` and `https://**--my_org.netlify.app/**` for previews.
-- When `redirectTo` is used, email templates may need `{{ .RedirectTo }}` instead of `{{ .SiteURL }}`.
+- When `redirectTo` is used, email templates may need `{{ .RedirectTo }}` instead of `{{ .SiteURL }}`. **Hearthlist always uses `{{ .RedirectTo }}`** (A47), so a console reset lands on the console host.
 - On failure the user is still redirected, with `error`, `error_code`, `error_description` in the URL fragment.
 
 ## What this means for Hearthlist

@@ -5,7 +5,7 @@
 | # | Where | Before | After | Rule (HIG source) |
 |---|---|---|---|---|
 | 1 | Save error | Oops! Something went wrong. | Couldn't save. Check your connection and try again. **[Try again]** | Clear error messages: close to the problem, no blame, say how to fix, avoid "oops" (Writing) |
-| 2 | Password field | Password too short | Use at least 8 characters. | Say what to do, not what's wrong (Writing) |
+| 2 | Password field | Password too short | Use at least 12 characters. | Say what to do, not what's wrong (Writing) |
 | 3 | Primary button | Let's do it! | Add job | Be action oriented: verbs, not cute labels (Writing) |
 | 4 | Tab label | My Household | Household | Use possessive pronouns sparingly (Writing) |
 | 5 | Empty Jobs tab | No jobs. | Nothing due. Nice. Add the next thing on your mind. **[Add job]** | Clear next steps on blank screens (Writing) |
