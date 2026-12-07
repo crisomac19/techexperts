@@ -112,6 +112,7 @@ Waves: now AU-1, AU-2 · build wave 1 AU-3, AU-4, AU-5, AU-6, AU-7, AU-8 (AU-8 a
 ```
 ID: AU-1
 Task: Update the auth flow spec for MFA and the separate console origin
+Status: delivered 2026-12-07 (commit e0a8915); awaiting security-expert and Sable review
 Owner: ux-designer-apple-hig (Wren)
 Inputs: docs/design/flows/auth.md; Vera's review §12b row 4 and §2-3; ADR 0002 §6-7; D13
 Output: docs/design/flows/auth.md (TOTP enrolment for the super_admin account, MFA challenge, fresh-TOTP step before Approve, console sign-in on its own origin; remove the Agents row from the app's Profile; settle Q3, Q4, Q7 as decided)
@@ -123,6 +124,7 @@ Reviewers: security-expert, ui-designer-apple-liquid-glass
 ```
 ID: AU-2
 Task: Apply Vera's 12b changes to the profiles note
+Status: delivered 2026-12-07 (commit b36861e, plus docs/api/data-auth-settings.md); awaiting security-expert review
 Owner: data-auth-engineer (Ada)
 Inputs: docs/api/data-profiles.md; Vera's review §12b row 1; D12
 Output: docs/api/data-profiles.md (promotion statement requires email_confirmed_at and a verified TOTP factor, looks up by UUID; §5 sample marked "role check only"; session-liveness RPC spec added)

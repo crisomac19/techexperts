@@ -24,11 +24,11 @@ Owner decisions that every agent must follow. The orchestrator adds new entries;
 D10 to D14 follow ADR 0002, which is still **proposed** (revised 2026-12-07 to adopt Vera's V1 separate origin and required MFA). The owner accepting the revised ADR confirms them.
 
 Before G1 (sign-in and console):
-- **Accept ADR 0002 as revised**, including a second Netlify site for the console (D13), and name its origin: a subdomain of the production domain (needs DNS) or a `*.netlify.app` name.
+- **Accept ADR 0002 as revised**, including a second Netlify site for the console (D13), and name its origin: a subdomain of the production domain (needs DNS) or a `*.netlify.app` name. With it: netlify-engineer's console layout, Option A (`console-site/`, console at the host's root) or Option B (keep `site/console/`), and whether an Approve auto-publishes both sites ([deployment-netlify.md](deployment-netlify.md) §2.3–2.4).
 - **Confirm the public exceptions** to "every function checks the token and role": `/api/public-config` and the landing-page `/api/chat` stay public (the chat bounded by a rate limit, an Origin check and its own spend-limited key); machine endpoints (scheduled, Stripe, Supabase hooks) use their own credential (ADR 0002 §8). Or should `/api/chat` require sign-in?
 - **Does "never the secret key" also rule out Supabase Edge Functions**, which receive it inside Supabase, or only our code and config? (D11)
 - **ADR 0002 §9, rows a to h:** accept each secret-free design or grant a narrow, named exception. Needed for G1: d (promotion by owner SQL), g (delete my account by RPC, else manual within 30 days), h (partner invite code). Row c (pro photo URLs) is held for Vera's review.
-- **Console account:** a dedicated `super_admin` email (whose Google account, if any, the owner controls with 2-step verification), a TOTP authenticator app, and whether Google sign-in is offered on the console at all.
+- **Console account:** a dedicated `super_admin` email (whose Google account, if any, the owner controls with 2-step verification); created by the owner in the Supabase dashboard rather than by an open sign-up on the console; whether Google sign-in is offered on the console at all (Wren proposes off); a TOTP authenticator app, and the recovery path if it is lost (keep the setup key? a second authenticator?).
 - **`CONSOLE_ADMIN_USER_IDS`** as a second, Netlify-side allow-list for the console (A33)?
 - **A second Supabase project** for deploy previews and local dev (D10).
 - **Auth email:** the Resend sending domain and sender address, and the real help address (`[HELP EMAIL]`).
