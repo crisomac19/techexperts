@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkPath, checkProposal } from "./allow-list.mjs";
+import { checkPath, checkProposal, FORBIDDEN_CONTENT } from "./allow-list.mjs";
 
 test("allowed paths pass", () => {
   for (const p of ["site/app/index.html", "site/app/js/jobs.js", "site/app/css/app.css", "site/assets/logo.svg", "docs/notes.md"]) {
@@ -76,4 +76,33 @@ test("proposal limits: count, duplicates (also by case), size", () => {
   assert.match(checkProposal([f("site/app/big.js", "x".repeat(200_001))]).reason, /too large/);
   assert.match(checkProposal([f("site/app/a.js"), f(".claude/x.md")]).reason, /protected/);
   assert.equal(checkProposal([f("docs/notes.md"), f("site/app/js/jobs.js")]).ok, true);
+});
+
+test("D2, D4: the architecture and console docs, the build plan and the auth flow spec are never writable", () => {
+  for (const p of ["docs/03-architecture.md", "docs/04-agent-console.md", "docs/chore-app-agent-build-plan.md", "docs/design/flows/auth.md",
+    "Docs/03-Architecture.md", "DOCS/DESIGN/FLOWS/AUTH.MD"]) {
+    assert.deepEqual(checkPath(p), { ok: false, reason: "protected path" }, p);
+  }
+  assert.equal(checkPath("docs/design/flows/jobs.md").ok, true, "other flow specs stay writable");
+});
+
+test("A52 (T-PATH-3): site/app/sw.js and any vendor/ folder under site/ are never writable", () => {
+  for (const p of ["site/app/sw.js", "Site/App/SW.js", "site/app/vendor/x.js", "site/assets/vendor/x.js", "site/vendor/x.js", "site/app/js/vendor/supabase.js", "SITE/APP/VENDOR/x.js"]) {
+    assert.deepEqual(checkPath(p), { ok: false, reason: "protected path" }, p);
+  }
+  assert.equal(checkPath("site/app/js/vendored-notes.js").ok, true, "only a folder named vendor is denied");
+  assert.equal(checkPath("site/app/js/jobs.js").ok, true);
+});
+
+test("A52 (T-PATH-3): a site/ file whose content registers a service worker or calls importScripts( is refused, with spacing and case variants", () => {
+  const f = (path, content) => ({ path, content });
+  for (const c of ["navigator.serviceWorker.register('/x.js')", "navigator.serviceWorker . register('/x.js')", "navigator.serviceWorker\n  .register('/x.js')",
+    "NAVIGATOR.SERVICEWORKER.REGISTER('/x.js')", "navigator.serviceWorker['register']('/x.js')", "navigator.serviceWorker[\"register\"]('/x.js')",
+    "importScripts('a.js')", "importScripts ('a.js')", "self.importscripts('a.js')"]) {
+    assert.match(checkProposal([f("site/app/js/jobs.js", c)]).reason ?? "", /service worker code/, c);
+  }
+  assert.match(checkProposal([f("site/assets/x.js", "importScripts('a.js')")]).reason, /service worker/);
+  assert.equal(checkProposal([f("site/app/js/jobs.js", "const note = 'a worker is not used';")]).ok, true);
+  assert.equal(checkProposal([f("docs/notes.md", "We call navigator.serviceWorker.register in sw docs.")]).ok, true, "the content check is for site/ only; docs stay prose");
+  assert.equal(FORBIDDEN_CONTENT.length, 2);
 });

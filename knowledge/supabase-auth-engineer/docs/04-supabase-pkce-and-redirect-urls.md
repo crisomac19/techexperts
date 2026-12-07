@@ -24,12 +24,10 @@ Sources (fetched 2026-12-07, GitHub docs source):
 ## What this means for Hearthlist
 
 - Client: `createClient(url, publishableKey, { auth: { flowType: 'pkce', detectSessionInUrl: false } })` and one callback page that calls `exchangeCodeForSession` once, then removes `?code=` from the URL. `examples/01-pkce-callback/` does this and refuses double use.
-- Allow list (proposed; owner enters it in the dashboard; Nico's `docs/deployment-netlify.md` has the real hostnames). Our site serves the app under `/app/`, so keep patterns narrow:
-  - Site URL: the production origin, e.g. `https://<production-host>/app/`
-  - `https://<production-host>/app/**`
-  - Deploy previews: `https://deploy-preview-*--<site-name>.netlify.app/app/**` (Netlify's deploy-preview host shape is in the Netlify docs, not on this page; confirm against a real preview)
-  - Branch deploys, only if used: `https://*--<site-name>.netlify.app/app/**`
-  - Local: `http://localhost:8888/app/**` (Netlify CLI's default port; the page's examples use 3000)
-  - Never `**` alone or a bare `https://**`.
-- Remove localhost entries from the production project when real users arrive (the Google page says the same for Google's origins). If dev and production use separate Supabase projects, each gets only its own list.
+- Allow list (canonical, owner decisions of 2026-12-07; `docs/api/auth.md` §1 and `docs/deployment-netlify.md` §4 hold the real hostnames). **Production uses exact URLs only, never a wildcard** (V5), always with the trailing slash. The owner enters them in the dashboard:
+  - Site URL: `https://<main-host>/app/`
+  - Redirect allow-list, exactly these three and nothing else: `https://<main-host>/app/auth/callback/` (Google return and email confirmation), `https://<main-host>/app/reset/` (password recovery), `https://<console-host>/reset/` (console recovery, on the separate console site).
+  - There is no `/app/auth/confirm`, no `update-password` page and no console OAuth callback (no Google on the console).
+  - Wildcards belong **only** to the second Supabase project for deploy previews and local work: `http://localhost:8888/**` (Netlify CLI's default port) and `https://deploy-preview-*--<main-site-name>.netlify.app/**` (Netlify's deploy-preview host shape is in the Netlify docs, not on this page; confirm against a real preview). Never `**` alone or a bare `https://**`, and never in the production project.
+- Remove localhost entries from the production project when real users arrive (the Google page says the same for Google's origins). The dev and production projects are separate (owner decision 6): each gets only its own list.
 - `?next=` after login is our own parameter: accept only paths under `/app/` (`safeNext` in example 1).
