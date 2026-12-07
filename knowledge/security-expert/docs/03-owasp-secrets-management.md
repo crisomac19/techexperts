@@ -17,7 +17,7 @@ Source (fetched 2026-12-07): https://cheatsheetseries.owasp.org/cheatsheets/Secr
 | `GITHUB_TOKEN` (fine-grained PAT) | Netlify env var | Expires at most every 90 days (owner calendar reminder) |
 | `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET` | Netlify env var | Rotating the session secret logs everyone out (kill switch) |
 | `SUPABASE_SERVICE_ROLE_KEY` / secret key | Netlify env var | Functions only; never in `site/` |
-| Supabase publishable/anon key, VAPID public key | Front-end code | Public by design; RLS protects the data |
+| Supabase publishable/anon key, OneSignal app ID | Front-end code | Public by design; RLS protects the data |
 
 - Netlify note: variables declared in `netlify.toml` are **not** available to functions, and they'd be committed anyway. Use the UI or CLI.
 - The Agent Console scans every proposed diff for secret patterns before showing Approve (`examples/03-secret-scan/`).

@@ -72,7 +72,7 @@ Each skill has an ID; section 3 lists every agent's IDs. **Primary** means the a
 | S11 | Third-party API integration | REST clients, field masks, webhooks with signature checks, retries and backoff, idempotency, test/sandbox modes, quota and cost tracking | api-integration-expert | agent-console-engineer, mobile-pwa-expert |
 | S12 | Google Maps Platform policy | Places field-mask billing, free caps, no caching except place IDs, attribution rules | api-integration-expert | ux-designer-apple-hig, ui-designer-apple-liquid-glass, security-expert |
 | S13 | Payments (Stripe Connect) | Connect account types, fees, payouts, webhooks, test mode only until owner sign-off | api-integration-expert | security-expert, data-auth-engineer |
-| S14 | Notifications | Web Push (VAPID, OneSignal), email (Resend), SMS (Twilio); quiet hours, preferences, fallbacks | api-integration-expert | mobile-pwa-expert, ux-designer-apple-hig |
+| S14 | Notifications | Web push (OneSignal, decision D8), email (Resend), SMS (Twilio); quiet hours, preferences, fallbacks | api-integration-expert | mobile-pwa-expert, ux-designer-apple-hig |
 
 ### Claude and GitHub (Agent Console)
 

@@ -11,8 +11,8 @@ test("the example ADR passes", () => {
 
 test("catches the usual mistakes", () => {
   const bad = good
-    .replace("Status: proposed", "Status: maybe")
-    .replace("We will send", "Let's send")
+    .replace("Status: accepted", "Status: maybe")
+    .replace("We will use", "Let's use")
     .replace(/## Alternatives[\s\S]*?## Sources/, "## Sources")
     .replace("- Negative:", "- Also:").replace("Negative", "");
   const problems = checkAdr(bad, "7-Push.md");

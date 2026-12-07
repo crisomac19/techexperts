@@ -51,6 +51,6 @@ Status: done
 Changed: docs/design/flows/ios-reminders.md (this example's real location)
 Verified: logic checked against WebKit "Web Push for Web Apps on iOS and iPadOS" and MDN "Making PWAs installable"
 Needs: mobile-pwa-expert → isStandalone(), install sheet gating, permission request inside the click handler
-Needs: api-integration-expert → push subscription storage (OneSignal or VAPID) after "granted"
+Needs: api-integration-expert → link the OneSignal subscription to the user (external ID) after "granted"
 Needs: qa-engineer → manual test on a real iPhone (Safari, then Home Screen); Playwright can't automate iOS Add to Home Screen
-Risks / open questions: OneSignal vs plain VAPID is still open (notifications skill)
+Risks / open questions: none on the provider: OneSignal (decision D8)

@@ -4,9 +4,9 @@
 - context that states facts and cites the binding decisions;
 - one decision in active voice ("We will ...");
 - consequences that include the downsides and the follow-up work for other agents;
-- the alternative that the build plan named, with the reason it wasn't chosen.
+- the alternative that wasn't chosen, with what would make us reconsider it.
 
-Its status is `proposed`: only the owner accepts ADRs. It is an example, not an accepted decision; the push provider is still the owner's call.
+Its status is `accepted`: the owner accepted it on 2026-12-07 (decision D8, OneSignal). The first draft proposed self-hosted Web Push. It was reversed after reading OneSignal's service-worker docs, which remove the main objection. That's how ADRs should work: the decision follows the facts, and the old option stays under Alternatives.
 
 `check-adr.mjs` enforces the template:
 - the `NNNN-title.md` file name, and a title number that matches it;
