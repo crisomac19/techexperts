@@ -204,7 +204,7 @@ The select-own policy means a client created with the **publishable key and the 
 **This sample is the role check only.** It is correct for answering "is this user a `super_admin`?" and nothing more. A console route (`/api/console/*`) must also pass these checks from `docs/security/auth-and-console-review.md`, and the guard in `netlify/lib/auth/` has to add them:
 - A23: `iss`, `aud = authenticated`, `role = authenticated`, `is_anonymous !== true` and `exp` from the verified claims;
 - A6: `aal === "aal2"` in the verified claims, on every request;
-- A7 and A3: the primary sign-in (`amr` entry `password` or `oauth`) is under 12 hours old;
+- A7 and A3: no `amr` entry is `oauth` and the newest `password` entry is under 12 hours old (A53, review §19.2 a);
 - A24: the session is still live, by calling `public.session_is_live()` (section 10) with the caller's token on every request, and `getUser(token)` once on Approve;
 - A8 and A9: Approve also needs the most recent `totp` entry in `amr` at most 5 minutes old, re-checked on the server;
 - A1, A16, A20: Bearer header only, `Origin` check on writes, `CONSOLE_ENABLED` kill switch.

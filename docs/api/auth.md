@@ -131,8 +131,8 @@ No identity or role is cached between requests.
 | 5 | **`getClaims`** with `iss`, `aud`, `role`, `is_anonymous`, `exp`, `sub`, as 4.1 steps 3 and 4 | 401 |
 | 6 | **`aal === "aal2"`**, checked before the role so a non-admin learns nothing and sees the "not available" screen only after the code (A49) | 403 `mfa_required` |
 | 7 | **Role** `super_admin` from `profiles` through the caller's token | 403, no `code` |
-| 8 | **Allow-list (A33, owner decision 9):** `sub` must be in `CONSOLE_ADMIN_USER_IDS` (comma-separated UUIDs; entries trimmed, compared in lower case). The variable **unset, empty or holding no valid UUID fails closed**: 403 on every console function. Only the `publicRoute` config is exempt. Read on every request, no cache | 403, no `code` (same body as step 7) |
-| 9 | **Sign-in method and 12 h limit (A53, A3, A7):** take the newest `amr` entry whose method is `password` or `oauth` (not `iat`, which resets on refresh). Its method must be `password`: `oauth` (Google) is refused, and so is no such entry. Then it must be under 12 h old | `oauth` or none: 403, no `code`. Too old: 403 `session_too_old` |
+| 8 | **Allow-list (A33, D22):** `sub` must be in `CONSOLE_ADMIN_USER_IDS` (comma-separated UUIDs; entries trimmed, compared in lower case). The variable **unset, empty or holding no valid UUID fails closed**: 403 on every console function. Only the `publicRoute` config is exempt. Read on every request, no cache | 403, no `code` (same body as step 7) |
+| 9 | **Sign-in method and 12 h limit (A53, A3, A7):** no `amr` entry may be `oauth` (Google) and one must be `password` (review §19.2 a). The newest `password` entry (not `iat`, which resets on refresh) must be under 12 h old | `oauth` or none: 403, no `code`. Too old: 403 `session_too_old` |
 | 10 | **`session_is_live()`** RPC (`public.session_is_live()`, Ada's `docs/api/data-profiles.md` section 10) returns `true`. No argument; answers only for the caller's token. Sign-out bites on the next request (A24) | 401 |
 | 11 | **Approve only** (`{ approve: true }`): the newest `totp` entry in `amr` is at most 5 min old (A8) | 403 `fresh_mfa_required` |
 | 12 | **Approve only:** `auth.getUser(jwt)` once, and its id equals `sub`. Never on ordinary console requests: `getUser` shares the 30 per 5 min per IP bucket and the console polls every 3 s | 401 |
@@ -159,7 +159,7 @@ Differences between this order and the run-tested example (`knowledge/supabase-a
 ### 4.4 `requireMachine(handler)`
 
 For callers that are not users. A user JWT is never accepted here.
-- Database to Netlify hooks (`/api/hooks/*`): headers `x-hearthlist-timestamp` and `x-hearthlist-signature`; HMAC-SHA256 over `timestamp.body` with `SUPABASE_HOOK_SECRET` (name to confirm), **64 hex characters or 43+ base64url (32 random bytes), checked by decoded length, not character count** (A51a); reject signatures older than 5 min; constant-time compare; the work is idempotent by record id (A51b); the SQL holds the canonical main host, `https` only (A51c). Failure: 401. Misconfigured secret: 500.
+- Database to Netlify hooks (`/api/hooks/*`): headers `x-hearthlist-timestamp` and `x-hearthlist-signature`; HMAC-SHA256 over `timestamp.body` with `SUPABASE_HOOK_SECRET` (name to confirm), **exactly 64 hex characters; the HMAC key is the 32 decoded bytes** (A51a, review §19.2 b, test vector there); reject signatures older than 5 min; constant-time compare; the work is idempotent by record id (A51b); the SQL holds the canonical main host, `https` only (A51c). Failure: 401. Misconfigured secret: 500.
 - `/api/stripe-webhook`: Stripe's own signature check with `STRIPE_WEBHOOK_SECRET`; bad signature 400, no database change.
 - Scheduled functions: no HTTP caller; they get no user context. Work that needs data with no user token is the open "never the secret key" design (review section 10, ADR 0002 section 8), not a guard question.
 
@@ -219,7 +219,7 @@ The guard reads only the rows marked guard. Full table: review section 16. Every
 | `SUPABASE_PUBLISHABLE_KEY` | no, public by design | yes | yes | guard (user, console, config) |
 | `URL`, `CONTEXT` | no, set by Netlify | provided | provided | guard (Origin list, host check) |
 | `CONSOLE_ENABLED` | no | unset | `"true"` | guard (console, console config) |
-| `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | none | **required** (A33, decision 9): comma-separated `super_admin` UUIDs, Production context only. Unset or empty: every console function except the `publicRoute` config returns 403 | guard (console, step 8). Not in the example guard yet |
+| `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | none | **required** (A33, D22): comma-separated `super_admin` UUIDs, Production context only. Unset or empty: every console function except the `publicRoute` config returns 403 | guard (console, step 8). |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes | only if the owner accepts ADR 0002 section 8a | none | `requireMachine` |
 | `STRIPE_WEBHOOK_SECRET` | yes | with the Stripe work | none | the webhook (not mine) |
 | `ANTHROPIC_API_KEY` | yes | its own key and spend limit (`/api/chat`) | a different key and spend limit | not the guard |
