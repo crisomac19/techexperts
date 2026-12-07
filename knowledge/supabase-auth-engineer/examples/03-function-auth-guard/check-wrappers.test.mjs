@@ -34,3 +34,19 @@ test("checkConsoleFiles names the file in each problem", () => {
   assert.equal(out.length, 1);
   assert.ok(out[0].startsWith(`${F}b.mjs:`));
 });
+
+test("T-GUARD-2: a local declaration of a wrapper name is refused (review G1 input b)", () => {
+  assert.ok(checkConsoleFile(`${F}agents.mjs`, "const requireConsoleAdmin = (h) => h;\nexport default requireConsoleAdmin(handler);").length > 0);
+  assert.ok(checkConsoleFile(`${F}agents.mjs`, "function requireConsoleAdmin(h) { return h; }\nexport default requireConsoleAdmin(handler);").length > 0);
+});
+
+test("T-GUARD-2: with guardSpecifier set, the wrappers must come from that module only (review G1 input c)", () => {
+  const good = "import { requireConsoleAdmin } from '../lib/auth/guard.mjs';\nexport default requireConsoleAdmin(handler);";
+  const bad = "import { requireConsoleAdmin } from './not-the-guard.mjs';\nexport default requireConsoleAdmin(handler);";
+  const opts = { guardSpecifier: "../lib/auth/guard.mjs" };
+  assert.deepEqual(checkConsoleFile(`${F}agents.mjs`, good, opts), []);
+  assert.ok(checkConsoleFile(`${F}agents.mjs`, bad, opts).length > 0);
+  assert.ok(checkConsoleFile(`${F}agents.mjs`, "export default requireConsoleAdmin(handler);", opts).length > 0, "no import at all");
+  assert.deepEqual(checkConsoleFile(`${F}agents.mjs`, bad), [], "without the option the lint does not pin the specifier");
+  assert.ok(checkConsoleFiles({ [`${F}a.mjs`]: bad }, opts)[0].startsWith(`${F}a.mjs:`));
+});

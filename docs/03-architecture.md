@@ -1,6 +1,6 @@
 # 03 · Architecture: static Netlify site + Netlify Functions + Supabase Auth
 
-Research date: December 2026. Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A51, vetoes V1–V9, final review §17). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
+Research date: December 2026. Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
 
 ## 1. Decisions
 
@@ -19,9 +19,10 @@ Research date: December 2026. Updated 2026-12-07 for [ADR 0002](adr/0002-supabas
 4. **Supabase Auth** for sign-up, log in, log out and forgot password (email + password), and Continue with Google **on the main site only**. supabase-js runs with `flowType: 'pkce'`. Email links use `token_hash` + `verifyOtp()`, so they work when opened in a different browser; every email template builds its link from `{{ .RedirectTo }}`, never `{{ .SiteURL }}`, so a console reset lands on the console (A47). The exact URLs are in §8. Auth email goes through custom SMTP on Resend. Owner: supabase-auth-engineer.
 5. **Roles.** `public.profiles.role` is `user` (default) or `super_admin`. Users can read only their own row and can never change it ([docs/api/data-profiles.md](api/data-profiles.md), owner data-auth-engineer). Household roles (owner/member) and "pro" are separate: `household_members.role` and a `pros` row.
 6. **Every function that acts for a user checks the access token and the role on every request** through the shared guards in `netlify/lib/auth/`. Each function's default export is the wrapper's return value, so the handler can't run unless the guard passes (ADR 0002 §4):
-   - `export default requireUser(handler)` (app functions): `getClaims()` against the project's JWKS, checks `iss`, `aud`, `role`, `is_anonymous`, `exp`, then queries Supabase **as the user**, so RLS applies, and reads `profiles.role`.
-   - `export default requireConsoleAdmin(handler, { approve })` (console functions), in this order: canonical host and `CONSOLE_ENABLED` (404), Origin on writes, token and claims, **`aal2` before the role** (A49), role `super_admin`, a primary sign-in under 12 hours old (from `amr`), the session-liveness RPC. **Approve** (`{ approve: true }`) also needs a TOTP verification at most 5 minutes old and one `getUser()` call.
-   - `export default publicRoute(handler)` only for the listed public routes: `/api/public-config` and `/api/chat` on the main site, `GET /api/console/config` on the console site.
+   - `export default requireUser(handler)` (app functions): Origin on writes plus the `Sec-Fetch-Site` rule, then `getClaims()` against the project's JWKS, checks `iss`, `aud`, `role`, `is_anonymous`, `exp`, then queries Supabase **as the user**, so RLS applies, and reads `profiles.role`.
+   - `export default requireConsoleAdmin(handler, { approve })` (console functions), in this order: canonical host and `CONSOLE_ENABLED` (404), Origin on writes plus the `Sec-Fetch-Site` rule (403), token and claims (401), **`aal2` before the role** (A49), role `super_admin`, **the caller's UUID in `CONSOLE_ADMIN_USER_IDS`** (A33, fail closed), a primary sign-in that is **`password`** (never `oauth`, A53) and under 12 hours old (from `amr`), the session-liveness RPC. **Approve** (`{ approve: true }`) also needs a TOTP verification at most 5 minutes old and one `getUser()` call.
+   - `export default publicRoute(handler)` only for the listed public routes: `/api/public-config` on the main site and `GET /api/console/config` on the console site. `/api/chat` is public too but keeps its own checks (rate limit, exact Origin, caps; review §18 C3).
+   - **`Sec-Fetch-Site` rule** (A54) on every public, user and console function and every method, beside the Origin check, never instead of it: if present, `same-origin` passes, `none` passes on `GET`/`HEAD` only, anything else is 403; if absent, the Origin rule decides. Never on machine routes (they send no fetch metadata; the signature is their proof) and never on static pages (email links arrive `cross-site`).
    - One status rule: **401** not signed in, bad token or dead session; **403** signed in but wrong role or assurance (a role lookup error looks the same); **404** console disabled or wrong host; **500** misconfiguration only.
    - The role is never cached across requests, never read from the token and never read from `user_metadata`.
 7. **Plain ES modules, no framework** for now, to keep "no build command" true. If a framework (Vite, React) is wanted later, change `CLAUDE.md` and `netlify.toml` first and record an ADR.
@@ -64,9 +65,9 @@ The build plan says keys are "called from an Edge Function" (Supabase Edge Funct
                   ▼
      Console-site Netlify Functions (console keys only)
        ├─ requireConsoleAdmin(handler, { approve }) (netlify/lib/auth/), every request, in order:
-       │     host = console host, CONSOLE_ENABLED (else 404) ─► Origin ─► token + claims (401)
-       │     ─► aal2 (403) ─► role super_admin (403) ─► amr sign-in <12 h (403) ─► session-liveness RPC (401)
-       │     (+ UUID in CONSOLE_ADMIN_USER_IDS if confirmed)          Approve: + totp ≤5 min + getUser once
+       │     host = console host, CONSOLE_ENABLED (else 404) ─► Origin + Sec-Fetch-Site (403) ─► token + claims (401)
+       │     ─► aal2 (403) ─► role super_admin (403) ─► UUID in CONSOLE_ADMIN_USER_IDS (403; unset = nobody)
+       │     ─► primary amr = password, <12 h (403) ─► session-liveness RPC (401)   Approve: + totp ≤5 min + getUser once
        ├─ publicRoute: GET /api/console/config (Supabase URL + publishable key only)
        ├─ agents, chat (streaming ≤60 s), run (background ≤15 min), jobs, proposals, approve, reject
        ├─ Netlify Blobs (console site): jobs, proposals, counters, audit log (incl. MFA factor changes)
@@ -107,7 +108,7 @@ Consequences:
 - A Claude reply must finish streaming within 60 s. Agent work that takes longer runs in a background function (see 04). The background function repeats the auth check when it starts, because the caller's 202 comes back before any work.
 - The reminder send step must finish quickly. Postgres decides what is due (§8), and the Netlify function only sends a bounded batch (e.g. 100).
 - Netlify Blobs is fine for console jobs, proposals and counters. App data (jobs, photos, quotes) belongs in Supabase Postgres, where it can be queried and protected by RLS.
-- Two sites means two sets of env vars, two Blobs namespaces (console data lives on the console site) and two deploys. An Approve commit to `main` redeploys every Git-linked site. **Unverified:** whether the Free plan's limits (2 rate-limit rules, 125,000 invocations, bandwidth) apply per site or per team; netlify-engineer to check.
+- Two sites means two sets of env vars, two Blobs namespaces (console data lives on the console site) and two deploys. An Approve commit to `main` redeploys and, with "Stop auto publishing" off on both sites (owner, round 2), **publishes** every Git-linked site with no further click. **Unverified:** whether the Free plan's limits (2 rate-limit rules, 125,000 invocations, bandwidth) apply per site or per team; netlify-engineer to check.
 
 ## 4. Repo layout (Option A, accepted 2026-12-07)
 
@@ -142,7 +143,9 @@ tests/                          Playwright e2e + axe (see 05)
 docs/adr/                       architecture decision records
 ```
 
-`netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake.
+`netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake, and the main `netlify.toml` no longer has a `/console/*` header block (removed by netlify-engineer, review §18 D5): with no console files on the main site, nothing there needs console headers, and `/console/` is a plain 404.
+
+Never console-writable (A52, ADR 0002 Amendment 4): `site/app/sw.js`, every `vendor/` folder under `site/`, and the one file that calls `navigator.serviceWorker.register` (in `site/app/js/auth/**` or a denied `site/app/js/core/**`, mobile-pwa-expert's choice). The console refuses any proposed `site/` file containing `serviceWorker.register` or `importScripts(`. Full list: [04](04-agent-console.md) §7.2–7.3.
 
 ## 5. Public configuration without a build step
 
@@ -175,7 +178,7 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | `CONSOLE_ENABLED` | no | — (unset) | `"true"` | every console function returns 404 without it |
 | `CONSOLE_GITHUB_TOKEN` | yes | — (**never**) | yes | Approve (D7) |
 | `NETLIFY_BUILD_HOOK_URL` | yes | — | optional | console redeploy button (see 04) |
-| `CONSOLE_ADMIN_USER_IDS` | no (integrity matters) | — | only once the owner confirms review A33 (recommended; not in the recorded answers yet) | `requireConsoleAdmin` |
+| `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | — (**never**) | **required**, Production context only: comma-separated `super_admin` UUIDs (A33, owner round 2). **Unset or empty fails closed:** no console function except the config route lets anyone through. A change needs a redeploy, so demoting in SQL stays the fastest stop | `requireConsoleAdmin` (after the role) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes, narrow; 32 random bytes (64 hex chars) | yes (ADR 0002 §9 row a, accepted) | — | `/api/hooks/reminders`: verifies the HMAC-SHA256 signature over body + timestamp; the same key sits in Supabase Vault. One secret per purpose |
 | `GOOGLE_MAPS_SERVER_KEY` | yes (API-restricted) | yes | — | places-search, geocoding |
 | `GOOGLE_MAPS_BROWSER_KEY` | no (HTTP-referrer restricted) | yes | — | public-config |
@@ -255,12 +258,12 @@ Details: `docs/auth/**` and `docs/api/auth.md` (supabase-auth-engineer) and `doc
 **Every protected request.** The browser sends `Authorization: Bearer <access token>` (never a cookie, query string or body). The function calls a guard.
 
 App functions, `export default requireUser(handler)`:
-1. Origin check on writes (403).
+1. Origin check on writes, plus the `Sec-Fetch-Site` rule on every method (403).
 2. `getClaims(token)` checks the signature against the JWKS, plus `exp`, `iss`, `aud = authenticated`, `role = authenticated` and `is_anonymous !== true`. Failure returns 401.
 3. With a client carrying the caller's token, the guard reads `profiles.role` (RLS: own row only). No row, a wrong role or a read error all return the same 403. A missing env var is 500.
 4. The handler runs with the same user-scoped client, so PostgREST checks the token again and RLS applies.
 
-Console functions, `export default requireConsoleAdmin(handler, { approve })`, on every request and in this order: canonical host and `CONSOLE_ENABLED` (404), Origin on writes (403), token and claims (401), `aal = aal2` (403 `mfa_required`, before the role so the server is role-blind until the second factor), role `super_admin` (403), the UUID list if the owner confirms it (403), a primary sign-in (`amr` password) under 12 hours old (403), the session-liveness RPC `session_is_live()` (401). Approve also requires a `totp` `amr` entry at most 5 minutes old (403) and calls `getUser()` once (401).
+Console functions, `export default requireConsoleAdmin(handler, { approve })`, on every request and in this order: canonical host and `CONSOLE_ENABLED` (404), Origin on writes and the `Sec-Fetch-Site` rule on every method (403), token and claims (401), `aal = aal2` (403 `mfa_required`, before the role so the server is role-blind until the second factor), role `super_admin` (403), the caller's UUID in `CONSOLE_ADMIN_USER_IDS` (403; unset or empty = nobody passes), the newest primary `amr` entry (any method but `totp`) is `password` and under 12 hours old (403 `session_too_old`; an `oauth` sign-in is refused, A53), the session-liveness RPC `session_is_live()` (401). Approve also requires a `totp` `amr` entry at most 5 minutes old (403) and calls `getUser()` once (401).
 
 There are no extra function invocations. The added cost is one Supabase round trip for app calls, two for console calls.
 
@@ -290,7 +293,7 @@ This replaces the earlier `reminders-tick` Netlify scheduled function, which nee
 **Quotes.** Pros who have signed up see `quote_requested` jobs sent to them (RLS) and submit to `quotes` as themselves. How they view the job's photos is held for security review (§7 Storage, ADR 0002 §9 row c). The household accepts one; the others expire.
 
 **Agents page (console), on the console site only** (`https://<console-host>/`).
-1. Setup, once (review A32, Q9): the owner creates a **dedicated** console account in the Supabase dashboard (the console has no sign-up page and no Google), completes one password reset from `https://<console-host>/forgot/` (proves the mailbox and that the link lands on `/reset/` on the console host), and enrolls TOTP plus a second authenticator, keeping the setup key offline and outside the password manager. Then the owner runs Ada's guarded promotion block ([data-profiles.md](api/data-profiles.md) §4) in the Supabase SQL editor. The owner's household account stays an ordinary `user`, and the app has no link to the console.
+1. Setup, once (review A32, Q9): the owner creates a **dedicated** console account in the Supabase dashboard (the console has no sign-up page and no Google), completes one password reset from `https://<console-host>/forgot/` (proves the mailbox and that the link lands on `/reset/` on the console host), and enrolls TOTP plus a second authenticator, keeping the setup key offline and outside the password manager. Then the owner runs Ada's guarded promotion block ([data-profiles.md](api/data-profiles.md) §4) in the Supabase SQL editor (it refuses an account with any identity other than `email`, A53), and adds the account's UUID to `CONSOLE_ADMIN_USER_IDS` on the console site and redeploys. The console address is never a Google account. The owner's household account stays an ordinary `user`, and the app has no link to the console.
 2. Each visit: the console's own supabase-js client (vendored, `sessionStorage`, PKCE) signs in with the password on `/login/`, then runs the MFA challenge on `/` to reach `aal2`.
 3. It fetches `GET /api/console/config`, then calls `GET /api/console/agents`. On 200 it shows the UI. On 401/403 it shows the same "not available" screen; 403 `mfa_required` sends the owner to the challenge.
 4. Every `/api/console/*` request runs `requireConsoleAdmin(handler)`: agents, chat, run, jobs, proposals, approve and reject. After 12 hours from sign-in the owner signs in again; after 30 idle minutes the page signs itself out.
@@ -325,7 +328,7 @@ G1 requires all of the following:
 - **Auth email:** goes through custom SMTP.
 - **Signing keys:** the project uses an asymmetric (ES256) signing key, and the legacy `anon`/`service_role` keys are disabled.
 - **Two Supabase projects:** production has exact redirect URLs only; previews and localhost use the test project.
-- **Console site:** deployed from `console-site/` on its own host with its own env vars, secrets in the Production context only; the main site answers 404 for `/console/` and every `/api/console/*` path (T-KILL-1); an old console deploy permalink gets 404 (T-KILL-3).
+- **Console site:** deployed from `console-site/` on its own host with its own env vars, secrets in the Production context only; the main site answers 404 for `/console/` and every `/api/console/*` path (T-KILL-1); an old console deploy permalink gets 404 (T-KILL-3); with `CONSOLE_ADMIN_USER_IDS` unset or not holding the caller, a valid `aal2` `super_admin` gets 403; an `oauth`-started `super_admin` session gets 403 (T-OAUTH-5); cross-site and same-site `Sec-Fetch-Site` get 403 on every function class (T-FETCH-1); proposals touching `sw.js`, `vendor/` or worker registration are refused (T-PATH-3).
 - **MFA:** the `super_admin` account has a verified TOTP factor; `aal1` gets 403 on console endpoints; Approve with a TOTP older than 5 minutes gets 403 (T-MFA-1, T-MFA-2); a console reset link lands on the console host (T-OAUTH-4).
 - **No secret key anywhere:** no Supabase secret or `service_role` key exists in the repo, the Netlify env vars or the browser (scan passes).
 - **profiles and roles:** the profiles RLS tests pass, including "user can't change own role".

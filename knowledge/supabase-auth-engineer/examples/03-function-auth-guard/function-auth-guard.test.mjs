@@ -1,14 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { createGuard, originsFor, LIVENESS_RPC } from "./function-auth-guard.mjs";
+import { createGuard, originsFor, LIVENESS_RPC, GUARD_MARK, guardInfo, isGuarded } from "./function-auth-guard.mjs";
 
 // The secret-key dummies are built at run time so no literal "sb_secret_" value stays in the repo (L1).
 const SECRET_PREFIX = ["sb", "secret"].join("_") + "_";
 const URL_ = "https://abc.supabase.co", PUB = "sb_publishable_dummy_for_tests", SECRET = `${SECRET_PREFIX}dummy_must_never_be_read`;
 const ORIGIN = "https://console.hearthlist.example";
 const NOW = 1_800_000_000;
-const HOOK = "h".repeat(40);
+const HOOK = "ab12".repeat(16); // 64 hex characters (A51a)
 const base = { iss: `${URL_}/auth/v1`, aud: "authenticated", role: "authenticated", is_anonymous: false, exp: NOW + 3000, aal: "aal2", session_id: "s-1" };
 const amr = (password = NOW - 600, totp = NOW - 60) => [{ method: "totp", timestamp: totp }, { method: "password", timestamp: password }];
 const TOKENS = { // token -> claims, standing in for the project's signing keys
@@ -23,6 +23,8 @@ const TOKENS = { // token -> claims, standing in for the project's signing keys
   "tok-aal1-admin-aaa": { ...base, sub: "u-admin", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
   "tok-old-admin-aaaa": { ...base, sub: "u-admin", amr: amr(NOW - 13 * 3600, NOW - 60) },
   "tok-oauth-admin-aa": { ...base, sub: "u-admin", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
+  "tok-oauth-mixed-aa": { ...base, sub: "u-admin", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 5000 }, { method: "password", timestamp: NOW - 100 }] },
+  "tok-oauth-user-aaa": { ...base, sub: "u-user", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
   "tok-stale-totp-aaa": { ...base, sub: "u-admin", amr: amr(NOW - 600, NOW - 6 * 60) },
   "tok-signedout-aaaa": { ...base, sub: "u-admin", session_id: "s-dead", amr: amr() },
   "tok-userasuser-aaa": { ...base, sub: "u-super2", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
@@ -33,7 +35,7 @@ const PROFILES = { "u-admin": "super_admin", "u-user": "user", "u-super2": "supe
 function harness({ envExtra = {}, publishable = PUB, getClaimsThrows = false, log, roleRows = PROFILES } = {}) {
   const reads = new Set(), clients = [], handlerCalls = [];
   const env = new Proxy({ SUPABASE_URL: URL_, SUPABASE_PUBLISHABLE_KEY: publishable, SUPABASE_SECRET_KEY: SECRET, SUPABASE_HOOK_SECRET: HOOK,
-    URL: ORIGIN, CONSOLE_ENABLED: "true", ...envExtra }, {
+    URL: ORIGIN, CONSOLE_ENABLED: "true", CONSOLE_ADMIN_USER_IDS: "u-admin", ...envExtra }, {
     get: (t, k) => { reads.add(String(k)); return t[k]; },
     ownKeys: (t) => { reads.add("<enumerated>"); return Reflect.ownKeys(t); },
   });
@@ -211,10 +213,25 @@ test("the config route (publicRoute with { console: true }) needs no token but h
   assert.equal((await harness({ envExtra: { CONSOLE_ENABLED: undefined } }).app(req(bearer("tok-user-aaaaaaaaa")))).status, 200, "the main site never sets CONSOLE_ENABLED");
 });
 
-test("console: the primary sign-in (amr password or oauth) must be under 12 hours old; a refreshed token does not reset it", async () => {
+test("console: the primary password sign-in must be under 12 hours old; a refreshed token does not reset it", async () => {
   const h = harness();
   assert.deepEqual(await json(await h.route(req(bearer("tok-old-admin-aaaa")))), { status: 403, body: { error: "forbidden", code: "session_too_old" } });
-  assert.equal((await h.route(req(bearer("tok-oauth-admin-aa")))).status, 200, "Google sign-in counts as the primary method");
+  assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
+});
+
+test("A53: an oauth (Google) sign-in method in amr is refused on the console, also with a fresh TOTP and a recent sign-in; an app route still accepts it", async () => {
+  const h = harness();
+  const refused = { status: 403, body: { error: "forbidden", code: "oauth_not_allowed" } };
+  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-admin-aa")))), refused);
+  assert.deepEqual(await json(await h.approve(req(bearer("tok-oauth-admin-aa")))), refused);
+  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-mixed-aa")))), refused, "a newer password entry does not cancel an oauth entry");
+  assert.equal(h.handlerCalls.length, 0);
+  assert.equal((await h.app(req(bearer("tok-oauth-admin-aa")))).status, 200, "Google sign-in is for the main site");
+});
+
+test("A53: the oauth check comes after the role and the allow-list: a non-admin with oauth in amr learns nothing", async () => {
+  const h = harness();
+  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-user-aaa")))), { status: 403, body: { error: "forbidden" } });
 });
 
 test("console: the session-liveness RPC runs on every request; a signed-out session -> 401", async () => {
@@ -267,13 +284,13 @@ test("the role is read through a client that carries the caller's token (RLS app
   assert.deepEqual(dbClient.queries, [["profiles", "id", "u-admin"]]);
 });
 
-test("publishable key only: user routes read exactly two variables; console routes add only the gate's URL, CONTEXT and CONSOLE_ENABLED; never a secret", async () => {
+test("publishable key only: user routes read exactly two variables; console routes add only the gate's URL, CONTEXT and CONSOLE_ENABLED, plus CONSOLE_ADMIN_USER_IDS (A33); never a secret", async () => {
   const h = harness();
   await h.app(req(bearer("tok-user-aaaaaaaaa")));
   assert.deepEqual([...h.reads].sort(), ["SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL"]);
   await h.route(req(bearer("tok-admin-aaaaaaaa")));
   await h.approve(req(bearer("tok-admin-aaaaaaaa")));
-  assert.deepEqual([...h.reads].sort(), ["CONSOLE_ENABLED", "CONTEXT", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL", "URL"]);
+  assert.deepEqual([...h.reads].sort(), ["CONSOLE_ADMIN_USER_IDS", "CONSOLE_ENABLED", "CONTEXT", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL", "URL"]);
   assert.ok(h.clients.length >= 2 && h.clients.every((c) => c.key === PUB && c.url === URL_));
   assert.ok(!JSON.stringify(h.clients.map((c) => [c.key, c.opts])).includes(SECRET));
 });
@@ -328,10 +345,16 @@ test("machine route: wrong secret, tampered body, old or future timestamp, a use
   assert.equal((await post({})).status, 401);
 });
 
-test("machine route: a missing or short secret is a 500, never an open door", async () => {
-  const h = harness({ envExtra: { SUPABASE_HOOK_SECRET: "short" } });
+test("A51a: the hook secret must be exactly 64 hex characters; a missing, short, long, non-hex or 32 to 40 character secret is a 500, never an open door", async () => {
   const raw = "{}";
-  assert.equal((await h.machine(new Request("https://x.example/h", { method: "POST", headers: sign(raw, NOW, "short"), body: raw }))).status, 500);
+  const bad = [undefined, "", "short", "h".repeat(40), "a".repeat(32), "a".repeat(63), "a".repeat(65), "g".repeat(64), `${"a".repeat(63)}-`, "A-Za-z0-9_-".repeat(4).slice(0, 43)];
+  for (const secret of bad) {
+    const h = harness({ envExtra: { SUPABASE_HOOK_SECRET: secret } });
+    const r = await h.machine(new Request("https://x.example/h", { method: "POST", headers: sign(raw, NOW, secret ?? ""), body: raw }));
+    assert.equal(r.status, 500, JSON.stringify(secret));
+  }
+  const ok = harness({ envExtra: { SUPABASE_HOOK_SECRET: "AbCdEf0123456789".repeat(4) } }); // upper-case hex is still 64 hex characters
+  assert.equal((await ok.machine(new Request("https://x.example/h", { method: "POST", headers: sign(raw, NOW, "AbCdEf0123456789".repeat(4)), body: raw }))).status, 200);
 });
 
 test("requireRole('super_admin') is the same guard as requireConsoleAdmin", async () => {
@@ -339,4 +362,95 @@ test("requireRole('super_admin') is the same guard as requireConsoleAdmin", asyn
   const route = h.guard.requireRole("super_admin", async () => Response.json({ ok: true }), { approve: true });
   assert.equal((await route(req(bearer("tok-stale-totp-aaa")))).status, 403);
   assert.equal((await route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
+});
+
+// ---- A33: CONSOLE_ADMIN_USER_IDS --------------------------------------------------------------------------------
+test("A33: the console needs the role AND the caller's sub in CONSOLE_ADMIN_USER_IDS; unset, empty or commas only -> 403 on every console function, fail closed", async () => {
+  for (const ids of [undefined, "", "   ", ",,", " , ", "u-someone-else", "u-adm", "u-admin2"]) {
+    const h = harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: ids } });
+    for (const r of [h.route, h.approve]) assert.deepEqual(await json(await r(req(bearer("tok-admin-aaaaaaaa")))), { status: 403, body: { error: "forbidden" } }, JSON.stringify(ids));
+    assert.equal(h.handlerCalls.length, 0, JSON.stringify(ids));
+  }
+});
+
+test("A33: the list is comma-separated, trimmed and case-insensitive; an id in the list without the super_admin role is still 403", async () => {
+  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: "u-other, U-ADMIN ,u-x" } }).route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
+  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: "u-user,u-admin" } }).route(req(bearer("tok-user-aal2-aaaa")))).status, 403, "both conditions are needed");
+});
+
+test("A33: the allow-list step is after the role (a wrong role never reads it, an aal1 caller never reaches it), and the config route and app routes ignore it", async () => {
+  const h = harness();
+  await h.route(req(bearer("tok-aal1-admin-aaa")));
+  await h.route(req(bearer("tok-user-aal2-aaaa")));
+  assert.ok(!h.reads.has("CONSOLE_ADMIN_USER_IDS"), "not read before the role check passes");
+  const none = harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: undefined } });
+  assert.equal((await none.config(new Request(`${ORIGIN}/api/console/config`, { method: "GET" }))).status, 200, "the public config route still answers");
+  assert.equal((await none.app(req(bearer("tok-user-aaaaaaaaa")))).status, 200, "app routes on the main site do not use the list");
+  const same = await json(await none.route(req(bearer("tok-admin-aaaaaaaa"))));
+  assert.deepEqual(same, await json(await none.route(req(bearer("tok-user-aal2-aaaa")))), "not-in-list looks the same as wrong role");
+});
+
+// ---- A54: Sec-Fetch-Site ------------------------------------------------------------------------------------------
+test("A54: Sec-Fetch-Site same-site and cross-site -> 403 before any token work, on every class except machine; unknown values too", async () => {
+  for (const v of ["cross-site", "same-site", "Cross-Site-ish", ""]) {
+    const h = harness();
+    const get = (m) => req({ ...bearer("tok-admin-aaaaaaaa"), "sec-fetch-site": v }, m);
+    for (const [name, r] of [["console", h.route], ["approve", h.approve], ["user", h.app], ["public", h.pub], ["config", h.config]]) {
+      assert.equal((await r(get("POST"))).status, 403, `${name} ${v}`);
+      assert.equal((await r(get("GET"))).status, 403, `${name} GET ${v}`);
+    }
+    assert.equal(h.clients.length, 0);
+    assert.equal(h.handlerCalls.length, 0);
+  }
+});
+
+test("A54: same-origin passes to the Origin rule (still refused on a foreign Origin); absent lets the Origin rule decide alone", async () => {
+  const h = harness();
+  assert.equal((await h.route(req({ ...bearer("tok-admin-aaaaaaaa"), "sec-fetch-site": "same-origin" }))).status, 200);
+  assert.equal((await h.route(req({ ...bearer("tok-admin-aaaaaaaa"), "sec-fetch-site": "same-origin", origin: "https://evil.example" }))).status, 403);
+  assert.equal((await h.route(req({ ...bearer("tok-admin-aaaaaaaa") }))).status, 200, "absent header, good Origin");
+  assert.equal((await h.route(req({ ...bearer("tok-admin-aaaaaaaa"), origin: "https://evil.example" }))).status, 403, "absent header, bad Origin");
+});
+
+test("A54: none (typed URL, bookmark) passes on GET and HEAD only", async () => {
+  const h = harness();
+  const none = (m) => new Request(`${ORIGIN}/api/console/agents`, { method: m, headers: { ...bearer("tok-admin-aaaaaaaa"), "sec-fetch-site": "none" } });
+  assert.equal((await h.route(none("GET"))).status, 200);
+  assert.equal((await h.route(none("HEAD"))).status, 200);
+  for (const m of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const noneWithOrigin = new Request(`${ORIGIN}/api/console/agents`, { method: m, headers: { ...bearer("tok-admin-aaaaaaaa"), "sec-fetch-site": "none", origin: ORIGIN } });
+    assert.equal((await h.route(noneWithOrigin)).status, 403, m);
+  }
+});
+
+test("A54: machine routes ignore Sec-Fetch-Site", async () => {
+  const h = harness();
+  const raw = "{}";
+  for (const v of ["cross-site", "same-site", "none", "same-origin"]) {
+    const r = await h.machine(new Request("https://x.example/h", { method: "POST", headers: { ...sign(raw), "sec-fetch-site": v }, body: raw }));
+    assert.equal(r.status, 200, v);
+  }
+});
+
+// ---- G1: every wrapper marks what it returns ---------------------------------------------------------------------
+test("G1: every wrapper marks its handler with GUARD_MARK and registers it; plain functions and forged marks are not guarded", () => {
+  const h = harness();
+  assert.deepEqual({ ...guardInfo(h.route) }, { kind: "console", approve: false });
+  assert.deepEqual({ ...guardInfo(h.approve) }, { kind: "console", approve: true });
+  assert.deepEqual({ ...guardInfo(h.app) }, { kind: "user", approve: false });
+  assert.deepEqual({ ...guardInfo(h.pub) }, { kind: "public", console: false });
+  assert.deepEqual({ ...guardInfo(h.config) }, { kind: "public", console: true });
+  assert.deepEqual({ ...guardInfo(h.machine) }, { kind: "machine" });
+  assert.deepEqual({ ...guardInfo(h.guard.requireRole("user", async () => {})) }, { kind: "user", approve: false });
+  assert.ok(h.route[GUARD_MARK], "the symbol is on the function");
+  assert.ok(isGuarded(h.route) && isGuarded(h.route, "console") && !isGuarded(h.route, "user"));
+  const plain = async () => new Response("x");
+  assert.equal(guardInfo(plain), null);
+  const forged = async () => new Response("x");
+  forged[GUARD_MARK] = { kind: "console", approve: true };
+  assert.equal(guardInfo(forged), null, "copying the symbol is not enough: the guard's private registry decides");
+  const copy = Object.assign(async () => {}, { [GUARD_MARK]: h.route[GUARD_MARK] });
+  assert.equal(isGuarded(copy), false);
+  assert.equal(guardInfo(null), null);
+  assert.throws(() => { "use strict"; h.route[GUARD_MARK] = { kind: "user" }; }, TypeError, "the mark is read-only");
 });

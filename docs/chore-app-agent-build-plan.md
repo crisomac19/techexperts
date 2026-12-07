@@ -6,6 +6,8 @@ Dec 6, 2026 · @Cristian
 
 > **Updated again 2026-12-07** for the owner's answers D15 to D21: ADR 0002 is **accepted** (D10 to D14 with it) and its §9 rows too, except row c (held); the console lives in **`console-site/`** with functions in **`netlify/functions-console/`** on its own Netlify site (D16); no secret key in Supabase Edge Functions either (D17); `/api/chat` stays public with limits (D18); a second Supabase project in the Netlify Functions region (D19); the console account is created in the dashboard, with no Google and an offline recovery path (D20); Supabase Pro before any real household (D21). The decided items below are marked; the docs-sync and chat-fix cards are AU-14 to AU-21.
 
+> **Round 2, 2026-12-07:** the owner adopted A33 (`CONSOLE_ADMIN_USER_IDS` on the console site, fail closed: D22), kept auto publishing on for both sites so Approve publishes (D23), left the auth sender and help address open (`[AUTH SENDER]`, `[HELP EMAIL]`), and gave the go-ahead for the landing-page accessibility fixes (Quinn's B1, B2), Vera's §18.5 follow-ups and Quinn's N1 to N4. Those are cards AU-22 to AU-31 below. Rule 1 no longer says "Functions scope" (Vera D3, Quinn N3).
+
 ## Overview
 
 The app helps households plan and remember chores, keep photos of each chore, and hire a local handyman when a job is too big. Five agents build it in four phases on a free-tier stack: Supabase as the backbone, with Cloudinary, OneSignal, Resend, Twilio, Google Maps and Stripe around it.
@@ -68,7 +70,7 @@ Every table gets row-level security from day one: a household sees only its own 
 
 Paste these rules into every agent's instructions so they work the same way.
 
-1. **Keys stay secret.** Every secret API key goes in a Netlify env var (Functions scope) and is called from a Netlify Function (D2). Only public keys (the Supabase project URL and **publishable** key, Google Maps browser key restricted to your domain, OneSignal app id, Stripe publishable key) may appear in front-end code. **No Supabase secret or service-role key is used anywhere**, in the browser, Functions or the repo (D11); Functions use the publishable key plus the caller's token.
+1. **Keys stay secret.** Every secret API key goes in a secret Netlify env var with a value in the **Production** context only (Deploy Previews, Branch deploys and Local development stay unset), with `NPM_FLAGS=--ignore-scripts` on each site, and is called from a Netlify Function (D2). The Free plan can't scope a variable to Functions, so never promise "Functions scope" (A48; [deployment-netlify.md](deployment-netlify.md) §3.1). Only public keys (the Supabase project URL and **publishable** key, Google Maps browser key restricted to your domain, OneSignal app id, Stripe publishable key) may appear in front-end code. **No Supabase secret or service-role key is used anywhere**, in the browser, Functions or the repo (D11); Functions use the publishable key plus the caller's token.
 2. **One schema owner.** Only the Backend agent writes database migrations. Others request changes in writing with the table, fields and reason.
 3. **Security on every table.** No table ships without row-level security policies and a test that a second user cannot read the first user's data.
 4. **Test mode first.** Stripe, Twilio and OneSignal run in test or sandbox mode until Phase 4 sign-off.
@@ -107,7 +109,7 @@ G1 is not passed until all of these have evidence (a command and its result, or 
 
 Card IDs are `AU-n` so they don't clash with the session's T-numbers or Vera's test IDs. One owner per card; no two cards in the same wave write the same files (Iris's AU-5 and AU-6 write different paths; run them one after the other if only one Iris session is open).
 
-Waves: done AU-1, AU-2 · wave 0 (docs sync and chat fix, now) AU-14 to AU-21 · build wave 1 AU-3, AU-4, AU-5, AU-6, AU-7, AU-8 (AU-8 after AU-1) · wave 2 AU-9, AU-10, AU-11 · wave 3 AU-12, then AU-13 and the G1 verdict.
+Waves: done AU-1, AU-2 · wave 0 (docs sync and chat fix, now) AU-14 to AU-21 · round 2 follow-ups (now) AU-22 to AU-31 · build wave 1 AU-3, AU-4, AU-5, AU-6, AU-7, AU-8 (AU-8 after AU-1) · wave 2 AU-9, AU-10, AU-11 · wave 3 AU-12, then AU-13 and the G1 verdict.
 
 **Now (docs only, allowed before the build):**
 
@@ -235,6 +237,132 @@ Depends on: none
 Reviewers: none
 ```
 
+**Round 2: landing-page accessibility and Vera's §18.5 follow-ups (owner go-ahead 2026-12-07, D22, D23):**
+
+Sources: [Quinn's verification](qa/owner-decisions-verification.md) B1, B2, N1 to N4; [Vera's review](security/auth-and-console-review.md) §18.3, §18.5 (A52, A53, A54, G1, A51a, C1 to C4, D1 to D5, R1) and §18.7 tests. Every owner reads its own `knowledge/<agent-name>/` folder first. AU-22 to AU-30 run in parallel: no two of them write the same file. AU-31 waits for AU-22 and AU-28 because it edits the same test files. Code cards (AU-22, AU-27, AU-28) stop at the working tree: no commit or push until the owner asks.
+
+Where each §18.5 item lands: A52 → AU-23, AU-26 (Juno's part, the worker registration living in a denied file, is an input to AU-9); A53 → AU-24, AU-25, AU-26; A54, G1 → AU-24, AU-26 (G1 test → AU-31); A51a, D2 → AU-26; C1, C2 → AU-28 (C1 test → AU-31); C3, D1 → AU-24; C4, D5 → AU-27; D3 → AU-30; D4 → AU-23, AU-26, AU-31; R1 → AU-27 (Juno's meta and `replaceState` part goes into AU-9, the callback pages don't exist yet). Quinn's N1 → AU-26; N2 → AU-24, AU-27; N3 → AU-30; N4 → AU-28.
+
+```
+ID: AU-22
+Task: Fix the landing page's two axe findings (B1 label in name, B2 contrast)
+Status: in progress (started 2026-12-07)
+Owner: mobile-pwa-expert (Juno), assigned by the orchestrator for this card (the landing page has no owner in the ownership map; Juno already wrote the chat widget's history trimming)
+Inputs: Quinn B1, B2; docs/hearthlist-product-document.md design system (tokens, WCAG 2.2 AA); knowledge/mobile-pwa-expert/ (accessibility notes first)
+Output: site/assets/js/chat.js (launcher aria-label starts with the visible text "Ask Hearthlist", or no aria-label), site/index.html (play-demo button label; the "before" illustration text either aria-hidden as decoration with a one-line comment saying why, or raised to 4.5:1), the landing stylesheet under site/assets/ (AFTER caption green darkened to at least 4.5:1)
+Done when: axe on the whole page with the widget open reports no label-content-name-mismatch and no color-contrast; any text left visible meets 4.5:1 in light and dark; focus rings and prefers-reduced-motion unchanged; tests/unit/chat-widget-history.test.mjs still 6/6; no copy change beyond the two labels
+Depends on: none
+Reviewers: ui-designer-apple-liquid-glass (Sable: colours and the decoration call), qa-engineer (axe re-run, AU-31)
+```
+
+```
+ID: AU-23
+Task: Console doc: A33, A52 and D4 in docs/04-agent-console.md
+Status: in progress (started 2026-12-07)
+Owner: agent-console-engineer (Ines)
+Inputs: D22, D23; Vera §18.3 (A52 ruling), §18.5 A52, D4; knowledge/agent-console-engineer/
+Output: docs/04-agent-console.md
+Done when: §7.2 never-writable adds site/app/sw.js, any vendor/ under site/, docs/chore-app-agent-build-plan.md and docs/design/flows/auth.md; §7.3 refuses any proposed site/** file containing serviceWorker.register or importScripts(; the console's auth section says role AND sub in CONSOLE_ADMIN_USER_IDS, unset or empty → 403 except GET /api/console/config; the Approve section says Approve publishes both sites (D23); the chat tests path follows AU-31 (tests/security/)
+Depends on: none
+Reviewers: security-expert
+```
+
+```
+ID: AU-24
+Task: Guard spec and runbooks: A33, A53, A54, G1, C3, D1, N2
+Status: in progress (started 2026-12-07)
+Owner: supabase-auth-engineer (Iris)
+Inputs: D22; Vera §18.3 (A53, A54 rulings), §18.5; Quinn N2; knowledge/supabase-auth-engineer/ (guard example notes first)
+Output: docs/api/auth.md, docs/auth/** (console-account.md: the console address is not a Google account and is never used with Google sign-in; CONSOLE_ADMIN_USER_IDS set by the owner after promotion)
+Done when: §4 guard order includes the CONSOLE_ADMIN_USER_IDS check (fail closed), the primary amr = password rule (oauth → 403) and the Sec-Fetch-Site rule exactly as §18.3 (every function class except machine routes, never static pages; Origin rule still mandatory); the isGuarded WeakSet brand and T-GUARD-2 import pinning are specified; §4.3 and §7 record the /api/chat exceptions (missing Origin allowed, capped assistant turns, not wrapped in publicRoute: C3); the §4.2 "Differences" paragraph lists only what is still open (D1); the stale "older URLs" note at line 43 is gone (N2). Guard code itself stays in AU-5
+Depends on: none
+Reviewers: security-expert
+```
+
+```
+ID: AU-25
+Task: Promotion block refuses non-email identities (A53)
+Status: in progress (started 2026-12-07)
+Owner: data-auth-engineer (Ada)
+Inputs: Vera §18.3 (A53), §18.7 T-OAUTH-5; D20, D22; knowledge/data-auth-engineer/
+Output: docs/api/data-profiles.md (§4 promotion block and its check query)
+Done when: the guarded block refuses when auth.identities has any provider other than email for the account; the note says to re-run the block or the check query after any factor or identity change; it reminds the owner to add the UUID to CONSOLE_ADMIN_USER_IDS (D22) after promotion; the note's own tests cover the new refusal
+Depends on: none
+Reviewers: security-expert
+```
+
+```
+ID: AU-26
+Task: Skills, agents and knowledge for A33, A51a, A52, A53, A54, G1, D2, D4 and N1
+Status: in progress (started 2026-12-07)
+Owner: agent-builder (Otto); owner approves
+Inputs: D22; Vera §18.4, §18.5; Quinn N1
+Output: .claude/** (agent-security, function-auth-guard and related skills), knowledge/** (guard example, check-wrappers, allow-list example, supabase-auth-engineer docs/04)
+Done when: agent-security never-writable adds docs/03, docs/04, the build plan, docs/design/flows/auth.md, site/app/sw.js and site/**/vendor/** (D2, D4, A52); the allow-list example refuses the T-PATH-3 cases; the guard example has the CONSOLE_ADMIN_USER_IDS fail-closed check, the amr = password rule, Sec-Fetch-Site (T-FETCH-1 cases), the isGuarded brand, and A51a (64 hex or 43+ base64url by decoded length); check-wrappers fails the three G1 inputs as fixtures; knowledge/supabase-auth-engineer/docs/04 lists the canonical exact production allow-list, no wildcards (N1); every example's tests green
+Depends on: none
+Reviewers: security-expert
+```
+
+```
+ID: AU-27
+Task: Netlify follow-ups: A33 env row, D23, C4, D5, R1, N2
+Status: in progress (started 2026-12-07)
+Owner: netlify-engineer (Nico)
+Inputs: D22, D23; Vera §18.3 (R1 ruling), §18.5 C4, D5, R1; Quinn N2; knowledge/netlify-engineer/
+Output: docs/deployment-netlify.md, netlify.toml (main site), site/_headers if used
+Done when: the console env table lists CONSOLE_ADMIN_USER_IDS as required, Production context only, owner-set, fail closed (no longer "optional"); step 3 and step 12 record D23 as decided; §10-§11 name the Claude Console key as the instant chat stop, then CHAT_ENABLED=false and redeploy (C4); the dead /console/* CSP block is gone from the main netlify.toml (D5); /app/auth/callback/ and /app/reset/ send Referrer-Policy: no-referrer once (R1, header part); stale "Needs" at lines 47, 412 and 419 removed (N2); the netlify checker script passes
+Depends on: none
+Reviewers: security-expert (veto: netlify.toml and headers)
+```
+
+```
+ID: AU-28
+Task: Chat test fixes: valid-JSON body-size test, run-time dummy key, MAX_BODY_CHARS (C1, C2, N4)
+Status: in progress (started 2026-12-07)
+Owner: api-integration-expert (Rafa)
+Inputs: Vera §18.5 C1, C2; Quinn N4; knowledge/api-integration-expert/
+Output: netlify/functions/chat.mjs (constant renamed MAX_BODY_CHARS, comment: counts UTF-16 units, not bytes; no behaviour change), tests/functions/chat.test.mjs
+Done when: the body-size test sends valid JSON padded with whitespace past 60,000 characters → 400 with no SDK call, and removing the cap on a scratch copy makes it fail; no literal sk-ant- string in the repo's tests; node --experimental-test-module-mocks --test tests/functions/chat.test.mjs green
+Depends on: none
+Reviewers: security-expert, qa-engineer
+```
+
+```
+ID: AU-29
+Task: ADR 0002 and 03: record D22 and D23, A52 and A53
+Status: in progress (started 2026-12-07)
+Owner: software-architect (Theo)
+Inputs: D22, D23; Vera §18.3, §18.6 (V1 and V6 widened); knowledge/software-architect/
+Output: docs/adr/0002-supabase-auth-and-roles.md, docs/03-architecture.md
+Done when: A33 is "adopted (D22)", not "if adopted", with fail closed and the publicRoute exception; the console account rules include no non-email identity and the password amr rule (A53); V6 includes the service worker and vendored code (A52); 03 says Approve publishes both sites (D23); no "Functions scope" promise
+Depends on: none
+Reviewers: security-expert
+```
+
+```
+ID: AU-30
+Task: Record round 2 in the decision log; fix the "Functions scope" wording (D3, N3); add these cards
+Status: done 2026-12-07
+Owner: orchestrator (Maren)
+Inputs: owner answers, round 2 (2026-12-07); Vera §18.5 D3; Quinn N3
+Output: docs/decisions.md (D22, D23, D7 and D8 wording, still-open list), docs/expert-roster.md (S18), this plan (rule 1, AU-5 inputs, AU-22 to AU-31), docs/README.md
+Done when: no "Functions scope" promise left in these four files; the auth sender and help address still open with placeholders
+Depends on: none
+Reviewers: security-expert (D7, D8 wording)
+```
+
+```
+ID: AU-31
+Task: Tests from Vera §18.7 and the axe spec after the fixes
+Status: queued (starts when AU-22 and AU-28 hand off)
+Owner: qa-engineer (Quinn)
+Inputs: Vera §18.7; AU-22 and AU-28 handoffs; Quinn's own B1, B2 spec
+Output: tests/** (chat tests moved under tests/security/ per D4; T-CHAT-2 local part; the B1 test.fail flipped to a pass and the known axe rule list emptied; T-PATH-3, T-OAUTH-5, T-FETCH-1 and T-GUARD-1b written against the examples now and against the real code in AU-12)
+Done when: every moved and new test green locally, with the commands recorded; deploy-only parts (T-CHAT-2 429 burst) listed as not run
+Depends on: AU-22, AU-28
+Reviewers: security-expert
+```
+
 **Build wave 1 (after the owner's go-ahead; ADR 0002 accepted on 2026-12-07):**
 
 ```
@@ -263,7 +391,7 @@ Reviewers: security-expert
 ID: AU-5
 Task: Function guards requireUser and requireConsoleAdmin
 Owner: supabase-auth-engineer (Iris)
-Inputs: ADR 0002 §4, §8; Vera A1, A3, A6-A9, A16, A22-A26, A46 (host check), A49 (aal before role), L4, A33 if adopted (open); knowledge/supabase-auth-engineer/examples/03-function-auth-guard
+Inputs: ADR 0002 §4, §8; Vera A1, A3, A6-A9, A16, A22-A26, A46 (host check), A49 (aal before role), L4, A33 (adopted, D22: role AND `sub` in `CONSOLE_ADMIN_USER_IDS`, unset or empty → 403 except `publicRoute`), A53 (primary `amr` must be `password`), A54 (Sec-Fetch-Site), G1 (runtime `isGuarded` brand), as specified by AU-24; knowledge/supabase-auth-engineer/examples/03-function-auth-guard
 Output: netlify/lib/auth/**, docs/api/auth.md (incl. the list of public exceptions), tests/auth/guard.test.mjs
 Done when: node --test green for the full 401/403/200 matrix, MFA and amr cases (mocked); static check that no module reads a secret key; mocked parts listed
 Depends on: ADR 0002 accepted (met, D15); owner go-ahead to build; AU-3's RPC name (mock until then)
