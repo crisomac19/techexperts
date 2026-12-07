@@ -6,7 +6,47 @@ Owner of this note: qa-engineer (Quinn). Date: 2026-12-07. Follows `docs/qa/auth
 
 **Files I wrote or changed:** `package.json` (only the `test` script), `tests/e2e/chat-widget.spec.mjs` (new), `tests/functions/chat-provider-errors.test.mjs` and `tests/functions/chat-body-cap.test.mjs` (new), this note, one pointer line in `docs/qa/auth-design-verification.md`. Lockfile untouched.
 
-## Verdict
+## Round 2 final check (2026-12-07, after the owner's go-ahead on B1, B2, N1 to N4)
+
+**Tree under test:** branch `claude/brave-dijkstra-3reuyq` at `065aaec`, 10 commits ahead of `origin/main` = `c72fa7b` (an ancestor of the branch, so the push is a fast-forward). The local `main` ref is stale at `4a2c930`: fetch and update it before fast-forwarding. Working tree clean apart from this note. Nothing committed or pushed by me.
+
+### Results
+
+| # | Check | Result | Command |
+|---|---|---|---|
+| R1 | `npm test` | **pass, 34 of 34** (was 31; Juno and Rafa added tests) | `npm test` at the repo root |
+| R2 | `tests/e2e/chat-widget.spec.mjs`, desktop Chrome and Pixel 7 profiles | **pass, 18 of 18**. Whole-page axe (`wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`) now asserts an empty violations list, with the widget open: **0 violations on both profiles**. The two old `known` allowances and the `test.fail` are gone. | `cd <scratch>/qa/e2e2 && SITE_DIR=/home/user/techexperts/site npx playwright test chat-widget.spec.mjs --trace off` |
+| R2b | Extra probe (not in the repo): widths 320, 412, 480, 481, 768 on both profiles, widget closed | **pass, 10 of 10**: accessible name is exactly "Ask Hearthlist" at every width; the text label is visually hidden at 480 px and below (still in the accessibility tree) and shown from 481 px; axe 0 violations at every width | throwaway spec in the scratch dir |
+| R2c | AFTER caption colour `#2A6F7F` on `#EAF5EE` | **5.11:1**, computed with the WCAG formula, and axe `color-contrast` is clean | python, WCAG relative luminance |
+| R3 | 25 `knowledge/**/*.test.mjs` | **19 pass in this sandbox**; 6 files fail only because a package is missing here (below); **0 real failures** | per-file `node --test --experimental-test-module-mocks` |
+| R3b | The 6 missing-package files, re-run from the scratch install that has the packages | **6 of 6 pass** (stripe 4, pglite 9, playwright offline 1, install-button 1, `@netlify/blobs` 4, tab-bar 1) | scratch `run/` dir with a copy of `knowledge/` |
+| R4 | Python tests in `01-headers-config-check` | **pass, 12 of 12** (was 4: console profile and new rules added) | `python3 -I -m unittest discover -s ... -p 'test_*.py'` |
+| R5 | Header checker on root `netlify.toml` | prints `OK`, exit 0 | `python3 -I .../check_netlify_toml.py netlify.toml` |
+| R6 | Team lint | `13 agents, 34 skills, agent descriptions ~989 tokens`, `team lint: OK` | `node knowledge/agent-builder/examples/01-team-lint/lint-team.mjs .` |
+| R7 | Secret, email and sensitive-file scan of the diff `c72fa7b..HEAD` | **clean**: no key-shaped string, no email address, no `.env*`, `.pem`, `.key`, credentials or settings file; commit author `noreply@anthropic.com`; the tracked `.pyc` files are deleted and `__pycache__/` is ignored | grep over `git diff -U0` |
+
+Missing-package files in this sandbox (not failures; they need the dev packages): `api-integration-expert/examples/01-stripe-webhook-verify` (`stripe`), `data-auth-engineer/examples/01-household-rls-pglite` (`@electric-sql/pglite`), `mobile-pwa-expert/examples/02-offline-shell` and `03-install-button` (`playwright`), `netlify-engineer/examples/03-background-job-progress` (`@netlify/blobs`), `ui-designer-apple-liquid-glass/examples/02-glass-tab-bar` (`playwright`). All six pass from the scratch install. Totals: 19 pass in the sandbox, 6 pass only with packages, 0 fail for a real reason.
+
+### Status of the findings
+
+| Id | State | Evidence |
+|---|---|---|
+| B1 | **closed** | `aria-label` removed from the launcher (accessible name from its visible text); play-demo label now starts with the visible text ("2:10 · Captions available. Play 2-minute Hearthlist tour"). Tests R2 and R2b. |
+| B2 | **closed** | "Before" illustration text uses solid colours with no opacity; struck-through "Gutters" row no longer faded; AFTER caption `#2A6F7F` (5.11:1). Whole-page axe 0 violations. Caveat: contrast was checked by axe and by calculation, not by eye on a device. |
+| N1 | **closed** | `knowledge/supabase-auth-engineer/docs/04-supabase-pkce-and-redirect-urls.md` now lists the exact three production URLs and keeps wildcards for the dev project only. One line (20) still quotes Supabase's own docs example `https://**--my_org.netlify.app/**`; it sits in the "what the docs say" part, is marked as such, and the Hearthlist section overrides it. |
+| N2 | **mostly closed** | the stale "other documents still show older URLs" line in `docs/api/auth.md` is gone. The Needs block in `docs/deployment-netlify.md` (about line 413 onward) is now a current hand-off, but its agent-builder sub-items (`knowledge/netlify-engineer/docs/02`, the checker console profile) are already done; remove them when Nico next edits. Low. |
+| N3 | **closed** | D7 in `docs/decisions.md`, `docs/expert-roster.md` S18 and the build plan rule 1 now say production-context only and that Free cannot scope to Functions (A48). Remaining "Functions scope" strings are in "never say this" statements and cards. |
+| N4 | **closed** | `tests/functions/chat.test.mjs:6` builds the dummy key at run time. |
+
+### Not run (not evidence of anything)
+
+Real WebKit, iPhone and Android devices (the Pixel profile is Chromium emulation, 412 px wide; 480 px was checked by resizing), VoiceOver, TalkBack, Lighthouse, real Supabase, the real Claude API, any Netlify deploy. T-KILL-2 (does the `ignore` line skip a manual "Trigger deploy"?) and T-ENV-1 (no secret in deploy-preview or branch contexts) are real-Netlify checks and remain open; they are Nico's request to me and must be done on the owner's Netlify before enabling a Git-linked deploy. Also not re-checked: Vera's `check-wrappers` bypass inputs beyond the example's own tests.
+
+### Gate verdict (docs and knowledge changes, plus the landing-page and chat fixes, to `main`)
+
+**G-push round 2: pass. Ready to fast-forward `main` from `c72fa7b` to `065aaec`.** No blocking item: every automated check passes or fails only for a missing package that passes when installed. Conditions that stay on the owner and do not block the push: the main site's own Anthropic key with a monthly spend limit, Production context only, before a Git-linked deploy (Vera, section 18.1); T-KILL-2 and T-ENV-1 on real Netlify before the console goes live.
+
+## Verdict (Re-run 2 first pass, superseded by "Round 2 final check" above)
 
 **G-push (docs plus first code): pass with conditions. Ready to push to `main`.** No blocker in the code or tests: every automated check passes, the chat hardening and the widget trimming work in a real browser, and no secret or real email is in the diff. Conditions (none blocks the push, details below): the owner must confirm the main site's own Anthropic key with a spend limit before a Git-linked deploy (Vera's gate, section 18.1); the landing page has two axe findings that were already on `origin/main` and are not caused by this change (B1, B2); one knowledge note still proposes wildcard redirect URLs (N1).
 
