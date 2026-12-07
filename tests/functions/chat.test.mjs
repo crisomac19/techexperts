@@ -77,6 +77,32 @@ test("missing Origin is allowed", async () => {
   assert.equal(res.status, 200);
 });
 
+test("Sec-Fetch-Site: same-origin is allowed", async () => {
+  const res = await handler(post({ messages: [{ role: "user", content: "hi" }] }, { Origin: SITE, "Sec-Fetch-Site": "same-origin" }));
+  assert.equal(res.status, 200);
+  await res.text();
+});
+
+test("Sec-Fetch-Site: cross-site, same-site and none (on POST) -> 403, no SDK call, same headers", async () => {
+  const before = calls.length;
+  for (const site of ["cross-site", "same-site", "none"]) {
+    const res = await handler(post({ messages: [{ role: "user", content: "hi" }] }, { Origin: SITE, "Sec-Fetch-Site": site }));
+    assert.equal(res.status, 403, site);
+    assert.deepEqual(await res.json(), { error: "Forbidden." });
+    assert.equal(res.headers.get("x-robots-tag"), "noindex");
+    assert.equal(res.headers.get("cache-control"), "no-store");
+  }
+  assert.equal(calls.length, before);
+});
+
+test("Sec-Fetch-Site absent: the Origin rule decides alone", async () => {
+  let res = await handler(post({ messages: [{ role: "user", content: "hi" }] }));
+  assert.equal(res.status, 200);
+  await res.text();
+  res = await handler(post({ messages: [{ role: "user", content: "hi" }] }, { Origin: "https://evil.example" }));
+  assert.equal(res.status, 403);
+});
+
 test("foreign Origin -> 403, no SDK call, with headers", async () => {
   for (const origin of ["https://evil.example", "null", "http://localhost:8888", `${SITE}.evil.example`]) {
     const res = await handler(post({ messages: [{ role: "user", content: "hi" }] }, { Origin: origin }));

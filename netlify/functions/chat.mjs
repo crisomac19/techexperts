@@ -59,7 +59,20 @@ function allowedOrigins() {
   return out;
 }
 
+// Sec-Fetch-Site (set by browsers, not forgeable by page scripts) is checked in addition to Origin.
+// same-origin passes; "none" (user-typed navigation) passes only for GET/HEAD; same-site and cross-site are refused.
+// An absent header (curl, older browsers) leaves the decision to the Origin rule alone.
+function fetchSiteAllowed(req) {
+  const site = req.headers.get("sec-fetch-site");
+  if (site === null) return true;
+  const v = site.trim().toLowerCase();
+  if (v === "same-origin") return true;
+  if (v === "none") return req.method === "GET" || req.method === "HEAD";
+  return false;
+}
+
 function originAllowed(req) {
+  if (!fetchSiteAllowed(req)) return false;
   const origin = req.headers.get("origin");
   if (origin === null) return true;
   return allowedOrigins().has(origin);
