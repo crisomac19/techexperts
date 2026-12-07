@@ -4,10 +4,45 @@
   'use strict';
 
   var ENDPOINT = '/api/chat';
-  var MAX_TURNS = 20;           // keep in sync with netlify/functions/chat.mjs
-  var MAX_CHARS = 2000;
+  // Limits mirror the server rules in netlify/functions/chat.mjs (MAX_TURNS, MAX_CHARS,
+  // MAX_ASSISTANT_CHARS, MAX_TOTAL_CHARS). If you change them there, change them here.
+  var MAX_TURNS = 20;           // messages in the conversation
+  var MAX_CHARS = 2000;         // per user message
+  var MAX_ASSISTANT_CHARS = 3200; // per assistant message
+  var SERVER_TOTAL_CHARS = 12000; // whole conversation (server limit)
+  var TOTAL_BUDGET = 11000;     // our target, below the server limit for headroom
   var GREETING = 'Hi! I’m the Hearthlist helper. Ask me how Hearthlist works, what the plans include, or a home question like “is a dripping faucet a DIY fix?”';
   var SUGGESTIONS = ['How does sharing jobs with my partner work?', 'What’s in the Household plan?', 'Should I flush my water heater?'];
+
+  // Pure: returns a copy of the history that satisfies the server rules (see chat.mjs).
+  // Truncates long messages (keeping the start), enforces strict user/assistant alternation
+  // starting with a user message, then drops the oldest user/assistant pairs until the
+  // message count and total size fit.
+  function trimHistory(messages) {
+    var kept = [];
+    (messages || []).forEach(function (m) {
+      if (!m || typeof m.content !== 'string' || !m.content.trim()) return;
+      var limit = m.role === 'assistant' ? MAX_ASSISTANT_CHARS : MAX_CHARS;
+      var content = m.content;
+      if (content.length > limit) content = content.slice(0, limit - 1) + '…';
+      var expected = kept.length % 2 === 0 ? 'user' : 'assistant';
+      if (m.role !== expected) return;
+      kept.push({ role: m.role, content: content });
+    });
+    function total() { return kept.reduce(function (n, m) { return n + m.content.length; }, 0); }
+    while (kept.length > 1 && (kept.length > MAX_TURNS || total() > TOTAL_BUDGET)) kept.splice(0, 2);
+    // After dropping pairs the first message is still a user turn; if only one message is left it is the newest user turn.
+    return kept;
+  }
+
+  if (typeof document === 'undefined') {
+    // Loaded outside a browser (node --test): expose the pure helper and stop.
+    globalThis.HearthlistChatHistory = {
+      trimHistory: trimHistory,
+      limits: { MAX_TURNS: MAX_TURNS, MAX_CHARS: MAX_CHARS, MAX_ASSISTANT_CHARS: MAX_ASSISTANT_CHARS, SERVER_TOTAL_CHARS: SERVER_TOTAL_CHARS, TOTAL_BUDGET: TOTAL_BUDGET }
+    };
+    return;
+  }
 
   var history = [];             // [{role, content}] sent to the server
   var busy = false;
@@ -97,9 +132,8 @@
     input.value = '';
     addMsg('user', text);
     history.push({ role: 'user', content: text });
-    if (history.length > MAX_TURNS) history = history.slice(history.length - MAX_TURNS);
-    // The server requires the conversation to start with a user turn.
-    while (history.length && history[0].role !== 'user') history.shift();
+    // Keep the history within the server's limits (count, size, alternation, starts with a user turn).
+    history = trimHistory(history);
 
     setBusy(true);
     var bubble = addMsg('bot', '');
@@ -115,7 +149,9 @@
       if (!res.ok || !res.body) {
         var msg = 'Sorry, the helper is unavailable right now.';
         try { var j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}
-        throw new Error(msg);
+        var failure = new Error(msg);
+        failure.status = res.status;
+        throw failure;
       }
       var reader = res.body.getReader();
       var decoder = new TextDecoder();
@@ -132,8 +168,14 @@
       history.push({ role: 'assistant', content: reply });
     } catch (err) {
       bubble.remove();
-      history.pop(); // drop the unanswered user turn so the next send stays valid
-      addMsg('error', err && err.message ? err.message : 'Something went wrong. Please try again.');
+      if (err && err.status === 400) {
+        // The server rejected the conversation shape or size: start fresh instead of failing every send.
+        history = [];
+        addMsg('error', 'That conversation got too long for me to follow, so I’ve started a fresh one. Please ask your question again.');
+      } else {
+        history.pop(); // drop the unanswered user turn so the next send stays valid
+        addMsg('error', err && err.message ? err.message : 'Something went wrong. Please try again.');
+      }
     } finally {
       setBusy(false);
       input.focus();
