@@ -511,6 +511,82 @@ test("liveness: function is security definer with search_path = '' and no PUBLIC
   assert.ok(!/(^|[{,])=X/.test(rows[0].acl) && !/anon=/.test(rows[0].acl), rows[0].acl);
   assert.match(rows[0].acl, /authenticated=X/);
 });
+// ---------- Factor-list RPC (section 11) ----------
+const F = { a1: "33333333-0000-4000-8000-0000000000c1", a2: "33333333-0000-4000-8000-0000000000c2", b1: "33333333-0000-4000-8000-0000000000c3" };
+test("factors: set up factors for A (two) and B (one), with secret, phone and name filled in", async () => {
+  await db.exec(`insert into auth.mfa_factors (id, user_id, factor_type, status, friendly_name, secret, phone, created_at, updated_at) values
+    ('${F.a1}','${A}','totp','verified','Phone app','JBSWY3DPEHPK3PXP',null,'2026-01-01 10:00+00','2026-01-02 10:00+00'),
+    ('${F.a2}','${A}','phone','unverified','Mobile',null,'+15550100','2026-02-01 10:00+00','2026-02-01 10:00+00'),
+    ('${F.b1}','${B}','totp','verified','B app','KRSXG5CTMVRXEZLU',null,'2026-03-01 10:00+00','2026-03-01 10:00+00')`);
+});
+test("factors: A sees exactly A's two factors, oldest first, and none of B's", async () => {
+  const { rows } = await as(A, "select * from public.my_mfa_factors()");
+  assert.deepEqual(rows.map((r) => r.id), [F.a1, F.a2]);
+  assert.deepEqual(rows.map((r) => [r.factor_type, r.status]), [["totp", "verified"], ["phone", "unverified"]]);
+  assert.ok(rows.every((r) => r.created_at instanceof Date && r.updated_at instanceof Date));
+});
+test("factors: only id, factor_type, status, created_at, updated_at come back (no secret, phone, friendly_name, user_id)", async () => {
+  const r = await as(A, "select * from public.my_mfa_factors()");
+  assert.deepEqual(r.fields.map((f) => f.name), ["id", "factor_type", "status", "created_at", "updated_at"]);
+  assert.ok(!JSON.stringify(r.rows).match(/JBSWY3|\+1555|Phone app|Mobile/));
+});
+test("factors: a different user cannot see A's factors by any means (B sees only B's)", async () => {
+  const { rows } = await as(B, "select * from public.my_mfa_factors()");
+  assert.deepEqual(rows.map((r) => r.id), [F.b1]);
+  assert.equal((await as(B, "select count(*)::int n from public.my_mfa_factors() where id = $1", [F.a1])).rows[0].n, 0);
+});
+test("factors: authenticated user with no factors gets an empty list, not an error", async () => {
+  assert.equal((await as(ADMIN, "select * from public.my_mfa_factors()")).rows.length, 0);
+});
+test("factors: authenticated role with no sub claim gets an empty list", async () => {
+  assert.equal((await as(null, "select * from public.my_mfa_factors()", [], "", { anonymousRole: true })).rows.length, 0);
+});
+test("factors: anon can't call it (42501)", async () => {
+  await assert.rejects(as(null, "select * from public.my_mfa_factors()"), denied);
+});
+test("factors: takes no argument, so a caller can't ask about another user (42883)", async () => {
+  await assert.rejects(as(B, "select * from public.my_mfa_factors($1::uuid)", [A]), (e) => e.code === "42883");
+});
+test("factors: read-only; a client can't write auth.mfa_factors or read it directly", async () => {
+  await assert.rejects(as(A, "select * from auth.mfa_factors"), denied);
+  await assert.rejects(as(A, "delete from auth.mfa_factors where user_id = $1", [A]), denied);
+  await assert.rejects(as(A, "update auth.mfa_factors set status = 'verified'"), denied);
+  await assert.rejects(as(A, "insert into auth.mfa_factors (user_id, factor_type, status) values ($1,'totp','verified')", [A]), denied);
+});
+test("factors: function is stable, security definer, search_path = '', execute only for authenticated", async () => {
+  const { rows } = await db.query(`select prosecdef, provolatile, proconfig, proacl::text acl from pg_proc where oid = 'public.my_mfa_factors()'::regprocedure`);
+  assert.equal(rows[0].prosecdef, true);
+  assert.equal(rows[0].provolatile, "s");
+  assert.deepEqual(rows[0].proconfig, ['search_path=""']);
+  assert.ok(!/(^|[{,])=X/.test(rows[0].acl) && !/anon=/.test(rows[0].acl), rows[0].acl);
+  assert.match(rows[0].acl, /authenticated=X/);
+});
+test("factors: the banner sees a change (new factor, status flip) on the next call", async () => {
+  const pre = `insert into auth.mfa_factors (user_id, factor_type, status) values ('${B}','totp','unverified');
+               update auth.mfa_factors set status='unverified', updated_at=now() where id='${F.b1}'`;
+  const { rows } = await as(B, "select factor_type, status from public.my_mfa_factors() order by status", [], pre);
+  assert.deepEqual(rows.map((r) => r.status), ["unverified", "unverified"]);
+});
+
+// ---------- Conditional: not_after clause (section 10), run on a separate database with the column added ----------
+test("liveness variant: with auth.sessions.not_after present, a timed-out session is not live; null and future are", async () => {
+  const d2 = new PGlite();
+  await d2.exec(here("./stubs.sql"));
+  await d2.exec("alter table auth.sessions add column not_after timestamptz");
+  await d2.exec(here("./liveness_not_after.sql"));
+  const U = "44444444-0000-4000-8000-000000000001";
+  const ids = { nul: "55555555-0000-4000-8000-000000000001", fut: "55555555-0000-4000-8000-000000000002", past: "55555555-0000-4000-8000-000000000003" };
+  await d2.exec(`insert into auth.users (id,email) values ('${U}','u@x');
+    insert into auth.sessions (id,user_id,not_after) values
+      ('${ids.nul}','${U}',null), ('${ids.fut}','${U}', now() + interval '1 hour'), ('${ids.past}','${U}', now() - interval '1 minute')`);
+  const live = async (sid) => { let r; await d2.transaction(async (tx) => {
+    await tx.exec("set local role authenticated");
+    await tx.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: U, session_id: sid })]);
+    r = (await tx.query("select public.session_is_live() as r")).rows[0].r; await tx.rollback(); }); return r; };
+  assert.equal(await live(ids.nul), true);
+  assert.equal(await live(ids.fut), true);
+  assert.equal(await live(ids.past), false);
+});
 ```
 
 Stub file used (test only, never a migration; the `auth.*` tables list only the columns the tests use):
@@ -525,7 +601,10 @@ create table auth.users (id uuid primary key default gen_random_uuid(), email te
 create table auth.mfa_factors (id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
   factor_type text not null check (factor_type in ('totp','phone','webauthn')),
-  status text not null check (status in ('unverified','verified')));
+  status text not null check (status in ('unverified','verified')),
+  -- columns the factor-list RPC must NOT return (names as on Supabase; stub only)
+  friendly_name text, secret text, phone text,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
 create table auth.sessions (id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade);
 -- Same shape as Supabase's helpers: claims come from the request.jwt.claims setting.
@@ -610,3 +689,37 @@ If T-SESS-1 fails (permission denied on `auth.sessions`):
 - Do not work around it with the secret key (ADR 0002, owner rule).
 - Report to Vera and Theo. The fallbacks on the table in the review are: `getUser(token)` on every Approve (A24 already requires it; test T-TOK-4 settles whether it returns `session_not_found` for a signed-out session) and the shorter access-token lifetime (Auth settings, `docs/api/data-auth-settings.md`), which bounds how long a signed-out token works elsewhere. Console polling must not call `getUser` (per-IP limit of 30 per 5 minutes, S11).
 - Any grant on `auth.*` objects would change a Supabase-managed schema: needs Vera's review first, and may not be permitted on hosted projects (unverified).
+
+## 11. Read-only factor list for the console banner (Vera Q14)
+
+Why: the console shows an "authenticator changed" banner when the `super_admin`'s MFA factors change (Vera, review section 17.4, Q14). The factor list must come from the server: a client-side `listFactors()` can be suppressed by whoever holds the session. This RPC answers only for the caller; the banner logic (acknowledgement as an audit event, raising again on a new change) is not in the database and belongs to `agent-console-engineer` and `supabase-auth-engineer`.
+
+**Status:** defined and tested on PGlite (tests 35 to 45); not yet run on hosted Supabase. Needs Vera's review (it reads `auth.*`). Migration `<timestamp>_mfa_factor_list.sql`:
+
+```sql
+-- Read-only factor list for the console's "authenticator changed" banner (Vera Q14).
+-- In public so PostgREST can expose it as /rest/v1/rpc/my_mfa_factors; no arguments, so it can only
+-- ever answer about the caller's own factors. Returns no secret, phone number or friendly name.
+create function public.my_mfa_factors()
+returns table (id uuid, factor_type text, status text, created_at timestamptz, updated_at timestamptz)
+language sql stable security definer set search_path = '' as $$
+  select f.id, f.factor_type::text, f.status::text, f.created_at, f.updated_at
+  from auth.mfa_factors f
+  where f.user_id = (select auth.uid())
+  order by f.created_at, f.id;
+$$;
+revoke all on function public.my_mfa_factors() from public, anon;
+grant execute on function public.my_mfa_factors() to authenticated;
+```
+
+Contract (for the caller, `POST /rest/v1/rpc/my_mfa_factors` with the caller's access token and the publishable key, body `{}`):
+- Returns the caller's rows only: `id` (uuid), `factor_type` (`totp`, `phone` or `webauthn`), `status` (`unverified` or `verified`), `created_at`, `updated_at`. Oldest first, so the list is stable between calls.
+- Never returned: the TOTP secret, phone number, friendly name, `user_id` or any other column. Do not add them.
+- No factors, or no `sub` claim: an empty list, not an error. `anon`: permission denied (`42501`, PostgREST 401 or 403). Any argument: no such function (`42883`, PostgREST `PGRST202`).
+- Read-only: a `stable` SQL function with one `select`. It grants nothing on `auth.mfa_factors`; clients still cannot read or write that table (test 43).
+- How the banner detects a change: compare the list (ids, statuses, `updated_at`) with the one acknowledged earlier. A removed factor shows as a missing id; an enrolled or re-verified one as a new id or a newer `updated_at`.
+- Cost: one indexed lookup per call through the Data API. Call it on console load and on a slow poll, not on every request.
+
+Design choices: same as section 10 (`security definer` because client roles have no privilege on `auth`, `set search_path = ''`, schema-qualified names, `revoke all ... from public, anon`, then grant to `authenticated` only, no arguments). Enum columns are cast to `text` so the signature does not depend on Supabase's internal enum type names.
+
+**Unverified on hosted Supabase (test T-FACT-1, for Quinn, on a test project with throwaway users):** (1) the migration applies, which also confirms `auth.mfa_factors` has `created_at` and `updated_at` and that `factor_type` and `status` cast to text (the docs fetched here name `status` and `factor_type` only); (2) the definer function, owned by `postgres`, may read `auth.mfa_factors` (same open question as T-SESS-1); (3) user 1's token never returns user 2's factors; (4) `anon` is refused; (5) after enrolling and verifying a TOTP factor, then unenrolling it, the list changes each time. If (2) fails, do not use the secret key; report to Vera and Theo. The banner then stays UX only, as the review already allows (A11 is not a veto condition).

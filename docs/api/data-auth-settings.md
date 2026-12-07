@@ -2,14 +2,14 @@
 
 Status: checklist for the owner. Nothing here is code, and none of it is set yet (pre-launch; the owner has not created the Supabase project in this repo's docs). These are settings in the Supabase dashboard (and one Management API call), required by the security review `docs/security/auth-and-console-review.md` rules A22, A23, A37 to A40 and ADR `docs/adr/0002-supabase-auth-and-roles.md`. The `supabase-auth-engineer` flows (`docs/api/auth.md`) and the `profiles` design (`docs/api/data-profiles.md`) assume them.
 
-Path / table: Supabase dashboard, one project per environment (production first; a separate dev/preview project per A35)
+Path / table: Supabase dashboard, two projects (decided by the owner, 2026-12-07, decision 6): a **production** project and a second **dev/preview** project for deploy previews and local work. Region: the same as the Netlify Functions region; the owner confirms the exact value in both dashboards.
 Auth: the owner, signed in to the Supabase dashboard. Nothing here goes into the repo, a Netlify variable or the browser.
 Input: the values in the checklist below.
 Output: a project whose Auth server enforces the rules the app and console functions rely on.
 Errors: if a setting is left off, the failure mode is named in the "If wrong" column.
-Limits: some settings need the Pro plan (marked). On Free, sessions never expire and leaked-password protection is unavailable (review N8).
+Limits: some settings need the Pro plan (marked). **Supabase Pro is required before any real household signs up** (owner decision 8): on Free, sessions never expire and leaked-password protection is unavailable (review N8). Free is for test accounts only. Both projects get these settings, except where a row says otherwise; the Pro-only rows matter for production.
 Side effects: changing password rules does not log anyone out; existing users keep their password but get a `WeakPasswordError` at next sign-in if it falls short (https://supabase.com/docs/guides/auth/password-security).
-Changed: 2026-12-07 first version.
+Changed: 2026-12-07 first version. 2026-12-07 (wave 4, owner decisions and review section 17): redirect rows match the canonical URL list exactly; email-template row (A47, `{{ .RedirectTo }}` with `token_hash`) and Secure email change row added; second project decided; Pro required before real households; Google on for the main site only.
 
 Dashboard menu names move between releases. The links below are the URLs the official docs give (`_` stands for the project reference); if one does not open, search the dashboard's Authentication section for the setting's name. Rows marked **(unverified)** are not stated in the pages I fetched on 2026-12-07; the test column says how to confirm them.
 
@@ -32,13 +32,17 @@ Dashboard menu names move between releases. The links below are the URLs the off
 | 13 | Manual identity linking | **Off** (default); keep automatic linking by verified email | Authentication settings | Free | A37 | Not needed; beta | [Identity linking](https://supabase.com/docs/guides/auth/auth-identity-linking) |
 | 14 | Custom SMTP | **On**, with a verified sending domain (SPF, DKIM, DMARC). Resend is a listed provider. Needed **before any real sign-up** | `/dashboard/project/_/auth/smtp` | Free | review section 9 | The built-in sender delivers only to addresses on the project's team and only 2 emails per hour, so sign-up confirmation and password reset fail for everyone else | [Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) |
 | 15 | Rate limits | Keep the defaults (below) except **email sent** | `/dashboard/project/_/auth/rate-limits` | Free | review section 9 | See section 2 | [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits), [Change Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits/change) |
-| 16 | Redirect URLs | Production project: the production origins only (A35). Previews and `localhost` go in a separate dev project | `/dashboard/project/_/auth/url-configuration` | Free | A35 | Open redirect or code theft through a deploy preview | [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) |
+| 16 | Redirect URLs and Site URL, **production project** | Site URL: `https://<main-host>/app/`. Redirect allow-list, exactly these three URLs and nothing else (no wildcard, trailing slash always): `https://<main-host>/app/auth/callback/`, `https://<main-host>/app/reset/`, `https://<console-host>/reset/`. `<main-host>` and `<console-host>` are the two Netlify hosts; the console is a separate site on its own `*.netlify.app` host (decision 2) | `/dashboard/project/_/auth/url-configuration` | Free | A35, A47 | Open redirect or code theft through a deploy preview; a missing slash fails the exact match and the tempting fix is a wildcard | [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls) |
+| 16b | Redirect URLs and Site URL, **dev/preview project** | Allow-list: `http://localhost:8888/**` and `https://deploy-preview-*--<main-site-name>.netlify.app/**`. These wildcard patterns live only in this project, never in production. Site URL: `http://localhost:8888/app/` **(my choice, not in the decisions file; confirm)** | same | Free | A35 | A preview or local build can never reach production data or sessions because it points at a different project (separate keys, users and database) | same |
 | 17 | Session time-box and inactivity timeout | Time-box 12 hours, inactivity 30 minutes **if on Pro**. On Free: not available, so the console enforces its own limits (A3, A4) | `/dashboard/project/_/auth/sessions` | **Pro and above** | A3, A4, A7 | Sessions never expire on Free. Even on Pro, rows can stay in `auth.sessions` after a time-box or timeout, so the liveness RPC proves "not signed out", not "not expired" | [User sessions](https://supabase.com/docs/guides/auth/sessions) |
 | 18 | Access token (JWT) expiry | Default **1 hour**; do not go below 5 minutes. Shorter bounds how long a signed-out token still works on endpoints that do not call the liveness RPC | `/dashboard/project/_/auth/sessions` | Free | A24 | Clock-skew and refresh-load problems below 5 minutes | [User sessions](https://supabase.com/docs/guides/auth/sessions) FAQ |
 | 19 | CAPTCHA (hCaptcha or Turnstile) | **On** for sign-up, sign-in and reset **before public launch** | Authentication, Bot and Abuse Protection **(unverified menu name)** | Free | review section 9, A15 | Bots can fill sign-up and trigger reset emails. Secret lives in the dashboard, site key is public | [CAPTCHA](https://supabase.com/docs/guides/auth/auth-captcha) |
 | 20 | Refresh token reuse detection | Leave **on** (default, reuse interval 10 s) | `/dashboard/project/_/auth/sessions`, advanced | Free | review section 6 | A stolen refresh token keeps working | [User sessions](https://supabase.com/docs/guides/auth/sessions) FAQ |
+| 21 | Email templates: Confirm signup, Reset password (and Change email address, if used) | Every link is built from `{{ .RedirectTo }}` with `token_hash`, **never `{{ .SiteURL }}`**: confirm signup `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`; reset password `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`; change email `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email_change` **(unverified type value; no change-email screen exists yet)**. Every `signUp`, `resetPasswordForEmail` and `signInWithOtp` call passes `emailRedirectTo` or `redirectTo` set to its own origin's exact page from row 16. Set in both projects | `/dashboard/project/_/auth/templates` **(unverified path)** | Free (custom templates are on every plan **(unverified)**) | **A47**, V1, T-OAUTH-4 | With `{{ .SiteURL }}` the Site URL (the main origin) is used for every email, so a console password reset opens `/app/reset/` on the main origin and creates the admin's recovery session there | [Redirect URLs, "Email templates when using redirectTo"](https://supabase.com/docs/guides/auth/redirect-urls) (says to replace `{{ .SiteURL }}` with `{{ .RedirectTo }}`; its example appends a path to `{{ .RedirectTo }}`, ours do not because `redirectTo` is already the exact page), [Email templates](https://supabase.com/docs/guides/auth/auth-email-templates) (not re-read here) |
+| 22 | Secure email change | **On** (the default: a confirmation link goes to both the current and the new address) | `/dashboard/project/_/auth/providers`, Email provider (the JS reference links this page) | Free | review section 17 (Secure email change ON) | With it off, a stolen session can change the account email to one the attacker owns and take over password reset | [JS reference `updateUser`](https://supabase.com/docs/reference/javascript/auth-updateuser) ("By default, email updates sends a confirmation link to both the user's current and new email... disable Secure email change") |
+| 23 | Google provider | **On in the production project, for the main site only.** Authorized JavaScript origin in Google Cloud: `https://<main-host>` only. Authorized redirect URI: the Supabase callback URL the dashboard shows. **Off for the console**: no console OAuth callback, no console origin in Google (decision 7). The console account is created by the owner in the dashboard with no open sign-up on the console, so there is nothing for Google to add. Client ID and secret live only in the Supabase dashboard | Authentication, Sign In / Providers | Free | A36 to A38, decision 7 | A Google sign-in on the console origin would create an admin-origin session through a path the design removed | [Login with Google](https://supabase.com/docs/guides/auth/social-login/auth-google) |
 
-Google sign-in settings (client ID and secret in the dashboard only, authorized origins, scopes) are A36 to A38 and belong to `supabase-auth-engineer`'s flow notes; they are not repeated here.
+Row 23 records only the dashboard-level Google decision (main site only). The Google Cloud setup (client, scopes, consent screen) is A36 to A38 and belongs to `supabase-auth-engineer`'s flow notes. Supabase's Google provider is per project, not per origin, so "off for the console" is enforced by the console having no Google button and no OAuth callback page (`supabase-auth-engineer`), not by a dashboard switch. Note that `https://<console-host>/reset/` is on the production allow-list (row 16), so the allow-list alone would not stop a hand-built Google sign-in that returns there; the console guard's `aal2` and `super_admin` checks and the owner-created-account rule are what hold. Reported to Vera as a question, not claimed solved.
 
 ## 2. Rate limits
 
@@ -61,12 +65,12 @@ IP forwarding (counting per end user instead of per Netlify IP) needs a secret k
 
 ## 3. Order of work
 
-1. Create the project; note the region (match it to the Netlify Functions region, ADR 0002 open question 4).
+1. Create both projects (production and dev/preview); note the region of each and match it to the Netlify Functions region (decision 6; the owner confirms the value in both dashboards).
 2. Signing keys: migrate to an asymmetric key (rows 10, 11). Steps and the wait before revoking the legacy secret: https://supabase.com/docs/guides/auth/signing-keys (wait at least the token lifetime plus 15 minutes, so 1 hour 15 minutes at the default).
 3. Email provider settings (rows 1 to 7), phone provider setting (row 2), MFA (rows 8, 9), anonymous and linking (rows 12, 13).
 4. Custom SMTP with SPF, DKIM and DMARC, then the email rate limit (rows 14, 15).
-5. Redirect URLs (row 16), CAPTCHA before launch (row 19).
-6. Pro-plan items (rows 5, 17) before real households (decision D3, review N8).
+5. Redirect URLs (rows 16 and 16b), email templates (row 21), Secure email change (row 22), Google for the main site (row 23), CAPTCHA before launch (row 19).
+6. **Upgrade the production project to Pro** and set the Pro-plan items (rows 5, 17) before any real household signs up (owner decision 8, review N8). The dev/preview project can stay on Free (test accounts only; it pauses after a week of low activity, which only costs a restore click).
 7. Run the checks below.
 
 ## 4. How to check the settings (tests for QA, no code needed from me)
@@ -79,13 +83,16 @@ IP forwarding (counting per end user instead of per Netlify IP) needs a secret k
 | Call `GET /auth/v1/settings` with the publishable key | Public settings; check that external email confirmation is required and anonymous sign-ins are off. **(unverified)** which fields it returns | none yet |
 | Read a token header from a fresh sign-in | `alg` is `ES256` and a `kid` is present (row 10) | with T-TOK-1 |
 | Sign-in redirect to an origin not on the allow-list | Refused by Supabase | T-OAUTH-2 |
+| Request a password reset from the console origin and from the app | The email link's host is the console host for the first and the main host for the second (row 21) | T-OAUTH-4 |
+| Read the production allow-list in the dashboard | Exactly the three URLs in row 16, no wildcard, no `localhost`, no `deploy-preview` | none yet; ask Quinn to add |
+| Change an account email from a signed-in session | Confirmation links go to both addresses (row 22) | none yet |
 | Enroll TOTP on a test account, verify it, run the promotion block in `data-profiles.md` section 4 | Promoted; the same block on an unconfirmed or TOTP-less account is refused | `data-profiles.md` tests 14 to 24 (stubbed) plus one run on a test project |
 | Session-liveness RPC after `signOut()` | `false` | T-SESS-1 (`data-profiles.md` section 10) |
 
 ## 5. Not covered here
 
 - Google OAuth client setup (A36 to A38): `supabase-auth-engineer`.
-- Email template wording and the `token_hash` links (ADR 0002 section 1): `supabase-auth-engineer`, with Wren for copy.
+- Email template wording (`supabase-auth-engineer`, with Wren for copy). The link shape (`{{ .RedirectTo }}` with `token_hash`) is fixed by row 21.
 - Netlify environment variables and headers: `netlify-engineer`.
 - Whether `pg_cron`, `pg_net` and the Vault work on the Free plan (ADR 0002 section 8): unverified, not an Auth setting.
 
@@ -100,5 +107,7 @@ IP forwarding (counting per end user instead of per Netlify IP) needs a secret k
 - JWT signing keys: https://supabase.com/docs/guides/auth/signing-keys
 - API keys: https://supabase.com/docs/guides/getting-started/api-keys
 - Sessions (time-box and inactivity are Pro, refresh token reuse, JWT expiry guidance): https://supabase.com/docs/guides/auth/sessions (updated 2026-12-02)
-- Redirect URLs: https://supabase.com/docs/guides/auth/redirect-urls
+- Redirect URLs, including "Email templates when using redirectTo": https://supabase.com/docs/guides/auth/redirect-urls
+- `updateUser` (Secure email change): https://supabase.com/docs/reference/javascript/auth-updateuser
+- Canonical auth URLs and owner decisions 1 to 8 (2026-12-07): the owner's decisions file; the redirect rows follow it exactly.
 - CAPTCHA: https://supabase.com/docs/guides/auth/auth-captcha (title only checked; not re-read in this session, per the review's S12)
