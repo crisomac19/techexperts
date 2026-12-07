@@ -3,7 +3,11 @@
 Owner: security-expert (Vera). Date: 2026-12-07. Task card T3.
 Status: **design review**. No code exists yet for login, profiles or the console. Every rule below is a build requirement, and each one needs a test (section 15).
 
-Verdict: **Security review: approved for the Supabase Auth + `super_admin` design direction (email and password, Google, profiles with a locked role), subject to rules A1 to A40.** Production use of the Agent Console stays **vetoed** until V1 to V6 in section 14 are met and the tests in section 15 pass.
+Verdict:
+- **Security review: approved for the Supabase Auth + `super_admin` design direction (email and password, Google, profiles with a locked role), subject to rules A1 to A40.**
+- **Security review: approved for `docs/api/data-profiles.md`**, with two low changes (section 12b).
+- **Blocked:** the single-origin console in ADR 0002 §6, and a console guard without MFA (the `function-auth-guard` skill as written).
+- Production use of the Agent Console stays **vetoed** until V1 to V6 in section 14 are met and the tests in section 15 pass.
 
 ## 0. Scope, inputs and sources
 
@@ -12,7 +16,14 @@ The owner's goal (task card T3) replaces the console password with Supabase Auth
 Read for this review:
 - `knowledge/security-expert/docs/01` to `06` and `examples/01` to `03`. They cover OWASP sessions, CSRF, secrets, prompt injection, headers and GitHub tokens, but nothing on Supabase Auth. For Supabase I used the official docs below, fetched 2026-12-07.
 - `docs/decisions.md` (D3, D5, D6, D7), `docs/03-architecture.md`, `docs/04-agent-console.md`, `netlify.toml`, `netlify/functions/chat.mjs`, `site/index.html`.
-- Parallel drafts (Theo's ADR and docs/03, Ada's `docs/api/data-profiles.md`, Wren's flows, agent-builder's new agent): **none existed** when I checked. I couldn't review them against these rules. See the Handoff.
+- Parallel drafts, read once they appeared during this review and reviewed in section 12b:
+  - `docs/adr/0002-supabase-auth-and-roles.md` (Theo);
+  - `docs/api/data-profiles.md` (Ada);
+  - the new skills `.claude/skills/function-auth-guard/` and `.claude/skills/supabase-auth-flows/` (agent-builder, for the new `supabase-auth-engineer`).
+
+  - Wren's `docs/design/flows/auth.md` (commit `c212f04`, scanned for security-relevant parts).
+
+  Not seen: `docs/api/auth.md` (listed, then gone when I opened it) and the rewritten `docs/03-architecture.md` (modified in the working tree; I read only the ADR).
 - **My earlier review today (R1 to R16, F1 to F7) isn't in the repo or in my context.** Section 13 maps the earlier rules by subject, from the task card and my knowledge files, not by number. The orchestrator should check that mapping against the original text.
 
 Official Supabase sources (each one fetched 2026-12-07, with the page's own "Updated" date):
@@ -91,12 +102,22 @@ Why:
 - **The attack chain.** One approved proposal with a subtle exfiltration line, or one XSS in the app, would read the `super_admin` refresh token, then use the console to commit to `main` (D6). That's a self-propagating path from "one bad diff" to "full repo write".
 - **MFA limits it but doesn't remove it.** A stolen aal2 session stays aal2 until the session ends. A8 (fresh TOTP on Approve) is what actually stops the commit. The origin split keeps the token from being stolen in the first place.
 
+**On ADR 0002 §6** (one origin; the console client uses `sessionStorage` with its own `storageKey`, plus no third-party scripts on `/console/`):
+- Good defence in depth. **Adopt it on the console origin too (A12a).** It isn't sufficient on a shared origin, for three reasons:
+  1. **Same-origin window access.** Script running anywhere on the origin (an approved `site/app/**` change, an XSS, or the OneSignal SDK the ADR expects on `/app/`) can `window.open('/console/')`. A same-origin opener has full DOM access to that window, so it can read its `sessionStorage`, call `supabase` inside it, and click Approve once the owner has signed in and done TOTP there. `frame-ancestors 'none'` stops framing, not pop-ups.
+  2. **The owner's ordinary app session** on the same origin is one storage key away. Only discipline separates the two.
+  3. **Every future third-party script on `/` or `/app/`** becomes a console risk, and the people adding them (app builders, the landing page) aren't reviewing the console.
+- A second origin removes all three by construction. The ADR's cost (a second site, deploy and function set) is real but one-off. Netlify-engineer should confirm what a second site costs on the Free plan.
+- **V1 stands.** The orchestrator should route this disagreement to Theo and the owner; the ADR lists the separate origin as a rejected alternative.
+
 Cookie-based storage:
 - **Considered and not adopted.** Supabase says HttpOnly cookies work only for server-rendered apps, and its JS library gives "limited support" (S4).
 - A backend-for-frontend on the console site (functions hold the refresh token in an `__Host-` HttpOnly cookie and refresh it server-side with the publishable key) is possible. But it brings back cookie CSRF and a refresh race, and it adds code to the most sensitive part of the system. Revisit it if more than one person ever uses the console.
 
 Rules:
 - **A12.** The console runs on its **own Netlify site and origin**: its own subdomain or `*.netlify.app` name, serving only `/console/` and `netlify/functions/console*`. The main site serves no console functions (A27: `CONSOLE_ENABLED` unset there).
+- **A12a.** On the console origin, the Supabase client uses `storage: window.sessionStorage`, its own `storageKey`, and `flowType: 'pkce'` (ADR 0002 §6). Closing the tab ends local access.
+  - **(unverified)** that the PKCE verifier survives the Google round trip in `sessionStorage`. The tab is the same, so it should. Test T-OAUTH-3; fall back to `localStorage` on the console origin only.
 - **A13.** The `super_admin` account is a **dedicated account** used only on the console origin. The owner uses a separate ordinary account for the household app, so the `super_admin` session never exists in the main origin's storage. This is cheap and closes the gap that a second origin alone leaves open.
 - **A14.** The console origin loads **no third-party scripts** after sign-in. `supabase-js` is vendored and pinned under `site/console/vendor/` (`frontend-no-build` rule), not loaded from a CDN.
   - CSP for `/console/*`: `default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`.
@@ -133,7 +154,8 @@ Rules:
 | `getSession()` | Nothing on a server | none | n/a. S3: "the user object returned by this function **must not be trusted**" on insecure storage. **Never on a server.** |
 | `getClaims(jwt)`, asymmetric keys | Signature, expiry, claims | Usually none; the JWKS is cached (edge 10 min plus library 10 min, cleared every 20 min, S2). A cold Netlify Function may fetch the JWKS once per instance (S3). | Sign-out, user deletion or ban: the token keeps working until `exp` (default 1 h, S4, S13). Signing-key revocation: up to about 20 min because of JWKS caches (S2). |
 | `getClaims(jwt)`, **legacy symmetric secret** | Same | **Always** calls the Auth server, like `getUser` (S3) | Same as `getUser` |
-| `getUser(jwt)` | Signature, plus the user still exists, from the Auth server | One call per request | Deleted user: immediate. Signed-out session: Supabase has the error code `session_not_found` (S18). **(unverified)** that `/user` returns it for a signed-out session's token; test T-TOK-4. |
+| `getUser(jwt)` | Signature, plus the user still exists, from the Auth server | One call per request, **counted in the per-IP bucket of 30 per 5 min** (S11), shared by every Netlify Function | Deleted user: immediate. Signed-out session: Supabase has the error code `session_not_found` (S18). **(unverified)** that `/user` returns it for a signed-out session's token; test T-TOK-4. |
+| Session-liveness RPC (`session_id` in `auth.sessions`) | The session wasn't signed out (S4) | One Data API read | Sign-out: immediate. Time-box or idle expiry: not detected (S4). **(unverified)** that a `security definer` function can read `auth.sessions` on hosted Supabase (ADR 0002 also flags this); test T-SESS-1. |
 | Local `jose` verification with the JWKS | Same as `getClaims` | Same | Same; we'd own the cache |
 | Local verification with the **legacy JWT secret** | Same | none | **Forbidden.** That secret can also **mint** tokens for any user and role, `service_role` included (S2). It's worse than a secret key. |
 
@@ -146,7 +168,14 @@ Rulings:
   - `exp` in the future (S5 validation guidelines).
 
   Anonymous sign-ins stay **disabled** in the project. App data is protected by RLS anyway. The function should query Supabase **as the user** (publishable key + the user's bearer token), so PostgREST checks the token again, and "Supabase products do not rely on this cache and revocation is instantaneous" (S2).
-- **A24. Console functions** call `getClaims(token)` for the signed claims (`aal`, `amr`, `session_id`), **and** `getUser(token)` to confirm the session and user are still live, on **every** request. Console traffic is tiny, so the extra call is affordable.
+- **A24. Console functions**, on **every** request:
+  - call `getClaims(token)` for the signed claims (`aal`, `amr`, `session_id`);
+  - confirm the session is still live with a `security definer` RPC that answers only "does `auth.jwt()->>'session_id'` exist in `auth.sessions` for `auth.uid()`". Supabase gives exactly this check for "sensitive actions" (S4). Owner: data-auth-engineer; it matches ADR 0002 §3.5.
+  - **Approve** also calls `getUser(token)` once.
+
+  *Corrected during this review.* I first required `getUser` on every console request. ADR 0002 rightly points out that `/auth/v1/user` sits in the per-IP bucket of 30 requests per 5 minutes (S11), and all Netlify Functions share Netlify's IPs. Console polling every 3 s would exhaust it for every user of the project. Approve is rare, so one call there is safe.
+
+  Note: S4 says session rows can outlive a time-box or inactivity timeout. So the RPC proves "not signed out", not "not expired"; A3/A7 cover expiry.
 - **A25. The role comes from `profiles`, read on every request**, as the caller (publishable key + their token), with RLS allowing only their own row.
   - It never comes from a JWT custom claim, `user_metadata`, `app_metadata` or anything the browser sends.
   - Reasons:
@@ -265,7 +294,13 @@ Rulings on workarounds:
   - the legacy `service_role` key;
   - the legacy JWT secret;
   - an imported private signing key used to **mint** JWTs (S2 shows how). Minting can impersonate any user and is worse than a secret key;
-  - an `anon`- or `authenticated`-callable `security definer` RPC guarded only by a shared-secret parameter. That's an unaudited password to an RLS bypass.
+  - a **general-purpose** `security definer` RPC (one that can read or write beyond a single, fixed operation) callable by `anon` or `authenticated` and guarded only by a shared secret. That's an unaudited password to an RLS bypass.
+- **Allowed, with my review of each one:** a **single-purpose** definer function guarded by a shared secret (ADR 0002 §8 a and f), under these conditions:
+  - It does one fixed write, such as "mark reminder N sent" or "upsert payment status for job N", and validates every input.
+  - The secret is at least 32 random bytes and arrives in a **request header** (read in SQL from `request.headers`), never as a function argument, so it stays out of statement logs.
+  - Only a SHA-256 hash of the secret is stored, in Vault, and compared as a hash.
+  - The call is idempotent by record ID.
+  - Database → Netlify hooks (ADR 0002 §8a) carry **IDs only**, signed as HMAC-SHA256 over the body plus a timestamp. Netlify rejects signatures more than 5 minutes old. Prefer that to a bare shared-secret header.
 - **Acceptable shapes, subject to review:**
   - Work the user starts carries the **user's own token** (e.g. "assigned" notify), and RLS decides.
   - Scheduled work runs **inside the database**, which already has the privileges. For example, `pg_cron` calls a narrow `security definer` function that is not executable by `anon`/`authenticated` (S15).
@@ -308,6 +343,16 @@ If the chat ever gets per-user features, those go to a separate authenticated en
 | N11 | medium (design) | Supabase redirect-URL guidance (S7) | Preview wildcards in the production project allow redirects to any matching Netlify host. PKCE limits the damage, but it's unnecessary exposure. | A35: separate preview project | data-auth-engineer, netlify-engineer |
 
 No secrets were found in the files I read, and no instructions embedded in files or tool output tried to change my task.
+
+## 12b. Review of the parallel drafts
+
+| Draft | Verdict | Conflicts with this review (severity, fix, owner) |
+|---|---|---|
+| `docs/api/data-profiles.md` (Ada) | **Security review: approved for the profiles table, role lock and signup trigger as specified**, with the two changes in this row. It meets A27-A31: three independent walls, the trigger ignores both metadata columns, functions in the unexposed `private` schema, 13 PGlite tests including a mutation check. | (1) low: the §4 promotion statement should also require `email_confirmed_at is not null` and a verified TOTP factor (`exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified')`), so the role can't land on an unconfirmed or MFA-less account (A10, A32). (2) low: the §5 sample guard is correct for the role, but console routes also need A6-A8 and A24; mark it "role check only". Owner: data-auth-engineer. |
+| `docs/adr/0002-supabase-auth-and-roles.md` (Theo) | **Agreed:** asymmetric keys, getClaims, role from the table every request, no hook claim, no secret key, the session-liveness RPC, PKCE, `token_hash` email links, custom SMTP, the deny-list additions. Its point about `getUser` rate limits corrected my A24. | (1) **high: §6 one origin.** Vetoed for production (V1), reasons in section 3. (2) **high: §5 console check has no MFA**; Open question 3 makes it optional. I rule it **required** (A5-A9, V2). (3) medium: §8c, pro-made signed URLs. The pro's client chooses the expiry, so a pro keeps photo access past the end of a quote, against `privacy` rule 2. Not accepted until a maximum signed-URL lifetime is verified, or photos are fetched with authenticated `download()` rather than signed URLs. Separate review when photos are designed. (4) note: §8a/§8f shared-secret hooks are acceptable under the conditions in §10. Owner: software-architect. |
+| `.claude/skills/function-auth-guard/SKILL.md` | Sound base (deny by default, uniform 401/403, role from the table, no secret key, env-read test). **Not sufficient for the console.** | (1) **high:** no `aal2`, `amr` freshness or session-liveness step for `super_admin` routes. Add A6-A9 and A24 to the guard when the required role is `super_admin` (V2). (2) medium: step 1's allowed origins include "previews we trust" and `localhost:8888`. Make the list per site: the console accepts only its own origin; production accepts `localhost` only when Netlify `CONTEXT=dev`. (3) low: also check `iss`, `aud` and `is_anonymous !== true`; an anonymous user also has `role: authenticated` (S5). (4) low: the "HS256 … same call either way" line should say HS256 projects are not allowed (A22). Owner: agent-builder (skill), supabase-auth-engineer (code). |
+| `docs/design/flows/auth.md` (Wren, commit `c212f04`) | Good for security: uniform sign-up and reset answers, `next` limited to same-origin paths under `/app/`, an identical "not available" screen for signed-out, non-admin and unknown URLs, an empty `/console/` shell until the server says 200. Wren's question on automatic Google linking is answered in A37: keep it, with MFA on `super_admin`. | (1) **medium: no MFA screens.** Missing: TOTP enrollment for the `super_admin` account (before promotion, A10), the MFA challenge on the console, and the fresh-TOTP step before Approve (A8). These are owner-only screens. (2) **medium:** the Agents row in the app's Profile that opens `/console/` assumes one origin and that the owner's app account is the admin. Under A12/A13 the console is a separate origin with a dedicated account, so no link from the app; the owner bookmarks the console. (3) low: the §11 question about a console password is settled by section 1: no second password; TOTP replaces it. Owner: ux-designer-apple-hig. |
+| `.claude/skills/supabase-auth-flows/SKILL.md` | Good: PKCE, `detectSessionInUrl: false`, one exchange point, the `?next=` check, uniform messages, local sign-out, Google secret only in Supabase. | (1) **medium: redirect allow-list puts deploy previews and `localhost` in the production project** (N11). Deploy previews run code from pull requests. If Netlify builds previews for PRs from forks (**unverified** for this site), an outside contributor's code would run on an allow-listed origin of the production project. Use a separate preview/dev project (A35). (2) low: sign-up can only show "the same screen whether the address is new or not" if **Confirm phone** is also on (N10, A40); add it. (3) low: the Google authorized JavaScript origins list needs the console origin if Google sign-in is offered there. Owner: agent-builder (skill), supabase-auth-engineer. |
 
 ## 13. Earlier rules (R1-R16) and findings (F1-F7): disposition by subject
 
@@ -353,7 +398,10 @@ The earlier review's text isn't in the repo or in this session, so I can't quote
 | T-TOK-1 | Console and app functions: no token, malformed, expired, wrong `iss`, `aud`, anonymous user → 401. Valid token, role `user` → 403. |
 | T-TOK-2 | Token in a cookie, query string or body only → 401. |
 | T-TOK-3 | Role removed in SQL → the next console request gets 403 (no caching). |
-| T-TOK-4 | After `signOut()`, the old access token on a console function → 401 via `getUser` (settles the unverified point in §6). |
+| T-TOK-4 | After `signOut()`, the old access token on Approve → 401 via `getUser` (settles the unverified point in §6). |
+| T-SESS-1 | The session-liveness RPC returns true for a live session and false after `signOut()`. It ignores any argument and answers only for `auth.uid()`. `anon` can't call it. Confirms a definer function can read `auth.sessions` on hosted Supabase. |
+| T-OAUTH-3 | Google sign-in on the console origin with `sessionStorage` completes the PKCE exchange in the same tab. |
+| T-GUARD-1 | Every `netlify/functions/console*` handler is wrapped by the guard with role `super_admin` **and** the MFA/liveness checks (static test over the files). |
 | T-MFA-1 | `super_admin` at `aal1` → console 403 with an "MFA required" code. At `aal2` → 200. |
 | T-MFA-2 | Approve with `totp` amr older than 5 min → 403. After `mfa.verify` → 200. Record whether verify refreshes the `amr` timestamp; if not, switch to the A8 fallback. |
 | T-MFA-3 | A refreshed token keeps `aal2` and old `amr` timestamps (confirms A8 is needed and A7 works). |
@@ -381,6 +429,7 @@ Two Netlify sites: **main** (landing page, `/app/`, `/api/chat`, app functions) 
 | `CONSOLE_ENABLED` | no | unset | `"true"` | Unchanged, new role (A20) |
 | `CONSOLE_GITHUB_TOKEN` | yes, Functions scope | **never** | yes | Unchanged (D7) |
 | `NETLIFY_BUILD_HOOK_URL` | yes | — | optional | Unchanged |
+| `SUPABASE_HOOK_SECRET` (name per ADR 0002, to confirm) | yes, Functions scope | only if the owner accepts ADR 0002 §8a | — | **New, conditional.** The HMAC key for database → Netlify hooks (§10). The Supabase side holds it in Vault |
 | `CONSOLE_ADMIN_USER_IDS` | no (integrity matters) | — | if the owner adopts A33 | **New, optional** |
 | `CONSOLE_PASSWORD_HASH` | — | — | — | **Removed** |
 | `CONSOLE_SESSION_SECRET` | — | — | — | **Removed** |
