@@ -9,7 +9,7 @@ Output: a signed-in user can `select` their own row: `id`, `role`, `created_at`.
 Errors: `42501` (PostgREST 401/403) on any write by a client; an empty result (not an error) when selecting another user's row; `permission denied` for `anon`.
 Limits: none.
 Side effects: signup inserts a `profiles` row (role `user`); deleting an auth user deletes the row (cascade).
-Changed: 2026-12-07 first version. 2026-12-07 (wave 2): promotion block now refuses unless the email is confirmed and a verified TOTP factor exists (Vera low change 1, A10, A32); section 5 guard marked "role check only" with the other console checks listed (Vera low change 2); session-liveness RPC added (section 10, A24); tests extended from 13 to 34. 2026-12-07 (wave 4, owner decisions): ADR citation corrected to ADR 0002 section 4 step 4 (I3, F7g); `session_is_live` described as defined, with the `not_after` clause written as a conditional change (section 10); read-only factor-list RPC `my_mfa_factors()` added (section 11, Vera Q14); tests extended from 34 to 46.
+Changed: 2026-12-07 first version. 2026-12-07 (wave 2): promotion block now refuses unless the email is confirmed and a verified TOTP factor exists (Vera low change 1, A10, A32); section 5 guard marked "role check only" with the other console checks listed (Vera low change 2); session-liveness RPC added (section 10, A24); tests extended from 13 to 34. 2026-12-07 (wave 4, owner decisions): ADR citation corrected to ADR 0002 section 4 step 4 (I3, F7g); `session_is_live` described as defined, with the `not_after` clause written as a conditional change (section 10); read-only factor-list RPC `my_mfa_factors()` added (section 11, Vera Q14); tests extended from 34 to 46. 2026-12-07 (A53): promotion block also refuses any non-`email` identity in `auth.identities` (column names unverified); tests extended from 46 to 48.
 
 ## 1. Table design
 
@@ -127,7 +127,8 @@ Owner runs this once in the Supabase dashboard SQL editor (runs as `postgres`, s
 1. exactly one `auth.users` row has that email (compared case-insensitively);
 2. that row's `email_confirmed_at` is not null;
 3. that user has a factor in `auth.mfa_factors` with `factor_type = 'totp'` and `status = 'verified'` (Vera's condition; phone factors do not count, A5);
-4. the user has a `profiles` row (the signup trigger ran) and exactly one row is updated.
+4. the user has **no identity whose provider is not `email`** (A53: Google or any other provider linked to this account refuses the promotion, because automatic linking by verified email is on and a linked Google identity would put a `super_admin` session on the main origin, V1);
+5. the user has a `profiles` row (the signup trigger ran) and exactly one row is updated.
 
 ```sql
 -- Promote. Replace the email on the first line of the block. Never commit the real email.
@@ -158,6 +159,15 @@ begin
     raise exception 'promotion refused: no verified TOTP factor on this account';
   end if;
 
+  -- A53: refuse when any identity other than 'email' is linked (e.g. 'google').
+  -- auth.identities.user_id and .provider are UNVERIFIED on hosted Supabase (see below).
+  if exists (
+    select 1 from auth.identities i
+    where i.user_id = v_id and i.provider <> 'email'
+  ) then
+    raise exception 'promotion refused: this account has a non-email identity (e.g. google); unlink it or use another account';
+  end if;
+
   update public.profiles set role = 'super_admin' where id = v_id;
   get diagnostics v_updated = row_count;
   if v_updated <> 1 then
@@ -182,7 +192,8 @@ What this guard is and is not:
 - It is a procedure guard, not a database wall. Anyone running raw SQL as `postgres` can still set the role directly; the block makes the owner's normal path safe, and the first three conditions are exactly what A10 and A32 need before the role lands (an unconfirmed address, or an account without TOTP, could otherwise be taken over and reach `aal2` by enrolling its own factor).
 - It checks the state at promotion time. If the factor is unenrolled later, the console's per-request checks (A5 to A9: `aal2` in the token, fresh TOTP on Approve) are what stop the account. Unenrolling needs an `aal2` session (S6).
 - Why a one-off block and not a stored function: a persistent function that writes `profiles.role` would be one more thing that must stay out of the API and be reviewed (section 3, last paragraph). A block leaves nothing behind. A stricter alternative is to make the lock trigger itself check these conditions when `role` becomes `super_admin`; that would also guard raw SQL, at the cost of blocking an emergency promotion from the editor. Not done; say if the owner wants it.
-- Verified here on PGlite with stubbed `auth.users.email_confirmed_at` and `auth.mfa_factors` (section 9, tests 14 to 24). **Not verified:** the column and enum values on the real `auth.mfa_factors` table. They come from Supabase's MFA guide (`status = 'verified'`, https://supabase.com/docs/guides/auth/auth-mfa, fetched 2026-12-07) and the docs list `totp` and `phone` factor types; run the block once against a Supabase test project before the owner relies on it.
+- A53 identity check: if the console account ever had Google linked, unlink it (and re-run the block, or run `select i.provider from auth.identities i where i.user_id = '<id>'`, after any identity or factor change) before relying on the role. The console address must also never be a Google account (`docs/api/data-auth-settings.md`). **Unverified:** the column names `auth.identities.user_id` and `auth.identities.provider` and the value `'email'` for password accounts on hosted Supabase; I did not find them in the pages I fetched. Run `select provider, user_id from auth.identities limit 5;` on a test project, and sign in once with Google there, before the owner relies on this check. The PGlite stub assumes exactly those names.
+- Verified here on PGlite with stubbed `auth.users.email_confirmed_at`, `auth.mfa_factors` and `auth.identities` (section 9, tests 14 to 24, 47 and 48). **Not verified:** the column and enum values on the real `auth.mfa_factors` table. They come from Supabase's MFA guide (`status = 'verified'`, https://supabase.com/docs/guides/auth/auth-mfa, fetched 2026-12-07) and the docs list `totp` and `phone` factor types; run the block once against a Supabase test project before the owner relies on it.
 
 Demotion takes effect on the next request, because functions read the role from the table (section 5), not from the token. Keep the number of super_admins tiny and the statement out of the repo with real emails. Optional later: log promotions in `audit_events`.
 
@@ -259,7 +270,7 @@ This conflicts with the current wording of the `supabase-data-auth` skill ("Role
 
 ## 9. RLS tests to ship with the migration
 
-Run now against the SQL in sections 2, 4, 10 and 11 on PGlite (Postgres in WebAssembly), Node 22, `@electric-sql/pglite` 0.6: **46 of 46 pass** (the original 13, 21 for the promotion guard and liveness, and 12 for the factor-list RPC and the `not_after` variant). Mutation checks (each makes the suite fail, so the tests detect the mistake): trigger removed, tests 10 fails (12 pass, 1 fail); promotion guard conditions removed, tests 16 to 19 fail; `user_id` condition removed from the liveness function, tests 27 and 30 fail; `security definer` removed, tests 26 to 30 and 34 fail. Factor-list mutations: `user_id` filter replaced by `true`, tests 36, 38, 39, 40 and 45 fail; `security definer` removed, tests 36 to 40, 44 and 45 fail; `f.secret` added to the output, test 37 fails.
+Run now against the SQL in sections 2, 4, 10 and 11 on PGlite (Postgres in WebAssembly), Node 22, `@electric-sql/pglite` 0.6: **48 of 48 pass** (the original 13, 21 for the promotion guard and liveness, 12 for the factor-list RPC and the `not_after` variant, and 2 for the A53 identity check). The two new tests are rows 47 and 48 below but sit right after the unconfirmed/no-factor promotion tests in the file, so the file's own numbering (node's `not ok N`) is shifted by 2 from test 20 on; the mutation numbers in the next two sentences use the pre-A53 numbering. Mutation checks (each makes the suite fail, so the tests detect the mistake): trigger removed, tests 10 fails (12 pass, 1 fail); promotion guard conditions removed, tests 16 to 19 fail; `user_id` condition removed from the liveness function, tests 27 and 30 fail; `security definer` removed, tests 26 to 30 and 34 fail. Factor-list mutations: `user_id` filter replaced by `true`, tests 36, 38, 39, 40 and 45 fail; `security definer` removed, tests 36 to 40, 44 and 45 fail; `f.secret` added to the output, test 37 fails. A53 mutations (file numbering): `i.provider <> 'email'` replaced by `false` makes the google test fail (1 fail); `i.user_id = v_id` replaced by `true` makes 4 promotion tests fail (another user's Google identity must not block this account, and the successful promotions now refuse). All earlier mutations were re-run against the 48-test suite and still fail the same tests.
 
 | # | Test | Expected |
 |---|---|---|
@@ -309,10 +320,12 @@ Run now against the SQL in sections 2, 4, 10 and 11 on PGlite (Postgres in WebAs
 | 44 | Function is `stable`, `security definer`, `search_path=""`, execute only for `authenticated` | pass |
 | 45 | A new factor or a status change shows on the next call | pass |
 | 46 | Conditional `not_after` variant (separate database with the column added): null and future stay live, past is not live | pass |
+| 47 | Promotion block, account confirmed with verified TOTP but with an `email` and a `google` identity (A53) | refused (`non-email identity`), role stays `user` |
+| 48 | Same account with an email-only identity, while another account has a `google` identity | promoted (the check is per user); exactly that account changes |
 
 In the repo, the same assertions go into `supabase/tests/profiles.test.sql` as pgTAP (`throws_ok(..., '42501')`, `results_eq`) and run with `supabase test db` on a local Supabase. The promotion block is not a migration, so its cases run in the test as a `do` block with the email substituted; in pgTAP, wrap each in `throws_ok($$ ... $$, 'P0001')`. **Not verified here:** the real `auth` schema (the test uses stubs for `auth.users`, `auth.mfa_factors`, `auth.sessions`, `auth.uid()` and `auth.jwt()`), PostgREST's `SET LOCAL ROLE` handling, the real `supabase test db` run, whether a `security definer` function can read `auth.sessions` on hosted Supabase (test T-SESS-1, section 10), and the supabase-js calls in section 5. Test 2's signup path should be repeated once with a real sign-up on a Supabase test project. The PGlite harness reuses the stub pattern of `knowledge/data-auth-engineer/examples/01-household-rls-pglite/`.
 
-Test file used (Node, `node --test`; `./stubs.sql`, `./profiles.sql` = section 2, `./liveness.sql` = section 10, `./factors.sql` = section 11, `./liveness_not_after.sql` = the conditional change in section 10, `./promote.sql` = the section 4 block):
+Test file used (Node, `node --test`; `./stubs.sql`, `./profiles.sql` = section 2, `./liveness.sql` = section 10, `./factors.sql` = section 11, `./liveness_not_after.sql` = the conditional change in section 10, `./promote.sql` = the section 4 block; the stub below also has `auth.identities`):
 
 ```js
 import { test, before } from "node:test";
@@ -444,6 +457,20 @@ test("promotion refused: TOTP factor enrolled but not verified", async () => {
 test("promotion refused: only a verified phone factor (A5: TOTP required)", async () => {
   await assert.rejects(db.exec(promoteSql("phone@x")), /no verified TOTP factor/);
   assert.equal(await roleOf(P.phone), "user");
+});
+test("promotion refused: a google identity exists (A53), even with confirmed email + verified TOTP", async () => {
+  await db.exec(`insert into auth.identities (user_id, provider) values ('${P.good}','email'), ('${P.good}','google')`);
+  await assert.rejects(db.exec(promoteSql("good@x")), /non-email identity/);
+  assert.equal(await roleOf(P.good), "user");
+  await db.exec(`delete from auth.identities where user_id='${P.good}'`);
+});
+test("promotion passes with an email-only identity (A53)", async () => {
+  // another account's google identity must not block this one (the check is per user)
+  await db.exec(`insert into auth.identities (user_id, provider) values ('${P.good}','email'), ('${P.nofactor}','google')`);
+  await db.exec(promoteSql("good@x"));
+  assert.equal(await roleOf(P.good), "super_admin");
+  await db.exec(`update public.profiles set role='user' where id='${P.good}'`);
+  await db.exec(`delete from auth.identities where user_id in ('${P.good}','${P.nofactor}')`);
 });
 test("promotion refused: two auth users share the email (ambiguous)", async () => {
   await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${P.dup1}','dup@x', now()), (gen_random_uuid(),'DUP@x', now())`);
@@ -605,6 +632,10 @@ create table auth.mfa_factors (id uuid primary key default gen_random_uuid(),
   -- columns the factor-list RPC must NOT return (names as on Supabase; stub only)
   friendly_name text, secret text, phone text,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+-- Stand-in for auth.identities (A53). Column names user_id and provider are UNVERIFIED on hosted Supabase.
+create table auth.identities (id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  provider text not null);
 create table auth.sessions (id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade);
 -- Same shape as Supabase's helpers: claims come from the request.jwt.claims setting.
