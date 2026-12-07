@@ -8,6 +8,7 @@ Verdict:
 - **Security review: approved for `docs/api/data-profiles.md`**, with two low changes (section 12b).
 - **Blocked:** the single-origin console in ADR 0002 §6, and a console guard without MFA (the `function-auth-guard` skill as written).
 - Production use of the Agent Console stays **vetoed** until V1 to V6 in section 14 are met and the tests in section 15 pass.
+- **Wave 3 (final design review, section 17):** the docs may be pushed to `main`; the production veto stands and grows to V1 to V9. Section 17 supersedes this list where they differ, and maps the earlier R1-R16 and F1-F7 one to one.
 
 ## 0. Scope, inputs and sources
 
@@ -142,8 +143,9 @@ Rules:
 - **A20.** Every console function returns 404 unless `CONSOLE_ENABLED === "true"`. It's set to `"true"` **only** on the console site, so console code bundled into the main site by mistake stays inert.
 - **A21.** The emergency runbook, fastest first:
   1. Set `role = 'user'` for the account in the Supabase SQL editor. This takes effect on the next request, because the role is read on every request (A24).
-  2. Set `CONSOLE_ENABLED` to anything else and redeploy (env changes apply on the next deploy, `secrets-management`).
-  3. Revoke `CONSOLE_GITHUB_TOKEN` at GitHub.
+  2. Revoke `CONSOLE_GITHUB_TOKEN` at GitHub. *(Moved up in wave 3, section 17: it is instant and also covers old deploy permalinks, which keep the env values they were deployed with.)*
+  3. Set `CONSOLE_ENABLED` to anything else and redeploy (env changes apply on the next deploy, `secrets-management`), then delete or lock old console deploys.
+  4. If a bad commit already shipped: publish the last good deploy of the main site (rollback), then revert in Git.
 
   Rotating `CONSOLE_SESSION_SECRET` no longer exists as a "log everyone out" button. Ending sessions now means signing the user out in Supabase.
 
@@ -437,3 +439,184 @@ Two Netlify sites: **main** (landing page, `/app/`, `/api/chat`, app functions) 
 | CAPTCHA secret | yes | — | — | Supabase Dashboard only; the site key is public |
 
 Other provider keys (`ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, Stripe, Maps) are outside this review and unchanged. Their placement depends on Theo's answer to §10.
+
+---
+
+## 17. Final review (wave 3)
+
+Task card T10, 2026-12-07. Scope: every change on this branch since `origin/main` (`git diff $(git merge-base HEAD origin/main) HEAD`; the merge base is the initial commit, so the push also carries the landing page, `netlify.toml` and `netlify/functions/chat.mjs`). Design only: no app, console or auth code exists.
+
+Read: ADR 0002 (revised), `docs/decisions.md` D10-D14, `docs/api/data-profiles.md` (§4, §5, §9, §10), `docs/api/data-auth-settings.md`, `docs/design/flows/auth.md` §11 and §15, `docs/deployment-netlify.md`, `docs/04-agent-console.md` §1-7 and §10, `docs/03-architecture.md` §6 and the public-config paragraph, the skills `function-auth-guard`, `supabase-auth-flows`, `web-security`, `secrets-management`, `security-testing`, `agent-security`, `supabase-data-auth`, and the examples below. Knowledge first: `knowledge/security-expert/docs/01-06` (OWASP sessions, CSRF, secrets, LLM01, headers, GitHub PAT); nothing beyond them and the S1-S18 sources in section 0 was needed, and no new web source was fetched for this section.
+
+Run here (Node 22):
+- `knowledge/security-expert/examples/01-path-allow-list`: 9 of 9 pass.
+- `knowledge/supabase-auth-engineer/examples/03-function-auth-guard`: 26 of 26 pass.
+- `knowledge/data-auth-engineer/examples/02-pro-signed-photo-url`: 6 of 6 pass.
+- My secret scanner (`examples/03-secret-scan`) over every tracked file: 7 hits, all deliberate test dummies (`sk-ant-test-not-real`, `github_pat_test`, `sb_secret_dummy_…` in the guard test). No real key. No embedded instructions tried to change my task.
+- Not run: the PGlite tests in `data-profiles.md` §9 (I read the SQL and the test code; Ada reports 34 of 34) and anything against real Supabase, Netlify or GitHub.
+
+### 17.1 Verdict
+
+**Security review: approved for pushing these design docs, agents, skills and knowledge files to `main`.** No blockers. This approves documents, not a deployment and not production use of anything.
+
+Two conditions on the push itself (not blockers, but do them in this order):
+1. The push carries `netlify/functions/chat.mjs` as it is today: no rate limit, no Origin check, client-supplied assistant turns accepted (F4/N6). If the main Netlify site is, or becomes, Git-linked to `main`, this push deploys it. Before that: the owner sets a monthly spend limit on the main site's own Anthropic key (deployment step 10). Rafa's fix (§11) is the first code task after the push.
+2. The docs below that guide builders contain the gaps in 17.5. Nobody builds the console or the auth screens before those fixes land (they are design fixes, a few lines each).
+
+### 17.2 What stays vetoed for production
+
+The console must not be used in production, and the auth screens must not take real users, until all of these hold and the section 15 tests plus the new tests in 17.6 pass:
+
+- **V1** (unchanged, one new path): no `super_admin` session on the main origin. New path found in wave 3: the email templates in `supabase-auth-flows` use `{{ .SiteURL }}/app/...`, so a console password reset would land on the **main** origin and create the admin's recovery session there (A47). Also blocks Option B unless its 404 is verified (A45).
+- **V2** (unchanged): `aal2` on every console request; Approve only with a TOTP at most 5 min old, checked on the server.
+- **V3, V4, V5** (unchanged).
+- **V6** (widened): console proposals may not touch the console's own code at all (CSS included), any `supabase/**` file, the app's email-link pages (`site/app/reset/**` as well as `site/app/auth/**`), or the owner runbooks that contain privileged steps (A41-A43). The regex migration screen does not meet V6 on its own (A42).
+- **V7** (new, was R7): Approve commits only a proposal whose content hash equals the hash of what the page showed; stored proposals are immutable (A44).
+- **V8** (new, was R2): console functions answer only on the console's canonical host, so old deploy permalinks, which keep `CONSOLE_ENABLED` and the token value they were deployed with, are dead (A46).
+- **V9** (new, was R13/F5): no secret env var has a value in any non-production deploy context of either site, because on the Free plan every variable is visible to the build, and a fork pull request controls the build (A48).
+
+Held, not vetoed: pro photo access (ADR 0002 §9 row c), see 17.4.
+
+### 17.3 Earlier rules R1-R16 and findings F1-F7, one to one
+
+Status words: **met in design** (the docs say it; tests pending), **partly** (a gap is listed), **open** (not done).
+
+| Earlier | Subject | Now | Status |
+|---|---|---|---|
+| R1 | Separate console origin and secrets | A12, A12a, A13, A14, §16; ADR §6; D13; deployment §2-3 | Met in design. Layout A recommended (A45) |
+| R2 | Kill switch `CONSOLE_ENABLED` plus canonical host check | A20, A21 (reordered), **A46** | **Partly.** The kill switch survived, the canonical host check was dropped in every wave 2 doc. Restored as A46, V8 |
+| R3 | Server-side login gate (scrypt, signed cookie) | Replaced by A1, A2, A5-A7, A22-A26 (Supabase token, role from the table, `aal2`, 12 h, liveness RPC) | Met in design |
+| R4 | Brute-force limits on login | Replaced by Supabase Auth limits (§9), MFA verify 15/min, CAPTCHA before launch (A15) | Met in design (Supabase-enforced) |
+| R5 | CSRF: `Sec-Fetch-Site`, `Origin`, custom header | A16-A19 | Met. The guard example checks `Origin` only, which OWASP accepts as the mandatory check; `Sec-Fetch-Site` stays optional (A16 amended in 17.4) |
+| R6 | Step-up on Approve | A8, A9, V2 | Met in design; T-MFA-2 decides code-only vs password + code |
+| R7 | Approve commits exactly what the owner saw (content hash, re-checks, fast-forward, 24 h) | 04 §6 has re-checks, fast-forward, 24 h; **the content hash is gone** | **Partly.** Restored as A44, V7 |
+| R8 | Agents can't write anything that runs with console authority or that agents read as orders | 04 §7.2, N5, V6 | **Partly.** Gaps: console CSS, `supabase/**` via a regex, `site/app/reset/**`, owner runbooks in `docs/`, shared `netlify/lib/**` (A41-A43) |
+| R9 | Credit caps on public `/api/chat` | §11, N6; deployment §6 rule 1 | **Open in code** (live function unchanged) |
+| R10 | Credit caps inside the console | 04 §7.5; deployment §6 (run 5/60 s, chat 20/60 s); in-code counters for Approve and polling | Met in design |
+| R11 | Anthropic spend limits and separate keys | §11, §16; deployment step 10; 03 §6 | Met in design |
+| R12 | Least-privilege GitHub token | D7, 04 §7.1, §16 (console site only) | Met in design |
+| R13 | Secrets never reach the browser, diffs or logs | 04 §7.3-7.4, A14, T-LEAK-1, secret scan | **Partly.** Free-plan build exposure and fork previews (A48, V9) |
+| R14 | Stop auto publishing and the instant-kill order | Deployment §2.4 keeps auto publish **on**; A21 | Met, with a ruling: auto publish on is accepted because Approve is the owner's publish step after a fresh TOTP. A21 reordered (token before redeploy) |
+| R15 | Headers: noindex, COOP, function headers | Deployment §7.2 (CSP, COOP, `noindex`, `no-store`); guard sets `no-store` on its own responses | Met in design for static files. Function responses: A50 |
+| R16 | Audit and rotation | A11, 04 §6 step 6, deployment step 26 | Met in design |
+| F1 | Same-origin Approve | A12, V1, ADR §6 revised, D13 | **Closed in design** (pending the second site) |
+| F2 | Console JS/HTML writable in the allow-list example | Example now refuses all of `site/console/` except `*.css` (test "only site/console/*.css …") | **Closed** for JS and HTML. Residual: CSS (A41) |
+| F3 | `docs/decisions.md` writable | Denied in the example, 04 §7.2 and `agent-security` | **Closed** |
+| F4 | `/api/chat` spend amplifier | N6, §11 | **Open** (live code) |
+| F5 | "Functions scope only" vs the Free plan | Deployment §3.1 now states it honestly | **Partly.** Still promised in `secrets-management` line 11, `03-architecture.md` §6 line 150 and `04` §7.1 line 153 (A48) |
+| F6 | No `noindex` | Deployment §7.2 `X-Robots-Tag: noindex, nofollow` | **Closed in design** (not yet applied) |
+| F7 | Naming inconsistencies | Most console names now agree | **Partly.** Remaining list in 17.5 (F7a-F7g) |
+
+### 17.4 Rulings on the items you asked about
+
+**ADR 0002 as revised.**
+- §4 guards: **approved.** One change: the console guard checks `aal` **before** the role (A49). One wording fix: `requireUser` "403 or 503" becomes the skill's single 403 for any lookup failure and 500 for misconfiguration.
+- §6 separate console site: **approved** (V1 met in design). Option A preferred (A45).
+- §7 MFA: **approved.** Q12 and recovery rulings below.
+- §9 machine endpoints: **approved with A51** (secret length check, idempotency on the database-to-Netlify path, fixed target URL).
+
+**Theo's `GET /api/console/config` (only the Supabase URL and publishable key): accepted**, as the one named unguarded console endpoint, under these conditions:
+- `GET` only (405 otherwise); 404 unless `CONSOLE_ENABLED === "true"` and the host check (A46) passes.
+- It reads exactly two env vars (an env-read test like the guard's), refuses to start if the key starts with `sb_secret_` (500), returns exactly `{ supabaseUrl, publishableKey }` with `Cache-Control: no-store`, no CORS headers.
+- It is wrapped in `publicRoute`, and T-GUARD-1 allows this one file by name and asserts its response has exactly those two keys.
+- The CSP's exact `connect-src` host is the backstop: a tampered URL can't send tokens anywhere else.
+- A committed static `config.js` in the console's never-writable folder would also be acceptable and needs no exception; Theo and Ines may pick either.
+
+**`data-profiles.md` §4 (guarded promotion): approved.** Both of my low changes are applied and tested (tests 14-24). Its own caveat stands: run the block once on a test project, because the real `auth.mfa_factors` columns are stubbed in PGlite.
+
+**`data-profiles.md` §10 (`public.session_is_live()`): approved** for the design, subject to T-SESS-1 on a test project. No arguments, `security definer`, `search_path = ''`, execute only for `authenticated`, fails closed, text comparison for malformed claims: all correct. Being in `public` is fine: it only ever answers about the caller's own token.
+- **Ada's question, `auth.sessions.not_after`: yes, add `and (s.not_after is null or s.not_after > now())`, but only after the T-SESS-1 run confirms the column exists** on hosted Supabase. A `language sql` body is checked at creation, so a missing column fails the migration loudly, not silently. On Free the column is null and changes nothing; on Pro with a time-box it stops a timed-out session that still has its row. It is defence in depth: A3/A7 (12 h from `amr`) stay the gate.
+
+**`data-auth-settings.md`: approved**, with two additions (Ada):
+- a row for **email templates**: every template uses `{{ .RedirectTo }}`, never `{{ .SiteURL }}` (A47);
+- a row for **Secure email change** ON (confirmation on both the old and new address), so a stolen session can't move the admin account's email.
+
+**`docs/design/flows/auth.md` §11: approved for security.** Answers:
+- **Q9** (owner creates the console account in the dashboard, auto-confirmed): meets A32. Before promotion, the owner completes one password reset from the console origin. That proves the mailbox and that the reset link lands on the console origin (A47).
+- **Q10** Google on the console: **off.** Then remove the console host from the Google client's authorized origins (deployment §5).
+- **Q11** setup screen before the role: **accepted.** Enrolling TOTP on one's own account harms no one and reveals nothing. Condition: the server is role-blind before `aal2` (A49), so a non-admin sees S9 only after the code, as the spec wants.
+- **Q12** TOTP before a password change or reset: **on the console origin the order is C2 → C4 → C1c**, whatever Supabase enforces. After a successful change, call `signOut({ scope: "others" })`, then the local sign-out the spec already has. Whether Supabase itself refuses `updateUser({ password })` at `aal1` for an account with a verified factor is unverified: T-MFA-5.
+- **Q13** recovery: a second TOTP authenticator enrolled from an `aal2` session on a separate device; the setup key kept offline, **not** in the same password manager that holds the console password (one vault would then hold both factors). Break-glass: the owner removes the factor in the Supabase dashboard, whose own login must have 2-step verification. Any factor change raises the A11 banner. Iris writes this in `docs/auth/`.
+- **Q14** banner: the acknowledgement is an audit event (user id, time, factor ids); a new change raises it again; it does **not** clear after an Approve. The factor list must come from the server (a definer RPC answering only for `auth.uid()`, owner Ada) because a client-side `listFactors()` can be suppressed by whoever holds the session. Until that RPC exists the banner is UX only; A11 is not a veto condition.
+- **Q15** settled by T-MFA-2; the password + code fallback is acceptable.
+- **Q16** draft in `sessionStorage`: **accepted.** Only the owner's own unsent text; never agent output or proposal content; cleared on voluntary log out, on "Use a different account" and when the tab closes.
+- **Q17** idle limit: **adopt it as a client-side timer**: after 30 minutes with no pointer, key, scroll or focus event (polling does not count), call `signOut({ scope: "local" })`. That revokes this session on the server, so the liveness RPC then refuses it. No Blobs state needed. It stays a *should* (A4), not a veto.
+- **Q18** Turnstile in a non-interactive mode, only on the console's sign-in document (A15).
+
+**`docs/deployment-netlify.md`:**
+- **Option A vs B:** Option A. Under Option B the main site still serves the console's sign-in page, so a phishing link or a mistake signs the admin in on the main origin (V1) unless the 404 rule works; it is unverified. B is acceptable only with `curl` proof of the 404 on every console path before go-live (A45).
+- **Per-site env vars:** the tables are right. Add A48 (production-context-only secrets, `NPM_FLAGS=--ignore-scripts`).
+- **Console CSP:** approved as written; add `object-src 'none'`. `img-src data:` is needed for Supabase's TOTP QR code. `no-store` on the vendored `supabase-js`: accepted (a re-download per visit is cheap).
+- **COOP `same-origin`:** approved; it also means sign-in is redirect-only, which fits Q10.
+- **Callback `Referrer-Policy: no-referrer`:** approved. If Netlify merges two values into one header, browsers apply the last valid token, which is `no-referrer`; also add `<meta name="referrer" content="no-referrer">` to the callback page.
+- **Rate-limit allocation:** approved (main: `/api/chat` and one money-spending endpoint; console: run and chat; Approve and polling with in-code counters).
+- **Deploy-preview redirect pattern on the dev project:** approved for the **dev project only**, which must hold synthetic data and no real addresses. The `*` form is narrower than Supabase's `**--` example and can't cross a dot.
+- **`ignore` command:** add `package.json` and `package-lock.json` to the watched paths, and prove that a manual "Trigger deploy" after an env change is **not** skipped (T-KILL-2). If it is skipped, the kill switch in A21 step 3 silently does nothing.
+- **Checklist step 23** must run Ada's guarded block (`data-profiles.md` §4), not the bare `update` it shows.
+- Step 4 "ES256 or RS256": either asymmetric algorithm meets A22; the docs say ES256 because it is Supabase's default.
+
+**`docs/04-agent-console.md` §4, §6, §7.2-7.5: does the deny-list meet V6? Not yet.** It meets the letter of N5 for the auth client config and the main callback, but four gaps remain (A41-A43) and the content hash from R7 is missing from §6 (A44). §4 and §7.5 are fine.
+
+**D10-D14: approved.** Two wording notes for the orchestrator: D12's "refuses any role change not made as `postgres`" should read "refuses a role change by a client role (`anon`, `authenticated`)", as Ada's trigger does; D12 should point to Ada's guarded promotion block rather than a bare `update`.
+
+**Skills and knowledge.**
+- `function-auth-guard`, `web-security`, `security-testing`, `supabase-data-auth`: approved with the fixes in 17.5.
+- `agent-security`: the never-writable list must be updated to A41-A43.
+- `secrets-management`: line 11 must drop the "Functions scope only" promise (F5).
+- `supabase-auth-flows`: the template lines must switch to `{{ .RedirectTo }}` (A47).
+- **`knowledge/security-expert/examples/01-path-allow-list` (Otto's rewrite): F2 and F3 are closed.** It still allows `site/console/*.css` and `supabase/migrations/`, which A41 and A42 now refuse; Otto updates the example and its tests.
+- **Wrapper form `requireConsoleAdmin(handler, { approve })`: accepted, and it becomes the canonical form.** It is safer than `(req, …)`: the handler can't run unless the guard passes, so there is no return value to forget. Conditions: T-GUARD-1 checks that each console file's default export is the return value of `requireConsoleAdmin(...)` (and `publicRoute(...)` only for the config file), and that the approve and run functions pass `{ approve: true }` literally where needed. ADR §4, `04` lines 46 and 127, and the skill's table switch to this one form (F7a).
+
+**Pro photo signed URLs, now signed by the caller: still held.** Signing as the caller removes the secret key, which was the V4 problem. The privacy problem is unchanged: the same Storage SELECT policy that lets the function sign for 300 s lets the pro's own client call `createSignedUrl` with any expiry, and a signed URL can't be revoked one by one. Three ways to lift the hold, owner's choice with my review:
+1. pros fetch with authenticated `download()` and the app never shows them a URL, and the owner accepts in writing that a pro can still mint a long URL while the quote is active (it is equivalent to saving the photo, which a pro can always do);
+2. a per-quote copy of the photos that is deleted when the quote ends, which kills any URL;
+3. a verified Supabase maximum on signed-URL lifetime.
+
+### 17.5 New rules (A41-A51) and remaining fixes with owners
+
+| Rule | Sev | Where | Exploit | Fix | Owner |
+|---|---|---|---|---|---|
+| **A41** | medium | `04` §7.2 line 162 ("`site/console/*.css` (styles only)"); `agent-security` line 19; allow-list example line 10 | An injected agent proposes console CSS that hides lines or files of later diffs (`display:none` on removed lines, `.file:nth-child(n+2)`). The owner then approves something different from what the diff shows, defeating R7. | Nothing under `site/console/**` or `console-site/**` is console-writable, CSS included. Theme changes go through Claude Code like the rest of the console. **This replaces my earlier allowance.** | agent-console-engineer + orchestrator (`04`), agent-builder (skill, example) |
+| **A42** | high (production) | `04` §7.3 line 174; example line 21 | Migrations run as `postgres`. A regex can't see `execute 'upd'||'ate public.pro'||'files …'`, `alter table public.chores disable row level security`, `create view public.x as select * from public.chores` (views bypass RLS by default), or a new table without RLS. Any of these exposes every household or grants `super_admin`. `04` §7.3 and the example also disagree (the example screens `policy` and `trigger`, `04` doesn't). | `supabase/**` is never console-writable. Every migration already needs my review (`supabase-data-auth`), so the console path adds risk and saves nothing. Remove `supabase/migrations/**` from the allowed column. | agent-console-engineer + orchestrator (`04`), agent-builder (skill, example) |
+| **A43** | medium | `04` §7.2 allowed column (`docs/**`), never column | (a) `site/app/reset/**` (where `supabase-auth-flows` puts the recovery page, which consumes the recovery `token_hash`) is writable; only `site/app/auth/**` is denied. (b) `docs/**` is writable, including documents the owner executes or follows with privileged access: `docs/api/data-profiles.md` (SQL the owner runs as `postgres`), `docs/api/data-auth-settings.md`, `docs/auth/**` (TOTP recovery runbooks), `docs/deployment-netlify.md` (which site gets the GitHub token), plus `docs/adr/**`, `docs/qa/**` (gate verdicts) and `docs/expert-roster.md` (ownership map), which agents read as orders. (c) Nothing states that console functions may import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned dependencies. | Add to never-writable: `site/app/reset/**` (or move the page under `site/app/auth/`), `docs/api/**`, `docs/auth/**`, `docs/adr/**`, `docs/qa/**`, `docs/deployment-netlify.md`, `docs/04-agent-console.md`, `docs/03-architecture.md`, `docs/expert-roster.md`, `knowledge/**` (explicitly), `tests/auth/**`, `tests/security/**`, any `netlify.toml`, `_headers` or `_redirects` at any depth. Static test: console functions import nothing else from `netlify/lib/`. | agent-console-engineer + orchestrator (`04`), agent-builder (skill, example), qa-engineer (test) |
+| **A44** | high (production) | `04` §6 lines 121-128 | If a stored proposal can change after the owner opened it (an agent run updating a pending proposal, a Blobs write bug), the owner approves v1 and the server commits v2. | Proposals are immutable after `propose_change` (a revision is a new id). The page computes SHA-256 over the canonical proposal JSON it rendered and sends `{ id, sha256 }`; Approve recomputes over the stored proposal and returns 409 on a mismatch. Restores R7. | agent-console-engineer, orchestrator (`04` §6) |
+| **A45** | medium | deployment §2.3 | Option B serves the console's sign-in page on the main origin unless an unverified 404 rule works: the admin session can then exist on the main origin (V1). | Option A. If the owner picks B: `curl` proof that every `/console/*` path is 404 on the main site, recorded before go-live. | owner (choice), netlify-engineer, software-architect (ADR §6 wording) |
+| **A46** | medium | ADR §6, `function-auth-guard`, deployment §3 | Every Netlify deploy keeps a permanent URL (`<deploy-id>--<site>.netlify.app`) that serves that deploy's functions with the env values fixed at its deploy time. After the owner unsets `CONSOLE_ENABLED` and redeploys, old permalinks still answer with `CONSOLE_ENABLED = "true"`. | `requireConsoleAdmin` and the config endpoint first return 404 unless the request host equals the host of `process.env.URL` (`localhost:8888` only when `CONTEXT=dev`), then check `CONSOLE_ENABLED`. Runbook A21: token revocation is step 2. **Unverified:** that function invocations on permalinks use that deploy's env snapshot; T-KILL-3 settles it, and the rule stays either way. | supabase-auth-engineer (guard), agent-builder (skill), netlify-engineer (runbook) |
+| **A47** | high (V1 path) | `supabase-auth-flows` lines 29 and 32 (`{{ .SiteURL }}/app/...`) | Templates hard-code the main origin. A console password reset or confirmation link then opens `/app/reset/` on the main origin and creates the admin's recovery session in main-origin storage. | Every template uses `{{ .RedirectTo }}`; every `signUp`, `resetPasswordForEmail` and `signInWithOtp` call passes `emailRedirectTo` or `redirectTo` for its own origin's exact page; the production allow-list keeps only those exact URLs. Test T-OAUTH-4. | agent-builder (skill), supabase-auth-engineer (runbook, `docs/api/auth.md`), data-auth-engineer (settings row) |
+| **A48** | medium | deployment §3.1 line 78; `secrets-management` line 11; `03-architecture.md` line 150; `04` line 153 | On Free, every variable is visible to the build. A fork pull request's deploy preview runs the PR's own `netlify.toml` (it can set a build command) and the PR's `package.json` install scripts. Any secret with a value in the Deploy Previews or Branch deploys context can be printed to the build log or sent out. | Every secret on both sites has a **Production-context value only** (previews and branches unset), checked at each env change. Set `NPM_FLAGS=--ignore-scripts` on both sites. Check Netlify's sensitive-variable policy for fork PRs and set it to require approval (unverified on Free). Fix the three "Functions scope only" lines (F5). | netlify-engineer, owner (dashboard), agent-builder (skill), software-architect (03), orchestrator (04) |
+| **A49** | low | guard example lines 74-77; skill "The extra code appears only after a valid `super_admin` identity is proven" | Role is checked before `aal`, so an `aal1` caller learns whether the account is admin (`mfa_required` vs plain 403), and a non-admin sees S9 before the code, against the flow spec §11.9 item 4. | In the console guard, check `aal === "aal2"` right after the claims and before the role read: any `aal1` caller gets 403 `mfa_required`. Update the test that asserts the order. | supabase-auth-engineer (example), agent-builder (skill) |
+| **A50** | low | 04 §2, `netlify-functions` | Netlify headers rules don't apply to function responses. | Every console function response carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`; one helper in `netlify/lib/console/`. | agent-console-engineer |
+| **A51** | low | guard example line 111; ADR §9 | (a) `secret.length < 32` counts characters, so 32 hex characters (16 bytes) pass. (b) ADR §9's database-to-Netlify bullet doesn't say idempotent, so a request replayed within 5 min sends a push twice. (c) The `pg_net` target URL must not be a deploy URL. | (a) Require 64 hex characters (32 bytes) or 43+ base64url. (b) Add "idempotent by reminder id" to ADR §9. (c) The SQL holds the canonical main host, `https` only. | supabase-auth-engineer (example), software-architect (ADR) |
+
+Other fixes (low):
+
+| # | Where | Fix | Owner |
+|---|---|---|---|
+| F7a | ADR §4 line 66, `04` lines 46 and 127, `function-auth-guard` line 17 | One form: `requireConsoleAdmin(handler, { approve })` | software-architect, orchestrator, agent-builder |
+| F7b | `function-auth-guard` line 33 | `session_is_live` is now defined (`data-profiles.md` §10), not a placeholder | agent-builder |
+| F7c | deployment §4.1 (`/app/auth/confirm`, no trailing slash, console at root) vs `supabase-auth-flows` (`/app/auth/callback/`, `/app/reset/`, `/console/auth/callback/`) | One list of exact callback URLs, decided after Option A/B; exact-match redirect URLs fail on a missing slash, and the tempting fix is a wildcard (V5) | supabase-auth-engineer (source), netlify-engineer (copy) |
+| F7d | ADR §4 line 64 "403 or 503" | Single 403 for any lookup failure, 500 for misconfiguration (skill wins) | software-architect |
+| F7e | `knowledge/security-expert/docs/03` and `06` call the token `GITHUB_TOKEN` and say "Functions scope where the plan allows" | `CONSOLE_GITHUB_TOKEN`, console site only, production context only (A48) | agent-builder |
+| F7f | `supabase-data-auth` line 19: `is_member` uses `set search_path = public`, in `public`, execute not revoked | `search_path = ''`, schema-qualified names, `revoke execute … from public, anon` (A31) | agent-builder |
+| F7g | `data-profiles.md` cites "ADR 0002 section 3 step 5" for the liveness RPC | ADR §4 step 4 | data-auth-engineer |
+| L1 | Guard test fixtures contain literal `sb_secret_dummy…` | Build the dummy at runtime (as the secret-scan test does), so a repo-wide `sb_secret_` check stays clean | agent-builder |
+| L2 | `.gitignore` has `.env` only | `.env*` with `!.env.example` | orchestrator |
+| L3 | `docs/deployment-netlify.md` §5 lists the console host as a Google origin | Drop it if Q10 stays off | netlify-engineer |
+| L4 | `CONSOLE_ENABLED` check not in the guard example | Put the host check (A46) and `CONSOLE_ENABLED` inside `requireConsoleAdmin`, first, so no console function can forget them | supabase-auth-engineer |
+
+### 17.6 Tests to add (qa-engineer)
+
+| ID | Test |
+|---|---|
+| T-MFA-5 | `updateUser({ password })` from an `aal1` session of an account with a verified TOTP: record whether Supabase refuses it. Console reset flow runs C4 before C1c either way; other sessions are gone after the change. |
+| T-OAUTH-4 | A password reset requested on the console origin emails a link whose host is the console host; same for the app. |
+| T-KILL-2 | Unset `CONSOLE_ENABLED`, use "Trigger deploy": the build is not skipped by `ignore`, and every console function returns 404. |
+| T-KILL-3 | A console function called on an older deploy's permalink host returns 404 (A46). |
+| T-APPROVE-HASH | Approve with a hash that doesn't match the stored proposal → 409, no GitHub call; editing a pending proposal is impossible (A44). |
+| T-PATH-2 | Path fuzz adds `site/console/x.css`, `console-site/x.css`, `supabase/migrations/x.sql`, `site/app/reset/index.html`, `docs/api/data-profiles.md`, `docs/auth/x.md`, `docs/qa/x.md`, `knowledge/x.md`, `site/app/netlify.toml`: all refused at `propose_change` and at Approve. |
+| T-ENV-1 | For each secret on both sites, the Deploy Previews and Branch deploys values are empty (dashboard or `netlify env:list --context deploy-preview`). |
+| T-GUARD-2 | Static: console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages; the config endpoint is the only `publicRoute` on the console site and returns exactly two keys. |
+
+## Handoff (T10)
+
+Status: done (design review). Changed: `docs/security/auth-and-console-review.md` only (verdict lines, A21 order, this section). No commit, no push.
