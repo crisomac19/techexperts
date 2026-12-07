@@ -109,7 +109,7 @@ Consequences:
 - Netlify Blobs is fine for console jobs, proposals and counters. App data (jobs, photos, quotes) belongs in Supabase Postgres, where it can be queried and protected by RLS.
 - Two sites means two sets of env vars, two Blobs namespaces (console data lives on the console site) and two deploys. An Approve commit to `main` redeploys every Git-linked site. **Unverified:** whether the Free plan's limits (2 rate-limit rules, 125,000 invocations, bandwidth) apply per site or per team; netlify-engineer to check.
 
-## 4. Repo layout (proposed)
+## 4. Repo layout (Option A, accepted 2026-12-07)
 
 ```
 site/
@@ -303,8 +303,8 @@ This replaces the earlier `reminders-tick` Netlify scheduled function, which nee
 
 - **Free plan:** 500 MB database per project, 2 free projects, 50,000 monthly active users, unlimited API requests. **Projects pause after 1 week of low activity**; paused projects can be restored for up to a year. **Pro** ($25/month) never pauses ([Supabase pricing](https://supabase.com/pricing), [Project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)).
 - Consequence: a paused project stops sign-in, every function's role check and the reminder cron. Use Pro before any real household uses it, or keep test activity going.
-- **Sessions on Free never expire on their own;** time-box and inactivity timeouts are Pro features ([Sessions](https://supabase.com/docs/guides/auth/sessions)). The console enforces its own 12-hour limit from `amr`. **Leaked-password protection** is also Pro only ([Password security](https://supabase.com/docs/guides/auth/password-security)). When to move to Pro is an open owner question (ADR 0002).
-- **Two projects:** production, and a test-only project for deploy previews and local development (the Free plan's 2 projects).
+- **Sessions on Free never expire on their own;** time-box and inactivity timeouts are Pro features ([Sessions](https://supabase.com/docs/guides/auth/sessions)). The console enforces its own 12-hour limit from `amr`. **Leaked-password protection** is also Pro only ([Password security](https://supabase.com/docs/guides/auth/password-security)). The owner decided to move to Pro before any real household signs up (ADR 0002, owner answers).
+- **Two projects:** production, and a test-only project for deploy previews and local development (the Free plan's 2 projects). Both in the same region as the Netlify Functions; the owner confirms the exact value in both dashboards.
 - **Auth email:** the built-in SMTP sends only to project team members, at 2 emails per hour. Custom SMTP (Resend) is required before anyone outside the team signs up or resets a password ([Custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)).
 - **Token verification:** use asymmetric JWT signing keys, so `getClaims()` verifies locally. `GET /auth/v1/user` (what `getUser()` calls) is limited to 30 requests per 5 minutes **per IP**, and all functions share Netlify's IPs ([Signing keys](https://supabase.com/docs/guides/auth/signing-keys), [Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)).
 - RLS on every table from day one, with a test that a second user can't read the first user's data (build-plan rule 3).
@@ -329,7 +329,7 @@ G1 requires all of the following:
 - **MFA:** the `super_admin` account has a verified TOTP factor; `aal1` gets 403 on console endpoints; Approve with a TOTP older than 5 minutes gets 403 (T-MFA-1, T-MFA-2); a console reset link lands on the console host (T-OAUTH-4).
 - **No secret key anywhere:** no Supabase secret or `service_role` key exists in the repo, the Netlify env vars or the browser (scan passes).
 - **profiles and roles:** the profiles RLS tests pass, including "user can't change own role".
-- **Guard tests** (one per endpoint class): an anonymous call gets 401; an expired, forged, wrong-`iss`/`aud` or anonymous-user token gets 401; a `user` calling `/api/console/*` gets 403; a demoted `super_admin` gets 403 on the next request; a signed-out token gets 401 on console endpoints. The full list is the security review's §15.
+- **Guard tests** (one per endpoint class): an anonymous call gets 401; an expired, forged, wrong-`iss`/`aud` or anonymous-user token gets 401; a `user` calling `/api/console/*` gets 403; an `aal1` `super_admin` gets 403 `mfa_required` without the role being read; a demoted `super_admin` gets 403 on the next request; a signed-out token gets 401 on console endpoints; a console call on the wrong host or with `CONSOLE_ENABLED` unset gets 404; every function's default export is a guard wrapper (T-GUARD-1). The full list is the security review's §15.
 - **Tables and storage:** all tables exist with RLS, the two-user RLS test passes, and the photo bucket is private.
 - **Public config:** `/api/public-config` returns no secrets.
 - **API notes:** written in `docs/api/`.
