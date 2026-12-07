@@ -175,6 +175,7 @@ Every skill has exactly one primary owner (S29 is split between design and testi
   4. QA runs axe and the device checks.
 - **Liquid Glass and the brand.** Sable's Apple-style glass look must use Hearthlist's tokens and pass WCAG 2.2 AA contrast. Text never sits directly on a translucent layer without a solid or high-opacity backing, and a reduced-transparency fallback is required.
 - **Improving the team.** After each phase gate, the agent-builder reviews where agents struggled (rejected proposals, failed tests, missed rules) and proposes prompt changes. The owner approves them like any other commit.
+- **Knowledge per agent.** Each agent has `knowledge/<agent-name>/` with `docs/` (notes from the official documentation, each with its source link) and `examples/` (2–3 worked examples, run-tested where possible). Every agent file says to read it first and prefer it over memory ("Before you answer"). The agent-builder keeps it current; `knowledge/agent-builder/examples/01-team-lint/` checks every agent has it.
 - **Shared rules for every agent's prompt.** `CLAUDE.md`, plus the build plan's "Rules for all agents", go into every agent file.
 
 ## Sources

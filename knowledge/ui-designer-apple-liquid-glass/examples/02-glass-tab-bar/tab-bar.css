@@ -1,0 +1,51 @@
+/* Hearthlist floating tab bar: HIG "regular" Liquid Glass translated to CSS.
+   Glass only on navigation chrome (HIG: never in the content layer). */
+:root {
+  --glass-surface: rgb(244 246 248 / 0.72);   /* lightGray @ 72% - see example 01 */
+  --glass-text: #0F1E33;
+  --glass-border: rgb(255 255 255 / 0.6);
+  --glass-active: #2A6F7F;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --glass-surface: rgb(30 58 95 / 0.78); --glass-text: #F4F6F8; --glass-border: rgb(255 255 255 / 0.14); --glass-active: #8CCB9B; }
+}
+
+.tab-bar {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-radius: 28px;
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: inset 0 0 0 1px var(--glass-border), 0 8px 24px rgb(15 30 51 / 0.18);
+  transition: transform 200ms ease-out;
+}
+.tab-bar a {
+  min-height: 44px; min-width: 44px; /* HIG iOS default control size */
+  display: grid; place-items: center; gap: 2px; padding: 6px 0;
+  color: var(--glass-text); font: 600 0.6875rem/1.2 Inter, system-ui, sans-serif; /* 11px: HIG minimum */
+  text-decoration: none; border-radius: 22px;
+}
+.tab-bar a[aria-current="page"] { color: var(--glass-active); }
+.tab-bar a:focus-visible { outline: 3px solid #F2C46D; outline-offset: -3px; }
+
+/* Fallbacks: no backdrop-filter, Reduce Transparency, Increase Contrast -> opaque, solid border */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tab-bar { background: #F4F6F8; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .tab-bar { background: #F4F6F8; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .tab-bar { background: #FFFFFF; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: inset 0 0 0 2px #0F1E33; }
+}
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  .tab-bar { background: #0F1E33; box-shadow: inset 0 0 0 2px #F4F6F8; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-bar { transition: none; }
+}

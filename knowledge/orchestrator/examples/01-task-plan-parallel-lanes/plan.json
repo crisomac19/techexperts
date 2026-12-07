@@ -1,0 +1,22 @@
+{
+  "goal": "Phase G1: backend and auth (sign-in, households, chores with RLS, private photo bucket)",
+  "decisions": ["D1 PWA on Netlify, Functions only", "Supabase for data and auth", "D5 Netlify Free"],
+  "tasks": [
+    { "id": "T1", "owner": "software-architect", "task": "ADR: auth method (email magic link vs passkeys) and session handling in the PWA",
+      "writes": ["docs/adr/0002-auth-method.md"], "doneWhen": ["ADR passes check-adr", "owner accepted or rejected"], "dependsOn": [], "reviewers": ["security-expert"] },
+    { "id": "T2", "owner": "ux-designer-apple-hig", "task": "Flow spec: sign in, create or join a household",
+      "writes": ["docs/design/flows/sign-in-and-household.md"], "doneWhen": ["every screen state and error copy listed"], "dependsOn": [], "reviewers": ["ui-designer-apple-liquid-glass"] },
+    { "id": "T3", "owner": "data-auth-engineer", "task": "Migration: households, members, chores, jobs, chore-photos policies",
+      "writes": ["supabase/migrations/0001_households.sql"], "doneWhen": ["supabase db reset applies cleanly"], "dependsOn": ["T1"], "reviewers": ["security-expert"] },
+    { "id": "T4", "owner": "qa-engineer", "task": "RLS tests: two users, a pro, signed-out, storage paths",
+      "writes": ["supabase/tests/households_rls_test.sql"], "doneWhen": ["supabase test db green", "fails when a policy is loosened"], "dependsOn": ["T3"], "reviewers": ["security-expert"] },
+    { "id": "T5", "owner": "mobile-pwa-expert", "task": "Sign-in and household screens wired to Supabase auth",
+      "writes": ["site/app/signin.html", "site/app/js/signin.js"], "doneWhen": ["e2e sign-in passes on iphone and android projects", "axe clean"], "dependsOn": ["T1", "T2"], "reviewers": ["qa-engineer", "ux-designer-apple-hig", "security-expert"] },
+    { "id": "T6", "owner": "data-auth-engineer", "task": "Data module: typed queries for households and chores",
+      "writes": ["site/app/js/data/households.js"], "doneWhen": ["unit tests with a mocked client pass"], "dependsOn": ["T3"], "reviewers": ["qa-engineer"] },
+    { "id": "T7", "owner": "netlify-engineer", "task": "Headers for /app/: CSP allowing the Supabase project URL only",
+      "writes": ["netlify.toml"], "doneWhen": ["check_netlify_toml.py passes", "no console CSP errors on sign-in"], "dependsOn": ["T1"], "reviewers": ["security-expert"] },
+    { "id": "T8", "owner": "security-expert", "task": "G1 security review: RLS, keys in front end, headers",
+      "writes": ["docs/security/g1-review.md"], "doneWhen": ["no open high findings"], "dependsOn": ["T4", "T5", "T6", "T7"], "reviewers": [] }
+  ]
+}

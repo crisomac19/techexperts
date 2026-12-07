@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Jobs · Hearthlist</title>
+  <style>
+    :root { color-scheme: light dark; --bg: #F4F6F8; --text: #0F1E33; --muted: #5B6675; --primary: #2A6F7F; --surface: #FFFFFF; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0F1E33; --text: #F4F6F8; --muted: #C9D1DB; --primary: #8CCB9B; --surface: #1E3A5F; } }
+    body { margin: 0; font: 17px/1.4 Inter, system-ui, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 96px; }
+    main { padding: 16px; }
+    li { background: var(--surface); border-radius: 12px; padding: 12px; margin: 0 0 12px; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    ul { padding: 0; }
+    .meta { color: var(--muted); font-size: 15px; }
+    button { min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: 22px; border: 0; background: var(--primary); color: #fff; font: inherit; }
+    @media (prefers-color-scheme: dark) { button { color: #0F1E33; } }
+    button:focus-visible, a:focus-visible { outline: 3px solid #F2C46D; outline-offset: 2px; }
+    nav { position: fixed; inset: auto 0 0 0; height: 72px; display: flex; justify-content: space-around; align-items: center; background: var(--surface); }
+    nav a { color: var(--text); min-height: 44px; min-width: 44px; display: grid; place-items: center; }
+    main :focus { scroll-margin-bottom: 96px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Jobs</h1>
+    <p id="status" role="status" aria-live="polite">Loading jobs…</p>
+    <ul id="jobs" aria-label="Open jobs"></ul>
+  </main>
+  <nav aria-label="Main"><a href="#" aria-current="page">Jobs</a><a href="#">Home</a><a href="#">Pros</a></nav>
+  <script type="module">
+    const res = await fetch("https://demo.supabase.co/rest/v1/jobs?select=id,title,due_on,assignee&status=eq.open");
+    const jobs = res.ok ? await res.json() : [];
+    const ul = document.getElementById("jobs");
+    for (const j of jobs) {
+      const li = document.createElement("li");
+      li.innerHTML = `<div><div>${j.title}</div><div class="meta">Due ${j.due_on} · ${j.assignee}</div></div>`;
+      const b = document.createElement("button");
+      b.textContent = "Mark done";
+      b.setAttribute("aria-label", `Mark done: ${j.title}`);
+      b.onclick = () => { li.remove(); document.getElementById("status").textContent = `${j.title} marked done.`; };
+      li.append(b); ul.append(li);
+    }
+    document.getElementById("status").textContent = res.ok ? `${jobs.length} open jobs` : "Couldn't load jobs. Pull to retry.";
+  </script>
+</body>
+</html>

@@ -12,6 +12,7 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | [chore-app-agent-build-plan.md](chore-app-agent-build-plan.md) | The owner's plan: APIs (from the [Vibe Coding API Directory](https://mcp-api.netlify.app/)), five agents, four phases, data model, rules for all agents |
 | [deployment-netlify.md](deployment-netlify.md) | How this repo deploys to Netlify today (manual deploys, env vars, the chat function) |
 | [decisions.md](decisions.md) | **Owner decisions** every agent follows (Supabase, Netlify Free plan, Approve straight to `main`, fine-grained token, no rip-current proxy) and the questions still open |
+| [expert-roster.md](expert-roster.md) and [../knowledge/README.md](../knowledge/README.md) | The agent team, and each agent's knowledge folder (official-doc notes with sources, run-tested examples) |
 
 ## Research set
 
