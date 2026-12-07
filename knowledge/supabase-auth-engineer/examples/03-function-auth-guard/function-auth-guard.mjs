@@ -5,7 +5,7 @@
 //   requireConsoleAdmin(h, { approve }) console endpoints, the canonical wrapper form (Vera F7a; requireRole("super_admin", h, opts) is the same guard).
 //                                 In this order: 404 unless the request host is this site's own host and CONSOLE_ENABLED === "true" (A46, L4);
 //                                 Sec-Fetch-Site and Origin 403 (A54); Bearer token 401; aal2 (403 mfa_required, before the role is read, A49); role super_admin 403;
-//                                 the caller's sub must be in CONSOLE_ADMIN_USER_IDS, empty or unset = 403 (A33, fail closed); no oauth in amr (403, A53);
+//                                 the caller's sub must be in CONSOLE_ADMIN_USER_IDS (UUIDs), empty, unset or no valid UUID = 403 (A33, fail closed); newest primary amr must be password, not oauth (403, A53);
 //                                 a 12 h limit from the primary password sign-in; a session-liveness RPC (401), on every request. { approve: true } adds a TOTP
 //                                 verified at most 5 minutes ago and one getUser() call (Vera A5-A9, A24).
 //   publicRoute(h, { console: true }) the one public console route, GET /api/console/config: same 404 gate first.
@@ -66,7 +66,9 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
   };
   const requestOk = (req) => fetchSiteOk(req) && originOk(req);
   // A33: comma-separated super_admin ids in CONSOLE_ADMIN_USER_IDS (Production context). Unset, empty or only commas = nobody (fail closed).
-  const adminIds = () => new Set(String(env.CONSOLE_ADMIN_USER_IDS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+  // Entries that are not UUIDs are ignored, so a typo cannot widen access; no valid entry = nobody (docs/api/auth.md §4.2 step 8).
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const adminIds = () => new Set(String(env.CONSOLE_ADMIN_USER_IDS ?? "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => UUID.test(x)));
   const mk = (url, key, jwt) => createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
     ...(jwt ? { global: { headers: { Authorization: `Bearer ${jwt}` } } } : {}),
@@ -117,9 +119,11 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         if (isConsole && !adminIds().has(String(userId).toLowerCase())) return FORBIDDEN();
 
         if (isConsole) {
-          // A53: a Google (oauth) sign-in can never open the console, even with a TOTP; the console account is password plus TOTP only.
-          if ((Array.isArray(c.amr) ? c.amr : []).some((e) => e?.method === "oauth")) return FORBIDDEN("oauth_not_allowed");
-          if (now() - latest(c.amr, ["password"]) > MAX_SESSION_AGE_S) return FORBIDDEN("session_too_old"); // A3, A7
+          // A53 and A3/A7 (auth.md §4.2 step 9): the newest amr entry that is password or oauth is the primary sign-in. It must be password
+          // (oauth, or no such entry, is a plain 403; a tie goes to the refusal), and under 12 h old (session_too_old).
+          const pw = latest(c.amr, ["password"]), oa = latest(c.amr, ["oauth"]);
+          if (pw === 0 || oa >= pw) return FORBIDDEN();
+          if (now() - pw > MAX_SESSION_AGE_S) return FORBIDDEN("session_too_old");
           const { data: live, error: liveError } = await db.rpc(LIVENESS_RPC);                      // A24, every request
           if (liveError || live !== true) return UNAUTHORIZED();                                    // signed out or unknown
           if (approve) {

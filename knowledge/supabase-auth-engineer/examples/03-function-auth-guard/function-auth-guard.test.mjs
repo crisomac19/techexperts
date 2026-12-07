@@ -9,33 +9,37 @@ const URL_ = "https://abc.supabase.co", PUB = "sb_publishable_dummy_for_tests", 
 const ORIGIN = "https://console.hearthlist.example";
 const NOW = 1_800_000_000;
 const HOOK = "ab12".repeat(16); // 64 hex characters (A51a)
+const ADMIN = "11111111-1111-4111-8111-111111111111", USER = "22222222-2222-4222-8222-222222222222";
 const base = { iss: `${URL_}/auth/v1`, aud: "authenticated", role: "authenticated", is_anonymous: false, exp: NOW + 3000, aal: "aal2", session_id: "s-1" };
 const amr = (password = NOW - 600, totp = NOW - 60) => [{ method: "totp", timestamp: totp }, { method: "password", timestamp: password }];
 const TOKENS = { // token -> claims, standing in for the project's signing keys
-  "tok-admin-aaaaaaaa": { ...base, sub: "u-admin", amr: amr() },
-  "tok-user-aaaaaaaaa": { ...base, sub: "u-user", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
-  "tok-noprofile-aaaa": { ...base, sub: "u-ghost" },
-  "tok-anon-aaaaaaaaa": { ...base, sub: "u-admin", role: "anon" },
-  "tok-anonuser-aaaaa": { ...base, sub: "u-admin", is_anonymous: true },
-  "tok-wrongiss-aaaaa": { ...base, sub: "u-admin", iss: "https://evil.supabase.co/auth/v1" },
-  "tok-wrongaud-aaaaa": { ...base, sub: "u-admin", aud: "other" },
-  "tok-expired-aaaaaa": { ...base, sub: "u-admin", exp: NOW - 1 },
-  "tok-aal1-admin-aaa": { ...base, sub: "u-admin", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
-  "tok-old-admin-aaaa": { ...base, sub: "u-admin", amr: amr(NOW - 13 * 3600, NOW - 60) },
-  "tok-oauth-admin-aa": { ...base, sub: "u-admin", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
-  "tok-oauth-mixed-aa": { ...base, sub: "u-admin", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 5000 }, { method: "password", timestamp: NOW - 100 }] },
-  "tok-oauth-user-aaa": { ...base, sub: "u-user", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
-  "tok-stale-totp-aaa": { ...base, sub: "u-admin", amr: amr(NOW - 600, NOW - 6 * 60) },
-  "tok-signedout-aaaa": { ...base, sub: "u-admin", session_id: "s-dead", amr: amr() },
-  "tok-userasuser-aaa": { ...base, sub: "u-super2", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
-  "tok-user-aal2-aaaa": { ...base, sub: "u-user", amr: amr() }, // a plain user who somehow holds an aal2 token
+  "tok-admin-aaaaaaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: amr() },
+  "tok-user-aaaaaaaaa": { ...base, sub: "22222222-2222-4222-8222-222222222222", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
+  "tok-noprofile-aaaa": { ...base, sub: "33333333-3333-4333-8333-333333333333" },
+  "tok-anon-aaaaaaaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", role: "anon" },
+  "tok-anonuser-aaaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", is_anonymous: true },
+  "tok-wrongiss-aaaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", iss: "https://evil.supabase.co/auth/v1" },
+  "tok-wrongaud-aaaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", aud: "other" },
+  "tok-expired-aaaaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", exp: NOW - 1 },
+  "tok-aal1-admin-aaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
+  "tok-old-admin-aaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: amr(NOW - 13 * 3600, NOW - 60) },
+  "tok-oauth-admin-aa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
+  "tok-oauth-mixed-aa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 5000 }, { method: "password", timestamp: NOW - 100 }] },
+  "tok-legacy-id-aaaa": { ...base, sub: "legacy-id", amr: amr() }, // a super_admin whose id is not a UUID
+  "tok-oauth-tie-aaaa": { ...base, sub: ADMIN, amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }, { method: "password", timestamp: NOW - 100 }] },
+  "tok-totp-only-aaaa": { ...base, sub: ADMIN, amr: [{ method: "totp", timestamp: NOW - 30 }] },
+  "tok-oauth-user-aaa": { ...base, sub: "22222222-2222-4222-8222-222222222222", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
+  "tok-stale-totp-aaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: amr(NOW - 600, NOW - 6 * 60) },
+  "tok-signedout-aaaa": { ...base, sub: "11111111-1111-4111-8111-111111111111", session_id: "s-dead", amr: amr() },
+  "tok-userasuser-aaa": { ...base, sub: "44444444-4444-4444-8444-444444444444", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
+  "tok-user-aal2-aaaa": { ...base, sub: "22222222-2222-4222-8222-222222222222", amr: amr() }, // a plain user who somehow holds an aal2 token
 };
-const PROFILES = { "u-admin": "super_admin", "u-user": "user", "u-super2": "super_admin" };
+const PROFILES = { "legacy-id": "super_admin", "11111111-1111-4111-8111-111111111111": "super_admin", "22222222-2222-4222-8222-222222222222": "user", "44444444-4444-4444-8444-444444444444": "super_admin" };
 
 function harness({ envExtra = {}, publishable = PUB, getClaimsThrows = false, log, roleRows = PROFILES } = {}) {
   const reads = new Set(), clients = [], handlerCalls = [];
   const env = new Proxy({ SUPABASE_URL: URL_, SUPABASE_PUBLISHABLE_KEY: publishable, SUPABASE_SECRET_KEY: SECRET, SUPABASE_HOOK_SECRET: HOOK,
-    URL: ORIGIN, CONSOLE_ENABLED: "true", CONSOLE_ADMIN_USER_IDS: "u-admin", ...envExtra }, {
+    URL: ORIGIN, CONSOLE_ENABLED: "true", CONSOLE_ADMIN_USER_IDS: "11111111-1111-4111-8111-111111111111", ...envExtra }, {
     get: (t, k) => { reads.add(String(k)); return t[k]; },
     ownKeys: (t) => { reads.add("<enumerated>"); return Reflect.ownKeys(t); },
   });
@@ -171,7 +175,7 @@ test("console: role user (at aal2) -> 403; super_admin at aal2 -> 200 with the u
   assert.equal(h.handlerCalls.length, 0);
   const ok = await json(await h.route(req(bearer("tok-admin-aaaaaaaa"))));
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.body.user, { id: "u-admin", role: "super_admin" });
+  assert.deepEqual(ok.body.user, { id: "11111111-1111-4111-8111-111111111111", role: "super_admin" });
 });
 
 test("console: aal is checked before the role (A49): every aal1 caller gets the same 403 mfa_required, and profiles is never read", async () => {
@@ -219,17 +223,22 @@ test("console: the primary password sign-in must be under 12 hours old; a refres
   assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
 });
 
-test("A53: an oauth (Google) sign-in method in amr is refused on the console, also with a fresh TOTP and a recent sign-in; an app route still accepts it", async () => {
+test("A53: the newest password-or-oauth amr entry must be password: oauth is a plain 403 (same body as a wrong role), also with a fresh TOTP; an app route still accepts it", async () => {
   const h = harness();
-  const refused = { status: 403, body: { error: "forbidden", code: "oauth_not_allowed" } };
+  const refused = { status: 403, body: { error: "forbidden" } };
   assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-admin-aa")))), refused);
   assert.deepEqual(await json(await h.approve(req(bearer("tok-oauth-admin-aa")))), refused);
-  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-mixed-aa")))), refused, "a newer password entry does not cancel an oauth entry");
+  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-tie-aaaa")))), refused, "a tie goes to the refusal");
+  assert.deepEqual(await json(await h.route(req(bearer("tok-totp-only-aaaa")))), refused, "no password or oauth entry at all");
   assert.equal(h.handlerCalls.length, 0);
   assert.equal((await h.app(req(bearer("tok-oauth-admin-aa")))).status, 200, "Google sign-in is for the main site");
 });
 
-test("A53: the oauth check comes after the role and the allow-list: a non-admin with oauth in amr learns nothing", async () => {
+test("A53: the same user with a newer password entry after an older oauth one passes (the newest primary method decides)", async () => {
+  assert.equal((await harness().route(req(bearer("tok-oauth-mixed-aa")))).status, 200);
+});
+
+test("A53: the check comes after the role and the allow-list: a non-admin with oauth in amr learns nothing", async () => {
   const h = harness();
   assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-user-aaa")))), { status: 403, body: { error: "forbidden" } });
 });
@@ -247,7 +256,7 @@ test("console: role removed in SQL -> the very next request is 403 (nothing is c
   const rows = { ...PROFILES };
   const h = harness({ roleRows: rows });
   assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
-  rows["u-admin"] = "user";
+  rows["11111111-1111-4111-8111-111111111111"] = "user";
   assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 403);
 });
 
@@ -281,7 +290,7 @@ test("the role is read through a client that carries the caller's token (RLS app
   const [authClient, dbClient] = h.clients;
   assert.equal(authClient.bearer, null);
   assert.equal(dbClient.bearer, "tok-admin-aaaaaaaa");
-  assert.deepEqual(dbClient.queries, [["profiles", "id", "u-admin"]]);
+  assert.deepEqual(dbClient.queries, [["profiles", "id", "11111111-1111-4111-8111-111111111111"]]);
 });
 
 test("publishable key only: user routes read exactly two variables; console routes add only the gate's URL, CONTEXT and CONSOLE_ENABLED, plus CONSOLE_ADMIN_USER_IDS (A33); never a secret", async () => {
@@ -365,17 +374,21 @@ test("requireRole('super_admin') is the same guard as requireConsoleAdmin", asyn
 });
 
 // ---- A33: CONSOLE_ADMIN_USER_IDS --------------------------------------------------------------------------------
-test("A33: the console needs the role AND the caller's sub in CONSOLE_ADMIN_USER_IDS; unset, empty or commas only -> 403 on every console function, fail closed", async () => {
-  for (const ids of [undefined, "", "   ", ",,", " , ", "u-someone-else", "u-adm", "u-admin2"]) {
+test("A33: the console needs the role AND the caller's sub in CONSOLE_ADMIN_USER_IDS; unset, empty, commas only or no valid UUID -> 403 on every console function, fail closed", async () => {
+  for (const ids of [undefined, "", "   ", ",,", " , ", "u-admin", "not-a-uuid", "55555555-5555-4555-8555-555555555555", `${ADMIN}0`, ADMIN.slice(0, -1)]) {
     const h = harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: ids } });
     for (const r of [h.route, h.approve]) assert.deepEqual(await json(await r(req(bearer("tok-admin-aaaaaaaa")))), { status: 403, body: { error: "forbidden" } }, JSON.stringify(ids));
     assert.equal(h.handlerCalls.length, 0, JSON.stringify(ids));
   }
 });
 
-test("A33: the list is comma-separated, trimmed and case-insensitive; an id in the list without the super_admin role is still 403", async () => {
-  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: "u-other, U-ADMIN ,u-x" } }).route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
-  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: "u-user,u-admin" } }).route(req(bearer("tok-user-aal2-aaaa")))).status, 403, "both conditions are needed");
+test("A33: an entry that is not a UUID never matches, even when the token's sub equals it", async () => {
+  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: "legacy-id" } }).route(req(bearer("tok-legacy-id-aaaa")))).status, 403);
+});
+
+test("A33: the list is comma-separated, trimmed and case-insensitive, and entries that are not UUIDs are ignored; an id in the list without the super_admin role is still 403", async () => {
+  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: `oops, ${ADMIN.toUpperCase()} ,55555555-5555-4555-8555-555555555555` } }).route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
+  assert.equal((await harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: `${USER},${ADMIN}` } }).route(req(bearer("tok-user-aal2-aaaa")))).status, 403, "both conditions are needed");
 });
 
 test("A33: the allow-list step is after the role (a wrong role never reads it, an aal1 caller never reaches it), and the config route and app routes ignore it", async () => {
