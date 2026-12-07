@@ -94,15 +94,26 @@ test("A52 (T-PATH-3): site/app/sw.js and any vendor/ folder under site/ are neve
   assert.equal(checkPath("site/app/js/jobs.js").ok, true);
 });
 
-test("A52 (T-PATH-3): a site/ file whose content registers a service worker or calls importScripts( is refused, with spacing and case variants", () => {
+test("A52b (T-PATH-3): site/ content containing serviceWorker, importScripts or respondWith in any form is refused", () => {
   const f = (path, content) => ({ path, content });
-  for (const c of ["navigator.serviceWorker.register('/x.js')", "navigator.serviceWorker . register('/x.js')", "navigator.serviceWorker\n  .register('/x.js')",
-    "NAVIGATOR.SERVICEWORKER.REGISTER('/x.js')", "navigator.serviceWorker['register']('/x.js')", "navigator.serviceWorker[\"register\"]('/x.js')",
-    "importScripts('a.js')", "importScripts ('a.js')", "self.importscripts('a.js')"]) {
+  for (const c of ["navigator.serviceWorker.register('/x.js')", "navigator.serviceWorker . register('/x.js')", "NAVIGATOR.SERVICEWORKER.REGISTER('/x.js')",
+    "navigator.serviceWorker['register']('/x.js')", "navigator.serviceWorker?.register('/x.js')",              // optional chaining
+    "const s = navigator.serviceWorker; s.register('/x.js')", "const { serviceWorker: s } = navigator;",       // aliasing
+    "importScripts('a.js')", "importScripts ('a.js')", "self.importscripts('a.js')",
+    "self.addEventListener('fetch', (e) => e.respondWith(fetch(e.request)))", "e.respondWith (x)", "event.RESPONDWITH(y)"]) {
     assert.match(checkProposal([f("site/app/js/jobs.js", c)]).reason ?? "", /service worker code/, c);
   }
+  // a new worker under another name, with only a fetch handler, is caught by the content check
+  assert.match(checkProposal([f("site/app/x-sw.js", "self.addEventListener('fetch', e => e.respondWith(new Response('owned')));")]).reason, /service worker code/);
   assert.match(checkProposal([f("site/assets/x.js", "importScripts('a.js')")]).reason, /service worker/);
   assert.equal(checkProposal([f("site/app/js/jobs.js", "const note = 'a worker is not used';")]).ok, true);
   assert.equal(checkProposal([f("docs/notes.md", "We call navigator.serviceWorker.register in sw docs.")]).ok, true, "the content check is for site/ only; docs stay prose");
-  assert.equal(FORBIDDEN_CONTENT.length, 2);
+  assert.equal(FORBIDDEN_CONTENT.length, 3);
+});
+
+test("Vera §19 c: site/push/ is never writable (any file, any case)", () => {
+  for (const p of ["site/push/OneSignalSDKWorker.js", "site/push/x.html", "Site/Push/sw.js", "SITE/PUSH/x.js"]) {
+    assert.deepEqual(checkPath(p), { ok: false, reason: "protected path" }, p);
+  }
+  assert.equal(checkPath("site/app/js/pushy.js").ok, true, "only the folder is denied");
 });

@@ -3,7 +3,7 @@
 // Updated 2026-12-07 for docs/security/auth-and-console-review.md §17 (N5, V6, A41 to A43): agents can never touch the auth guard,
 // the browser auth module, the email-link pages, decisions, reviews and the owner's runbooks, ANY console code (CSS included: hidden diff
 // lines defeat the owner's review, A41), or anything under supabase/** (a regex cannot read a migration that runs as postgres, A42).
-// 2026-12-07 (A52, D2, D4): sw.js and any vendor/ folder under site/ are denied; serviceWorker.register and importScripts( are refused in site/ content.
+// 2026-12-07 (A52, A52b, D2, D4, Vera §19): sw.js, site/push/ and any vendor/ folder under site/ are denied; site/ content containing serviceWorker, importScripts or respondWith is refused.
 // Those changes are made in a Claude Code session with security review, never proposed through the console.
 import path from "node:path";
 
@@ -25,11 +25,14 @@ export const DENIED = [
   /^docs\/design\/flows\/auth\.md$/,                        // D4: the safeNext and console-screen rules the auth builder follows
   // A52: a service worker or vendored library could rewrite the denied auth pages from an allowed path
   /^site\/app\/sw\.js$/, /^site\/(.*\/)?vendor\//,
+  /^site\/push\//,                                         // Vera §19 c: push service worker and its scripts (OneSignal worker files live here)
   /^tests\/auth\//, /^tests\/security\//,
   /(^|\/)(netlify\.toml|_headers|_redirects)$/,             // at any depth
 ];
-// A52 content check: under site/, a file may not register a service worker or import scripts into one (registration lives only in a denied file).
-export const FORBIDDEN_CONTENT = [/serviceworker\s*(\.\s*register|\[\s*["'`]register)/i, /importscripts\s*\(/i];
+// A52b content check (Vera §19): under site/, any file containing these words in any form is refused: serviceWorker (register, aliases, optional
+// chaining), importScripts and respondWith (a fetch handler is a service worker even in a file with another name). Registration and worker code
+// live only in denied files. Case-insensitive; no spacing tricks help because only the bare word is matched.
+export const FORBIDDEN_CONTENT = [/serviceworker/i, /importscripts/i, /respondwith/i];
 export const LIMITS = { maxFiles: 20, maxBytesPerFile: 200_000 };
 
 export function normalizeRepoPath(input) {

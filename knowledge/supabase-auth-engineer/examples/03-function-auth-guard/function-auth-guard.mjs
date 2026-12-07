@@ -5,7 +5,7 @@
 //   requireConsoleAdmin(h, { approve }) console endpoints, the canonical wrapper form (Vera F7a; requireRole("super_admin", h, opts) is the same guard).
 //                                 In this order: 404 unless the request host is this site's own host and CONSOLE_ENABLED === "true" (A46, L4);
 //                                 Sec-Fetch-Site and Origin 403 (A54); Bearer token 401; aal2 (403 mfa_required, before the role is read, A49); role super_admin 403;
-//                                 the caller's sub must be in CONSOLE_ADMIN_USER_IDS (UUIDs), empty, unset or no valid UUID = 403 (A33, fail closed); newest primary amr must be password, not oauth (403, A53);
+//                                 the caller's sub must be in CONSOLE_ADMIN_USER_IDS (UUIDs), empty, unset or no valid UUID = 403 (A33, fail closed); no oauth entry in amr and a password entry (403, A53);
 //                                 a 12 h limit from the primary password sign-in; a session-liveness RPC (401), on every request. { approve: true } adds a TOTP
 //                                 verified at most 5 minutes ago and one getUser() call (Vera A5-A9, A24).
 //   publicRoute(h, { console: true }) the one public console route, GET /api/console/config: same 404 gate first.
@@ -16,7 +16,7 @@
 // The role comes from public.profiles on every request, read through a client carrying the caller's token so RLS applies.
 // createClient is injected (production: `import { createClient } from "@supabase/supabase-js"`); env is read at call time.
 // User routes read only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY; console routes add URL, CONTEXT and CONSOLE_ENABLED (the 404 gate);
-// a machine route reads only SUPABASE_HOOK_SECRET (exactly 64 hex characters, A51a). Console routes also read CONSOLE_ADMIN_USER_IDS (A33), after the role.
+// a machine route reads only SUPABASE_HOOK_SECRET (exactly 64 hex characters, A51a; the HMAC key is the 32 decoded bytes). Console routes also read CONSOLE_ADMIN_USER_IDS (A33), after the role.
 // G1: every wrapper's return value is marked with GUARD_MARK and registered in a module-private WeakSet; the runtime test T-GUARD-1b
 // (check-runtime.mjs) imports each console file and asserts guardInfo(mod.default). A copied symbol is not enough: the WeakSet decides.
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -116,13 +116,17 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         if (profileError || !allowedRoles.includes(profile?.role)) return FORBIDDEN();
 
         // A33: after the role, so a caller without it learns nothing about the list. Both the role and this list must say yes; no list = 403.
-        if (isConsole && !adminIds().has(String(userId).toLowerCase())) return FORBIDDEN();
+        if (isConsole) {
+          const ids = adminIds();
+          if (ids.size === 0) log("console admin list is empty or has no valid UUID"); // one line, no values (Vera §19 d)
+          if (!ids.has(String(userId).toLowerCase())) return FORBIDDEN();
+        }
 
         if (isConsole) {
-          // A53 and A3/A7 (auth.md §4.2 step 9): the newest amr entry that is password or oauth is the primary sign-in. It must be password
-          // (oauth, or no such entry, is a plain 403; a tie goes to the refusal), and under 12 h old (session_too_old).
-          const pw = latest(c.amr, ["password"]), oa = latest(c.amr, ["oauth"]);
-          if (pw === 0 || oa >= pw) return FORBIDDEN();
+          // A53 (Vera §19 a): no amr entry may be oauth, whatever its age or timestamp, and one must be password: otherwise a plain 403.
+          // A3/A7: the 12 h limit runs from the newest password entry (session_too_old).
+          const pw = latest(c.amr, ["password"]);
+          if (pw === 0 || (Array.isArray(c.amr) ? c.amr : []).some((e) => e?.method === "oauth")) return FORBIDDEN();
           if (now() - pw > MAX_SESSION_AGE_S) return FORBIDDEN("session_too_old");
           const { data: live, error: liveError } = await db.rpc(LIVENESS_RPC);                      // A24, every request
           if (liveError || live !== true) return UNAUTHORIZED();                                    // signed out or unknown
@@ -166,7 +170,7 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
         const ts = Number(req.headers.get("x-hearthlist-timestamp"));
         const sig = req.headers.get("x-hearthlist-signature") ?? "";
         if (!Number.isFinite(ts) || Math.abs(now() - ts) > HOOK_MAX_SKEW_S || !/^[0-9a-f]{64}$/.test(sig)) return UNAUTHORIZED();
-        const want = createHmac("sha256", secret).update(`${ts}.${raw}`).digest();
+        const want = createHmac("sha256", Buffer.from(secret, "hex")).update(`${ts}.${raw}`).digest();
         if (!timingSafeEqual(want, Buffer.from(sig, "hex"))) return UNAUTHORIZED();
         return handler(req, { ...context, rawBody: raw });
       }, { kind: "machine" });

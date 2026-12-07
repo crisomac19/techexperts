@@ -26,6 +26,7 @@ const TOKENS = { // token -> claims, standing in for the project's signing keys
   "tok-oauth-admin-aa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
   "tok-oauth-mixed-aa": { ...base, sub: "11111111-1111-4111-8111-111111111111", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 5000 }, { method: "password", timestamp: NOW - 100 }] },
   "tok-legacy-id-aaaa": { ...base, sub: "legacy-id", amr: amr() }, // a super_admin whose id is not a UUID
+  "tok-oauth-nots-aaaa": { ...base, sub: ADMIN, amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth" }, { method: "password", timestamp: NOW - 100 }] },
   "tok-oauth-tie-aaaa": { ...base, sub: ADMIN, amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }, { method: "password", timestamp: NOW - 100 }] },
   "tok-totp-only-aaaa": { ...base, sub: ADMIN, amr: [{ method: "totp", timestamp: NOW - 30 }] },
   "tok-oauth-user-aaa": { ...base, sub: "22222222-2222-4222-8222-222222222222", amr: [{ method: "totp", timestamp: NOW - 30 }, { method: "oauth", timestamp: NOW - 100 }] },
@@ -89,7 +90,7 @@ function harness({ envExtra = {}, publishable = PUB, getClaimsThrows = false, lo
 const req = (headers = {}, method = "POST") => new Request(`${ORIGIN}/api/console/agents`, { method, headers: { origin: ORIGIN, ...headers } });
 const bearer = (t) => ({ authorization: `Bearer ${t}` });
 const json = async (r) => ({ status: r.status, body: await r.json() });
-const sign = (raw, ts = NOW, secret = HOOK) => ({ "x-hearthlist-timestamp": String(ts), "x-hearthlist-signature": createHmac("sha256", secret).update(`${ts}.${raw}`).digest("hex") });
+const sign = (raw, ts = NOW, secret = HOOK) => ({ "x-hearthlist-timestamp": String(ts), "x-hearthlist-signature": createHmac("sha256", Buffer.from(secret, "hex")).update(`${ts}.${raw}`).digest("hex") });
 
 // ---- the deny paths first ----------------------------------------------------------------------------------------
 test("missing token -> 401, handler never runs, Supabase never called", async () => {
@@ -223,7 +224,7 @@ test("console: the primary password sign-in must be under 12 hours old; a refres
   assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
 });
 
-test("A53: the newest password-or-oauth amr entry must be password: oauth is a plain 403 (same body as a wrong role), also with a fresh TOTP; an app route still accepts it", async () => {
+test("A53: no oauth entry in amr and a password entry: otherwise a plain 403 (same body as a wrong role), also with a fresh TOTP; an app route still accepts it", async () => {
   const h = harness();
   const refused = { status: 403, body: { error: "forbidden" } };
   assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-admin-aa")))), refused);
@@ -234,8 +235,11 @@ test("A53: the newest password-or-oauth amr entry must be password: oauth is a p
   assert.equal((await h.app(req(bearer("tok-oauth-admin-aa")))).status, 200, "Google sign-in is for the main site");
 });
 
-test("A53: the same user with a newer password entry after an older oauth one passes (the newest primary method decides)", async () => {
-  assert.equal((await harness().route(req(bearer("tok-oauth-mixed-aa")))).status, 200);
+test("A53 (Vera §19 a): any oauth entry refuses, even an old one with a newer password entry after it", async () => {
+  const h = harness();
+  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-mixed-aa")))), { status: 403, body: { error: "forbidden" } });
+  assert.deepEqual(await json(await h.route(req(bearer("tok-oauth-nots-aaaa")))), { status: 403, body: { error: "forbidden" } }, "an oauth entry without a timestamp still refuses");
+  assert.equal(h.handlerCalls.length, 0);
 });
 
 test("A53: the check comes after the role and the allow-list: a non-admin with oauth in amr learns nothing", async () => {
@@ -466,4 +470,30 @@ test("G1: every wrapper marks its handler with GUARD_MARK and registers it; plai
   assert.equal(isGuarded(copy), false);
   assert.equal(guardInfo(null), null);
   assert.throws(() => { "use strict"; h.route[GUARD_MARK] = { kind: "user" }; }, TypeError, "the mark is read-only");
+});
+
+test("A51b (Vera §19 b): the HMAC key is the 32 decoded bytes of the hex secret; Vera's test vector", async () => {
+  const key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+  const raw = '{"id":"00000000-0000-4000-8000-000000000001"}';
+  const want = "615af396ae352fa970626ecaa409da717660aa3d1185599e3ff368cce5df2ca9";
+  assert.equal(sign(raw, 1700000000, key)["x-hearthlist-signature"], want);
+  const h2 = createGuard({ env: { SUPABASE_HOOK_SECRET: key }, createClient: () => {}, allowedOrigins: [ORIGIN], now: () => 1700000000 }).requireMachine(async () => Response.json({ ok: true }));
+  const send = (sig) => h2(new Request("https://x.example/h", { method: "POST", headers: { "x-hearthlist-timestamp": "1700000000", "x-hearthlist-signature": sig }, body: raw }));
+  assert.equal((await send(want)).status, 200);
+  const asText = createHmac("sha256", key).update(`1700000000.${raw}`).digest("hex"); // the old, wrong way: the hex string used as text
+  assert.notEqual(asText, want);
+  assert.equal((await send(asText)).status, 401, "a signature made with the hex text as the key is refused");
+});
+
+test("A33 (Vera §19 d): an empty or invalid list logs one line with no values; a valid list logs nothing", async () => {
+  for (const ids of [undefined, "", "not-a-uuid,also-bad"]) {
+    const logs = [];
+    const h = harness({ envExtra: { CONSOLE_ADMIN_USER_IDS: ids }, log: (m) => logs.push(m) });
+    assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 403);
+    assert.equal(logs.length, 1);
+    assert.ok(!logs[0].includes("not-a-uuid") && !logs[0].includes(ADMIN));
+  }
+  const logs = [];
+  assert.equal((await harness({ log: (m) => logs.push(m) }).route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
+  assert.equal(logs.length, 0);
 });
