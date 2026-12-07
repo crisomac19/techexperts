@@ -1,13 +1,14 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { startGoogleSignIn, handleAuthCallback, safeNext, _resetForTests, DEFAULT_NEXT, CALLBACK_PATH } from "./pkce-callback.mjs";
+import { startSignUp, startGoogleSignIn, handleAuthCallback, safeNext, _resetForTests, DEFAULT_NEXT, CALLBACK_PATH } from "./pkce-callback.mjs";
 
 beforeEach(_resetForTests);
 const make = (result = { error: null }) => {
-  const calls = { oauth: [], exchange: [], verify: [], replace: [] };
+  const calls = { oauth: [], signUp: [], exchange: [], verify: [], replace: [] };
   return {
     calls,
     supabase: { auth: {
+      signUp: async (a) => { calls.signUp.push(a); return { data: {}, error: null }; },
       signInWithOAuth: async (a) => { calls.oauth.push(a); return { data: {}, error: null }; },
       exchangeCodeForSession: async (c) => { calls.exchange.push(c); await new Promise((r) => setTimeout(r, 5)); return result; },
       verifyOtp: async (a) => { calls.verify.push(a); await new Promise((r) => setTimeout(r, 5)); return result; },
@@ -18,7 +19,7 @@ const make = (result = { error: null }) => {
 const at = (href) => ({ href });
 const CB = "https://h.example/app/auth/callback/";
 
-test("the callback lives at /app/auth/callback/ (Wren's /app/auth/callback, as a directory index file)", () => {
+test("the callback lives at /app/auth/callback/ (canonical URL list, trailing slash; also the Google PKCE return and the email confirmation target)", () => {
   assert.equal(CALLBACK_PATH, "/app/auth/callback/");
 });
 
@@ -30,12 +31,16 @@ test("Continue with Google asks for provider google and a callback on our own or
   assert.equal(calls.oauth[0].options.redirectTo, "https://hearthlist.example/app/auth/callback/?next=%2Fapp%2Fjobs");
 });
 
-test("the console origin can use its own callback path and home prefix", async () => {
+test("sign up passes emailRedirectTo = the exact callback URL, with no query string (the template appends token_hash to {{ .RedirectTo }})", async () => {
   const { supabase, calls } = make();
-  await startGoogleSignIn({ supabase, origin: "https://console.example", next: "/console/x", callbackPath: "/console/auth/callback/", nextPrefix: "/console/" });
-  assert.equal(calls.oauth[0].options.redirectTo, "https://console.example/console/auth/callback/?next=%2Fconsole%2Fx");
-  await startGoogleSignIn({ supabase, origin: "https://console.example", next: "/app/jobs", callbackPath: "/console/auth/callback/", nextPrefix: "/console/" });
-  assert.equal(calls.oauth[1].options.redirectTo, "https://console.example/console/auth/callback/?next=%2Fconsole%2F");
+  const r = await startSignUp({ supabase, origin: "https://hearthlist.example", email: "jess@example.com", password: "twelve chars" });
+  assert.deepEqual(r, { status: "check_your_email" });
+  assert.deepEqual(calls.signUp[0], { email: "jess@example.com", password: "twelve chars", options: { emailRedirectTo: "https://hearthlist.example/app/auth/callback/" } });
+});
+
+test("there is no /app/auth/confirm and no console callback: the module has one callback path", () => {
+  assert.equal(CALLBACK_PATH, "/app/auth/callback/");
+  assert.ok(!/auth\/confirm|console\/auth/.test(String(startGoogleSignIn) + String(startSignUp) + CALLBACK_PATH));
 });
 
 test("a Google code is exchanged once, the URL is cleaned, and next is honoured", async () => {
@@ -49,7 +54,7 @@ test("a Google code is exchanged once, the URL is cleaned, and next is honoured"
 
 test("an email confirmation link (token_hash + type) is verified with verifyOtp, with no code exchange and no stored verifier", async () => {
   const { supabase, history, calls } = make();
-  const r = await handleAuthCallback({ supabase, history, location: at(`${CB}?token_hash=hash123&type=email&next=%2Fapp%2F`) });
+  const r = await handleAuthCallback({ supabase, history, location: at(`${CB}?token_hash=hash123&type=email`) });
   assert.deepEqual(r, { status: "signed_in", next: "/app/" });
   assert.deepEqual(calls.verify, [{ token_hash: "hash123", type: "email" }]);
   assert.equal(calls.exchange.length, 0);

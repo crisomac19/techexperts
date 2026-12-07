@@ -1,15 +1,15 @@
 # data-profiles: public.profiles and the app-wide role  (owner: data-auth-engineer)
 
-Status: design note with run-tested SQL. **No migration file exists yet** (owner: "don't build the app yet"). When the build starts, the SQL in section 2 becomes `supabase/migrations/<timestamp>_profiles.sql` unchanged, the SQL in section 10 becomes a second migration (`<timestamp>_session_liveness.sql`), and the tests in section 9 go into `supabase/tests/`. Vera approved the first version (`docs/security/auth-and-console-review.md` section 12b) with two low changes; both are applied in this version (sections 4 and 5). The session-liveness RPC (section 10) is new and **unverified on hosted Supabase**; it needs Vera's review and test T-SESS-1.
+Status: design note with run-tested SQL. **No migration file exists yet** (owner: "don't build the app yet"). When the build starts, the SQL in section 2 becomes `supabase/migrations/<timestamp>_profiles.sql` unchanged, the SQL in section 10 becomes a second migration (`<timestamp>_session_liveness.sql`), and the tests in section 9 go into `supabase/tests/`. Vera approved the first version (`docs/security/auth-and-console-review.md` section 12b) with two low changes; both are applied in this version (sections 4 and 5). The session-liveness RPC (section 10) is a defined, tested design that is **unverified on hosted Supabase**; it needs Vera's review and test T-SESS-1. A read-only factor-list RPC for the console's "authenticator changed" banner (section 11, Vera Q14) is new in the wave-4 version and needs the same review; it becomes a third migration (`<timestamp>_mfa_factor_list.sql`).
 
 Path / table: `public.profiles` (one row per `auth.users` row)
 Auth: Supabase access token (JWT). Clients and functions use only the **project URL and the publishable key** (`sb_publishable_...`); the secret key is never used for anything here.
-Input: none from clients. Rows are created by a trigger; the role changes only through an owner-run, guarded SQL block (section 4). One RPC, `public.session_is_live()` (section 10), takes no arguments.
+Input: none from clients. Rows are created by a trigger; the role changes only through an owner-run, guarded SQL block (section 4). Two RPCs, both with no arguments and both answering only for `auth.uid()`: `public.session_is_live()` (section 10) and `public.my_mfa_factors()` (section 11).
 Output: a signed-in user can `select` their own row: `id`, `role`, `created_at`.
 Errors: `42501` (PostgREST 401/403) on any write by a client; an empty result (not an error) when selecting another user's row; `permission denied` for `anon`.
 Limits: none.
 Side effects: signup inserts a `profiles` row (role `user`); deleting an auth user deletes the row (cascade).
-Changed: 2026-12-07 first version. 2026-12-07 (wave 2): promotion block now refuses unless the email is confirmed and a verified TOTP factor exists (Vera low change 1, A10, A32); section 5 guard marked "role check only" with the other console checks listed (Vera low change 2); session-liveness RPC added (section 10, A24); tests extended from 13 to 34.
+Changed: 2026-12-07 first version. 2026-12-07 (wave 2): promotion block now refuses unless the email is confirmed and a verified TOTP factor exists (Vera low change 1, A10, A32); section 5 guard marked "role check only" with the other console checks listed (Vera low change 2); session-liveness RPC added (section 10, A24); tests extended from 13 to 34. 2026-12-07 (wave 4, owner decisions): ADR citation corrected to ADR 0002 section 4 step 4 (I3, F7g); `session_is_live` described as defined, with the `not_after` clause written as a conditional change (section 10); read-only factor-list RPC `my_mfa_factors()` added (section 11, Vera Q14); tests extended from 34 to 46.
 
 ## 1. Table design
 
@@ -254,12 +254,12 @@ This conflicts with the current wording of the `supabase-data-auth` skill ("Role
 - Keys and JWTs, `getClaims()`: https://supabase.com/docs/guides/getting-started/api-keys and https://supabase.com/docs/guides/auth/jwts (`knowledge/data-auth-engineer/docs/03-...`).
 - Sessions, `session_id` claim, sign-out removes the `auth.sessions` row, expired rows can remain: https://supabase.com/docs/guides/auth/sessions (fetched 2026-12-07).
 - MFA: `auth.mfa_factors` with `status = 'verified'`, `aal` and `amr` claims: https://supabase.com/docs/guides/auth/auth-mfa and https://supabase.com/docs/guides/auth/auth-mfa/totp (fetched 2026-12-07).
-- Security review that sets the requirements (A5 to A10, A24, A27 to A32, T-SESS-1; the S-numbers used in this note, such as S4, S6, S11 and S15, are the source references in its section 0): `docs/security/auth-and-console-review.md`; design: `docs/adr/0002-supabase-auth-and-roles.md` section 3 step 5.
+- Security review that sets the requirements (A5 to A10, A24, A27 to A32, T-SESS-1; the S-numbers used in this note, such as S4, S6, S11 and S15, are the source references in its section 0): `docs/security/auth-and-console-review.md`; design: `docs/adr/0002-supabase-auth-and-roles.md` section 4 step 4 (the session-liveness RPC; I3, F7g).
 - Postgres trigger/`current_user` behaviour: https://www.postgresql.org/docs/current/plpgsql-trigger.html (not re-fetched; behaviour verified by the tests below).
 
 ## 9. RLS tests to ship with the migration
 
-Run now against the SQL in sections 2, 4 and 10 on PGlite (Postgres in WebAssembly), Node 22, `@electric-sql/pglite` 0.6: **34 of 34 pass** (the original 13 plus 21 new). Mutation checks (each makes the suite fail, so the tests detect the mistake): trigger removed, tests 10 fails (12 pass, 1 fail); promotion guard conditions removed, tests 16 to 19 fail; `user_id` condition removed from the liveness function, tests 27 and 30 fail; `security definer` removed, tests 26 to 30 and 34 fail.
+Run now against the SQL in sections 2, 4, 10 and 11 on PGlite (Postgres in WebAssembly), Node 22, `@electric-sql/pglite` 0.6: **46 of 46 pass** (the original 13, 21 for the promotion guard and liveness, and 12 for the factor-list RPC and the `not_after` variant). Mutation checks (each makes the suite fail, so the tests detect the mistake): trigger removed, tests 10 fails (12 pass, 1 fail); promotion guard conditions removed, tests 16 to 19 fail; `user_id` condition removed from the liveness function, tests 27 and 30 fail; `security definer` removed, tests 26 to 30 and 34 fail. Factor-list mutations: `user_id` filter replaced by `true`, tests 36, 38, 39, 40 and 45 fail; `security definer` removed, tests 36 to 40, 44 and 45 fail; `f.secret` added to the output, test 37 fails.
 
 | # | Test | Expected |
 |---|---|---|
@@ -297,10 +297,22 @@ Run now against the SQL in sections 2, 4 and 10 on PGlite (Postgres in WebAssemb
 | 32 | Called with an argument | `42883` (no such function: it takes no argument) |
 | 33 | A client reads `auth.sessions` directly | `42501` (only the definer function can) |
 | 34 | Function is `security definer`, `search_path=""`, execute only for `authenticated` (no PUBLIC, no `anon`) | pass |
+| 35 | Factor list: set up factors for A (two) and B (one) with secret, phone and friendly name filled in | setup |
+| 36 | `my_mfa_factors()` as A | A's two factor ids, types and statuses, oldest first; none of B's |
+| 37 | Columns returned | exactly `id, factor_type, status, created_at, updated_at`; no secret, phone, friendly name or `user_id` |
+| 38 | B calls it, and filters for A's factor id | only B's factor; 0 rows for A's id |
+| 39 | Authenticated user with no factors | empty list, no error |
+| 40 | Authenticated role with no `sub` claim | empty list |
+| 41 | `anon` calls it | `42501` |
+| 42 | Called with an argument | `42883` |
+| 43 | A client selects, inserts, updates or deletes `auth.mfa_factors` directly | `42501` each |
+| 44 | Function is `stable`, `security definer`, `search_path=""`, execute only for `authenticated` | pass |
+| 45 | A new factor or a status change shows on the next call | pass |
+| 46 | Conditional `not_after` variant (separate database with the column added): null and future stay live, past is not live | pass |
 
 In the repo, the same assertions go into `supabase/tests/profiles.test.sql` as pgTAP (`throws_ok(..., '42501')`, `results_eq`) and run with `supabase test db` on a local Supabase. The promotion block is not a migration, so its cases run in the test as a `do` block with the email substituted; in pgTAP, wrap each in `throws_ok($$ ... $$, 'P0001')`. **Not verified here:** the real `auth` schema (the test uses stubs for `auth.users`, `auth.mfa_factors`, `auth.sessions`, `auth.uid()` and `auth.jwt()`), PostgREST's `SET LOCAL ROLE` handling, the real `supabase test db` run, whether a `security definer` function can read `auth.sessions` on hosted Supabase (test T-SESS-1, section 10), and the supabase-js calls in section 5. Test 2's signup path should be repeated once with a real sign-up on a Supabase test project. The PGlite harness reuses the stub pattern of `knowledge/data-auth-engineer/examples/01-household-rls-pglite/`.
 
-Test file used (Node, `node --test`; `./stubs.sql`, `./profiles.sql` = section 2, `./liveness.sql` = section 10, `./promote.sql` = the section 4 block):
+Test file used (Node, `node --test`; `./stubs.sql`, `./profiles.sql` = section 2, `./liveness.sql` = section 10, `./factors.sql` = section 11, `./liveness_not_after.sql` = the conditional change in section 10, `./promote.sql` = the section 4 block):
 
 ```js
 import { test, before } from "node:test";
@@ -326,7 +338,7 @@ async function as(user, sql, params = [], pre = "", claims = {}) {
 const denied = (e) => e.code === "42501";
 before(async () => {
   db = new PGlite();
-  await db.exec(here("./stubs.sql")); await db.exec(here("./profiles.sql")); await db.exec(here("./liveness.sql"));
+  await db.exec(here("./stubs.sql")); await db.exec(here("./profiles.sql")); await db.exec(here("./liveness.sql")); await db.exec(here("./factors.sql"));
   await db.exec(`insert into auth.users (id, email) values ('${A}','a@x'),('${B}','b@x'),('${ADMIN}','admin@x');
     insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
       ('${EVIL}','evil@x','{"role":"super_admin"}','{"role":"super_admin"}');
@@ -527,16 +539,16 @@ grant usage on schema auth to anon, authenticated;
 -- No table grants on auth.* for client roles (like the real, unexposed auth schema).
 ```
 
-## 10. Session-liveness RPC (A24, ADR 0002 section 3 step 5)
+## 10. Session-liveness RPC (A24, ADR 0002 section 4 step 4)
 
-**Status: unverified on hosted Supabase.** The SQL below passes the PGlite tests (section 9, tests 25 to 34), but PGlite stubs `auth.sessions`. Whether a `security definer` function owned by `postgres` may read the real `auth.sessions` table is not stated in the Supabase docs and is flagged in both ADR 0002 and Vera's review. Test **T-SESS-1** settles it. Until it passes on a Supabase test project, console functions must not rely on this RPC alone (see "If T-SESS-1 fails").
+**Status: defined and tested on PGlite; not yet run on hosted Supabase.** The SQL below passes the PGlite tests (section 9, tests 25 to 34), but PGlite stubs `auth.sessions`. Whether a `security definer` function owned by `postgres` may read the real `auth.sessions` table is not stated in the Supabase docs and is flagged in both ADR 0002 and Vera's review. Test **T-SESS-1** settles it. Until it passes on a Supabase test project, console functions must not rely on this RPC alone (see "If T-SESS-1 fails").
 
 What it answers: "does the `session_id` claim of the token I was called with exist in `auth.sessions` for the user in that token?" Supabase documents this check for sensitive actions: sign-out removes the session rows, so a missing row means the user signed out (https://supabase.com/docs/guides/auth/sessions, "How to ensure an access token (JWT) cannot be used after a user signs out", fetched 2026-12-07). It proves **not signed out**, not **not expired**: the same page says rows can remain after a time-box or inactivity timeout. Expiry stays with A3 and A7.
 
 Migration `<timestamp>_session_liveness.sql`:
 
 ```sql
--- Session-liveness RPC (A24, ADR 0002 section 3.5). UNVERIFIED on hosted Supabase: test T-SESS-1.
+-- Session-liveness RPC (A24, ADR 0002 section 4 step 4). Not yet run on hosted Supabase: test T-SESS-1.
 -- In public so PostgREST can expose it as /rest/v1/rpc/session_is_live; no arguments, so it can only
 -- ever answer about the caller's own token.
 create function public.session_is_live() returns boolean
@@ -560,7 +572,29 @@ Design choices:
 - **Text comparison** (`s.id::text = ...`) so a malformed `session_id` claim returns `false` instead of raising a cast error (test 29).
 - **Fails closed.** `null` claim, no `sub`, other user's session, deleted session: all `false`. The caller treats anything other than `true` (including an RPC error or a paused project) as 401.
 - **Cost.** One primary-key lookup on `auth.sessions` per console request, through the Data API (unlimited requests on every plan, ADR 0002).
-- Optional, **not included, unverified:** also require the session not to be past a time-box (`auth.sessions` has a `not_after` column on current Supabase Auth, but the docs fetched here do not describe it). Ask Vera before adding it.
+- **Time-box clause: conditional, not in the migration above.** See "Conditional change: `not_after`" below. Vera's ruling (review section 17.4): add it only after T-SESS-1 confirms the column exists.
+
+### Conditional change: `not_after` (apply only after T-SESS-1 confirms the column)
+
+Vera (review section 17.4) accepted adding `and (s.not_after is null or s.not_after > now())` to the function, **only after the T-SESS-1 run shows `auth.sessions.not_after` exists on hosted Supabase**. Until then the migration above ships unchanged. Why it is conditional: the Supabase docs fetched here do not describe the column, and a `language sql` body is checked when the function is created, so a missing column makes the migration fail loudly rather than silently. On Free the column is null and the clause changes nothing; on Pro with a session time-box it stops a timed-out session whose row still exists. It is defence in depth: A3 and A7 (12 hours from `amr`) stay the gate.
+
+Steps: (1) run T-SESS-1 below; (2) in the SQL editor of the test project run `select column_name from information_schema.columns where table_schema = 'auth' and table_name = 'sessions' and column_name = 'not_after'` and expect one row; (3) only then ship a follow-up migration `<timestamp>_session_liveness_not_after.sql`:
+
+```sql
+create or replace function public.session_is_live() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1
+    from auth.sessions s
+    where s.user_id = (select auth.uid())
+      and s.id::text = (select auth.jwt() ->> 'session_id')
+      and (s.not_after is null or s.not_after > now())
+  );
+$$;
+-- create or replace keeps the existing grants; confirm with test 34 after applying.
+```
+
+Run on PGlite with a stub column added (test 46, a separate database): null and future `not_after` stay live, a past one is not live. That proves the clause, not that the real column exists or means "time-box end".
 
 **Test T-SESS-1** (from `docs/security/auth-and-console-review.md` section 15, verbatim): "The session-liveness RPC returns true for a live session and false after `signOut()`. It ignores any argument and answers only for `auth.uid()`. `anon` can't call it. Confirms a definer function can read `auth.sessions` on hosted Supabase."
 

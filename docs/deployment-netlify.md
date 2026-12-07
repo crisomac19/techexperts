@@ -110,34 +110,38 @@ Also check: `CONSOLE_GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on t
 
 ## 4. Supabase redirect URLs
 
-Supabase accepts only URLs on the allow list, and `redirectTo` must match one of them ([Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)). The Site URL is the default when no `redirectTo` is sent. Paths below are planned; they must match the callback and confirm routes that supabase-auth-engineer writes. Replace `<main-host>` and `<console-host>` with the real hostnames (custom domain or `<site-name>.netlify.app`).
+Supabase accepts only URLs on the allow list, and `redirectTo` must match one of them ([Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)). The Site URL is the default when no `redirectTo` is sent.
+
+**Canonical list (owner decisions, 2026-12-07; the single source for this runbook, the console header rule in 7.2, and the Google origins in section 5).** Use these exactly, trailing slash included. Replace `<main-host>` and `<console-host>` with the real hostnames (custom domain or `<site-name>.netlify.app`). Supabase's allow list is exact-match, so a missing slash fails sign-in. Do not add a wildcard to fix it.
+
+- Main site `https://<main-host>`: `/app/login/`, `/app/signup/`, `/app/forgot/`, `/app/reset/`, `/app/auth/callback/` (Google PKCE return with `?code=`, and email confirmation with `?token_hash=…&type=email`).
+- Console site `https://<console-host>`: `/` (the Agents page), `/login/`, `/forgot/`, `/reset/` (recovery link `?token_hash=…&type=recovery`, then TOTP, then the new password).
+- There is **no** `/app/auth/confirm` page and **no** update-password page. There is **no** console OAuth callback, because Google sign-in is off on the console.
+
+Routes that only exist in the code above are checked against this list by supabase-auth-engineer (Needs).
 
 ### 4.1 Production project (exact URLs only, no wildcards)
 
 - **Site URL:** `https://<main-host>/app/`
-- **Redirect URLs:**
-  - `https://<main-host>/app/auth/callback` (Google and PKCE callback, main site)
-  - `https://<main-host>/app/auth/confirm` (email confirm and reset links, `token_hash`)
-  - `https://<console-host>/auth/callback` (console Google and PKCE callback)
-  - `https://<console-host>/auth/confirm` (console email links)
+- **Redirect URLs** (exactly these three):
+  - `https://<main-host>/app/auth/callback/`
+  - `https://<main-host>/app/reset/`
+  - `https://<console-host>/reset/`
 
 Nothing else. In particular, no `https://**--…` pattern and no `localhost` in this project. Supabase itself recommends exact URLs in production (review A35, N11).
 
-Email templates: Supabase says to use `{{ .RedirectTo }}` in place of `{{ .SiteURL }}` when `redirectTo` is used, because the console and the app have different origins ([Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)).
+Email templates: every template builds its link from `{{ .RedirectTo }}`, never `{{ .SiteURL }}` (A47). Then a console reset link lands on the console host and creates its session there, not on the main origin. Each call (`signUp`, `resetPasswordForEmail`, `signInWithOtp`) passes `emailRedirectTo` or `redirectTo` for its own origin's page from this list.
 
 ### 4.2 Second project: dev and deploy previews (test data only)
 
 - **Site URL:** `http://localhost:8888/app/`
-- **Redirect URLs:**
-  - `http://localhost:8888/app/auth/callback`
-  - `http://localhost:8888/app/auth/confirm`
-  - `http://localhost:8888/auth/callback`
-  - `http://localhost:8888/auth/confirm`
+- **Redirect URLs** (exactly these two):
+  - `http://localhost:8888/**`
   - `https://deploy-preview-*--<main-site-name>.netlify.app/**`
 
-Netlify's deploy-preview host pattern is `deploy-preview-<number>--<site-name>.netlify.app` ([Deploy Previews](https://docs.netlify.com/deploy/deploy-types/deploy-previews/#deploy-preview-urls)). The `*` pattern is narrower than the `https://**--…` example in Supabase's own Netlify guide, which would also match any other host on that suffix. The `**` form is acceptable in this project only (review A35). Console previews are off (section 2.4), so no console preview pattern is added. If previews are turned on later, add `https://deploy-preview-*--<console-site-name>.netlify.app/**`.
+Netlify's deploy-preview host pattern is `deploy-preview-<number>--<site-name>.netlify.app` ([Deploy Previews](https://docs.netlify.com/deploy/deploy-types/deploy-previews/#deploy-preview-urls)). The `*` pattern is narrower than the `https://**--…` example in Supabase's own Netlify guide, which would also match any other host on that suffix. The `**` form is acceptable in this project only, which holds synthetic data and no real addresses (review A35, §17.4). Console previews are off (section 2.4), so no console preview pattern is added.
 
-Use a separate Supabase project for this list. Free allows two projects (review A35).
+Use a separate Supabase project for this list. Free allows two projects (review A35). The second project is decided (owner, 2026-12-07): see checklist step 5.
 
 ## 5. Google Cloud OAuth
 
@@ -145,7 +149,7 @@ Set up in the Google Auth Platform console, using the **Web application** type (
 
 | Setting | Production client | Dev client (second project) |
 |---|---|---|
-| Authorized JavaScript origins | `https://<main-host>` and `https://<console-host>` (origins, not paths) | `http://localhost:8888` |
+| Authorized JavaScript origins | `https://<main-host>` only (an origin, not a path). The console host is not listed: Google sign-in is off on the console (decision 7, review Q10, L3) | `http://localhost:8888` |
 | Authorized redirect URI | `https://<prod-ref>.supabase.co/auth/v1/callback` | `https://<dev-ref>.supabase.co/auth/v1/callback` |
 | Scopes | `openid`, `email`, `profile` | same |
 | Client secret | Supabase dashboard (Google provider) only. Never Netlify, never the repo | same rule |
@@ -177,9 +181,10 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
 
 ### 7.1 Main site: root `netlify.toml`
 
-1. Remove the `/console/*` header block once the console files are no longer in `site/` (Option A), or keep it for Option B alongside the 404 rule in section 2.3.
+1. Remove the `/console/*` header block: under Option A the console files are no longer in `site/`.
 2. Keep all current headers (`/*` security headers, `/app/sw.js` `no-cache`, manifest type, font caching).
 3. Later, not part of T7: a CSP for `/app/*` with the exact Supabase host, plus the OneSignal, Sentry and PostHog hosts once those are used (`web-security`). Vera reviews it with the `/app/` build.
+4. **Open for Vera:** the main `/app/auth/callback/` and `/app/reset/` pages also receive a `code` or `token_hash` in the URL. Vera decides whether they get the `Referrer-Policy: no-referrer` rule that section 7.2 gives the console's `/reset/`. Until she decides, the `/*` value (`strict-origin-when-cross-origin`) sends only the origin to other hosts.
 
 ### 7.2 Console site: `console-site/netlify.toml` (new file)
 
@@ -189,8 +194,8 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
   command = ""
   publish = "console-site"
   functions = "netlify/functions-console"
-  # Skip builds unless console files change. Confirm the ignore semantics (section 2.1) before use.
-  ignore = "git diff --quiet HEAD^ HEAD -- console-site netlify/functions-console netlify/lib"
+  # Skip builds unless files that the console site uses change. Watches package*.json (dependencies) and the root netlify.toml (it applies to this site too). Confirm the ignore semantics (section 2.1) before use. See the T-KILL-2 note below.
+  ignore = "git diff --quiet HEAD^ HEAD -- console-site netlify/functions-console netlify/lib package.json package-lock.json netlify.toml"
 
 [functions]
   node_bundler = "esbuild"
@@ -198,7 +203,7 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     Cache-Control = "no-store"
     X-Robots-Tag = "noindex, nofollow"
     Cross-Origin-Opener-Policy = "same-origin"
@@ -208,19 +213,23 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 
 [[headers]]
-  for = "/auth/callback"
+  for = "/reset/"
   [headers.values]
     Referrer-Policy = "no-referrer"
 ```
 
 Notes:
 
+- **Canonical path (owner, 2026-12-07):** `/reset/` is the only console page that takes a token from the URL (the recovery link). Google is off on the console, so there is no `/auth/callback` on the console and this rule no longer names one.
+- **T-KILL-2 (qa-engineer, review §17.6): the ignore command can skip a build the owner needs.** `ignore` compares only the last commit (`HEAD^` to `HEAD`). A manual "Trigger deploy" after changing `CONSOLE_ENABLED` has no commit of its own, so the command may skip it. If it does, the kill switch (A21 step 3) does nothing. Before go-live: unset `CONSOLE_ENABLED`, press Trigger deploy, and confirm the build runs and every console function returns 404. If the build is skipped, delete the `ignore` line before relying on the kill switch. Unverified until T-KILL-2 has been run.
+- **Two matching rules for `Referrer-Policy`:** this rule and the `/*` rule both set the same header on `/reset/`. The docs don't say how they combine (section 2.1), and `knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py` flags this overlap. Vera approved the callback rule (review §17.4): if Netlify merges the two values, browsers apply the last valid one, which is `no-referrer`. She also asked for `<meta name="referrer" content="no-referrer">` on the page itself. After deploy, `curl -I` on `/reset/` shows the value. If `Referrer-Policy` appears twice, stop and report to Vera.
+
 - `connect-src` names the exact production project host only. Never `https:`, `*`, or `*.supabase.co` (review N7, A14). Use the dev host in the dev project's own config, not here.
 - `script-src 'self'` is explicit because the console loads no third-party script (A14). `img-src` needs the Supabase storage host too if the console shows any photo (not in T7).
 - Cross-Origin-Opener-Policy `same-origin` stops `window.open` from reaching the console window (review §3, point 1). Sign-in must use the redirect flow, not a popup, or the popup will fail.
-- `Referrer-Policy` `no-referrer` applies only to the callback page (review A36). **Unverified:** how two matching rules for the same header combine. The root file's `/*` headers may also apply to the console site (section 2.1). After deploy, check with `curl -I` that each header appears once.
+- `Referrer-Policy` `no-referrer` applies only to `/reset/` (see the rule's notes above). **Unverified:** how two matching rules for the same header combine. The root file's `/*` headers may also apply to the console site (section 2.1). After deploy, check with `curl -I` that each header appears once.
 - The console rule is `Cache-Control: no-store` for every file, including the vendored `supabase-js` module. That costs a re-download per visit; accept it or give the vendored files their own rule after review.
-- The `frame-ancestors`, `base-uri` and `form-action` values match Vera's CSP (review A14). Consider adding `object-src 'none'`. Vera decides.
+- The `frame-ancestors`, `base-uri` and `form-action` values match Vera's CSP (review A14). `object-src 'none'` is added (owner decision, 2026-12-07). Vera reviews the final CSP before the first deploy.
 
 ### 7.3 Checker
 
@@ -235,22 +244,26 @@ Read these before deciding how many Approves a month the owner can afford.
 - **Pool scope:** the pricing page does not say whether the 300 credits are per team or per site. ADR 0002 lists this as unverified too.
 - **Site count:** the pricing page does not state a Free-plan site limit. **Unverified:** confirm in the dashboard before creating the console site.
 - **Warn the orchestrator at 80%** of the pool (240 credits) and at 80% of the Claude spend limit for each key.
-- **Pro-only features** this plan depends on: env var scopes (section 3), site-wide password protection, and Supabase's leaked-password check (review A39). Pro is the owner's decision (ADR open question 5): before the first real household signs up, and before any production use of the console.
+- **Pro-only features** this plan does without or needs: env var scopes (not used; section 3 uses production-only values instead), site-wide password protection (not used). Supabase's leaked-password check (review A39) needs Supabase Pro. **Decided (owner, 2026-12-07): Supabase Pro before any real household signs up.** Netlify Pro is still the owner's call (ADR open question 5); nothing in this runbook needs it.
 
 ## 9. Owner setup checklist (in order)
 
 Steps marked **owner** are yours. Steps marked with a name are that agent's (routed by the orchestrator).
 
+**Before any Git-linked deploy**
+
+0. **Owner (gate):** in the Claude Console, set a monthly spend limit on the **main site's** `ANTHROPIC_API_KEY`. Do this before any Git-linked deploy. `/api/chat` has no rate limit or Origin check yet (review F4, N6), so a push to `main` can deploy an open spend amplifier until the limit is in place.
+
 **Decisions and reviews**
 
-1. **Owner:** choose the console layout, Option A or B (section 2.3). Option A changes the console URL to the root of its host. Architect (Theo) updates ADR 0002 §6 and `CLAUDE.md` to match.
+1. **Decided (owner, 2026-12-07): Option A**, section 2.3. The console is served at the root of its own host. Architect (Theo) updates ADR 0002 §6 and `CLAUDE.md` to match (Needs).
 2. **Security-expert (Vera):** review sections 2, 3 and 7 of this file. Required for any change to `netlify.toml` or headers.
 3. **Owner:** approve the Free-plan cost (section 8) and whether Approve auto-publishes both sites (default: yes).
 
 **Supabase (owner, with data-auth-engineer)**
 
 4. Confirm the production project uses asymmetric JWT signing keys (ES256 or RS256), not the legacy secret (review A22, ADR 0002 §2). Note the publishable key and project URL.
-5. Create the second Supabase project for dev and previews (test data only).
+5. **Decided (owner, 2026-12-07):** create the second Supabase project for dev and previews (test data only). Region: the same as the Netlify Functions region. **Owner confirms the exact value in both dashboards.** Record it here once confirmed: `<region, owner-confirmed>`.
 
 **Netlify, main site (owner)**
 
@@ -267,12 +280,12 @@ Steps marked **owner** are yours. Steps marked with a name are that agent's (rou
 
 **Google (owner)**
 
-13. Create the production OAuth client (section 5): origins `https://<main-host>` and `https://<console-host>`; the redirect URI copied from the Supabase Google provider page. Put the client ID and secret in the production Supabase project only.
+13. Create the production OAuth client (section 5): JavaScript origin `https://<main-host>` only; the redirect URI copied from the Supabase Google provider page. Put the client ID and secret in the production Supabase project only. Google sign-in stays off on the console.
 14. Create the dev OAuth client for the second project (section 5).
 
 **Supabase settings (owner, with supabase-auth-engineer and data-auth-engineer)**
 
-15. Production project, URL configuration: set the Site URL and the four exact redirect URLs in section 4.1. No wildcards.
+15. Production project, URL configuration: set the Site URL and the three exact redirect URLs in section 4.1 (the canonical list). No wildcards.
 16. Production project, auth settings: email sign-up on with email confirmation; **Confirm phone also on** (review A40, else sign-up reveals accounts); minimum password length 12; allow paste; custom SMTP through Resend before any real sign-up (the built-in sender is limited to two emails an hour, review §9); CAPTCHA before public launch (review §9); anonymous sign-ins off. Replace `{{ .SiteURL }}` with `{{ .RedirectTo }}` in email templates.
 17. Second project, URL configuration and auth settings: the section 4.2 list, and the same settings as step 16 except SMTP can be the default.
 
@@ -299,9 +312,9 @@ If any header appears twice on the console, stop and report it to Vera (section 
 
 **Console go-live (owner, only after QA sign-off and Vera's go)**
 
-21. Create the first super_admin account on the console origin (a dedicated account, not the everyday one; review A13). Confirm its email. Sign in on the console.
-22. Enrol the TOTP authenticator on that account first (review A5). Only then set `CONSOLE_ENABLED = "true"` on the console site's production context and redeploy (review A20).
-23. Promote the account in the Supabase SQL editor (`update public.profiles set role = 'super_admin' where id = '<uuid>';`), after the TOTP is enrolled (review A32). Never through a migration, seed, function, proposal or the app.
+21. **Owner (decision 7):** create the console account yourself in the Supabase dashboard (Authentication, Users, add user, email confirmed). There is no open sign-up on the console. The account is dedicated, not the everyday one (review A13). Google sign-in stays off on the console. Then complete one password reset from `https://<console-host>/reset/` (review Q9, A47): this proves the mailbox and that the link lands on the console host, not the main site.
+22. Enrol the TOTP authenticator on that account first (review A5). Then enrol a **second** authenticator on another device (review Q13, decision 7) and keep its setup key offline, **not** in the password manager that holds the console password (one vault would hold both factors). Only then set `CONSOLE_ENABLED = "true"` on the console site's production context and redeploy (review A20).
+23. **Owner: promote with the guarded block, never a bare update.** Run the block in `docs/api/data-profiles.md` §4 (Ada's guarded promotion, in the Supabase SQL editor, email replaced in the block, not committed). It refuses unless exactly one auth user has that email, the email is confirmed, and a verified TOTP factor exists on that account. Run it once on the second (dev) project first: the real `auth.mfa_factors` columns are not tested in the PGlite suite (`data-profiles.md` §4 caveat). Demotion is the block's last statement. Never through a migration, seed, function, proposal or the app.
 
 **Cleanup and rotation (owner)**
 
@@ -324,6 +337,7 @@ If any header appears twice on the console, stop and report it to Vera (section 
 
 ### Option A: Connect the GitHub repo (simplest)
 
+0. **Gate:** section 9, step 0 is done (spend limit set on the main site's Anthropic key). Git-linked deploys run on every push to `main`.
 1. Netlify, **Add new site, Import an existing project, GitHub**, pick `crisomac19/techexperts`.
 2. Branch `main`. Leave the build command empty and the publish directory `site` (both come from `netlify.toml`).
 3. Set the main site's variables (section 3.2) and trigger a deploy.
@@ -353,7 +367,7 @@ npm install
 ANTHROPIC_API_KEY=your-key npx netlify-cli dev
 ```
 
-`netlify dev` serves `site/` and the functions together at http://localhost:8888. Use the Local development values for Supabase (the second project), and keep local keys in `.env`, which is gitignored. Opening `site/index.html` directly works for the page but not the chat or the auth flows.
+`netlify dev` serves `site/` and the functions together at http://localhost:8888. Use the Local development values for Supabase (the second project), and keep local keys in `.env`, which is gitignored (so are `.env.*` files; `.env.example` is the one committable template). Opening `site/index.html` directly works for the page but not the chat or the auth flows.
 
 ## 13. Still placeholders on the page
 

@@ -19,20 +19,26 @@ function fakeAuth({ resetError = null, verifyError = null, updateError = null, s
 const LINK = "https://h.example/app/reset/?token_hash=abc123&type=recovery";
 const GOOD = "a long enough password";
 
-test("the reset page is /app/reset/ (Wren's /app/reset, as a directory index file)", () => {
+test("the reset page is /app/reset/ (canonical URL, trailing slash)", () => {
   assert.equal(RESET_PATH, "/app/reset/");
 });
 
-test("forgot password asks Supabase to email a link; the link target comes from the email template, not from redirectTo", async () => {
+test("forgot password asks Supabase to email a link back to this origin's exact reset URL (the template uses {{ .RedirectTo }}, A47)", async () => {
   const f = fakeAuth();
-  const r = await requestPasswordReset({ supabase: f.supabase, email: "  jess@example.com " });
+  const r = await requestPasswordReset({ supabase: f.supabase, email: "  jess@example.com ", origin: "https://h.example" });
   assert.equal(r.status, "sent");
-  assert.deepEqual(f.calls.reset, [["jess@example.com"]]);
+  assert.deepEqual(f.calls.reset, [["jess@example.com", { redirectTo: "https://h.example/app/reset/" }]]);
+});
+
+test("the console asks for its own host and /reset/, never the main origin (T-OAUTH-4)", async () => {
+  const f = fakeAuth();
+  await requestPasswordReset({ supabase: f.supabase, email: "owner@example.com", origin: "https://console.example", resetPath: "/reset/" });
+  assert.deepEqual(f.calls.reset, [["owner@example.com", { redirectTo: "https://console.example/reset/" }]]);
 });
 
 test("the answer is the same for any address, so it can't be used to find accounts", async () => {
-  const a = await requestPasswordReset({ supabase: fakeAuth().supabase, email: "known@example.com" });
-  const b = await requestPasswordReset({ supabase: fakeAuth().supabase, email: "nobody@example.com" });
+  const a = await requestPasswordReset({ supabase: fakeAuth().supabase, email: "known@example.com", origin: "https://h.example" });
+  const b = await requestPasswordReset({ supabase: fakeAuth().supabase, email: "nobody@example.com", origin: "https://h.example" });
   assert.deepEqual(a, b);
 });
 
@@ -70,7 +76,7 @@ test("updateUser runs only after a successful recovery verify, never on an ordin
   assert.deepEqual(f.calls.update, [{ password: GOOD }]);
 });
 
-test("a password shorter than 12 is caught before any request (Vera A39, not Wren's 8)", async () => {
+test("a password shorter than 12 is caught before any request (Vera A39)", async () => {
   const f = fakeAuth();
   assert.equal(MIN_PASSWORD_LENGTH, 12);
   assert.equal((await submitNewPassword({ supabase: f.supabase, recoveryReady: true, password: "elevenchars" })).status, "too_short");
