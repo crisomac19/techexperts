@@ -97,8 +97,8 @@ Each skill has an ID; section 3 lists every agent's IDs. **Primary** means the a
 
 | ID | Skill | What it means here | Primary | Shared by |
 |---|---|---|---|---|
-| S33 | Supabase Auth flows | Browser sign-in with supabase-js: sign up with confirmation, log in, log out, forgot and update password, Continue with Google with PKCE, `token_hash` email links, exact redirect allow-list, same-origin `next`, uniform messages | supabase-auth-engineer | none yet (gap, see §3 note) |
-| S34 | Function auth guard | Every function proves the caller: Bearer token verified with the publishable key (`getClaims`), role read from `profiles` as the caller, deny by default, uniform 401/403; for the console also `aal2`, `amr` freshness, session liveness and fresh TOTP on Approve | supabase-auth-engineer | agent-console-engineer |
+| S33 | Supabase Auth flows | Browser sign-in with supabase-js: sign up with confirmation, log in, log out, forgot and update password, Continue with Google with PKCE, `token_hash` email links, exact redirect allow-list, same-origin `next`, uniform messages | supabase-auth-engineer | mobile-pwa-expert, agent-console-engineer |
+| S34 | Function auth guard | Every function proves the caller: Bearer token verified with the publishable key (`getClaims`), role read from `profiles` as the caller, deny by default, uniform 401/403; for the console also `aal2`, `amr` freshness, session liveness and fresh TOTP on Approve | supabase-auth-engineer | agent-console-engineer, api-integration-expert, security-expert |
 
 ### Front end and PWA
 
@@ -159,18 +159,18 @@ Each skill ID above is a project skill at `.claude/skills/<folder>/SKILL.md`:
 | `orchestrator` | **P:** S1, S2, S3, S6 · S4, S5, S20, S28 |
 | `agent-builder` | **P:** S5 · S1, S3, S4, S6, S15, S20 |
 | `software-architect` | **P:** S4, S7 · S1, S3, S6, S8, S10, S24 |
-| `api-integration-expert` | **P:** S11, S12, S13, S14 · S1, S2, S4, S6, S8, S10, S15, S17, S18, S30, S32 |
-| `mobile-pwa-expert` | **P:** S22, S23, S24 · S1, S2, S4, S6, S11, S14, S21, S25, S26, S27, S29, S30, S32 |
-| `security-expert` | **P:** S18, S19, S20, S21 · S1, S4, S6, S10, S12, S13, S16, S31 |
-| `agent-console-engineer` | **P:** S15, S16, S17 · S1, S4, S5, S6, S7, S8, S9, S11, S18, S19, S20, S22, S27, S29, S30, S34 |
+| `api-integration-expert` | **P:** S11, S12, S13, S14 · S1, S2, S4, S6, S8, S10, S15, S17, S18, S30, S32, S34 |
+| `mobile-pwa-expert` | **P:** S22, S23, S24 · S1, S2, S4, S6, S11, S14, S21, S25, S26, S27, S29, S30, S32, S33 |
+| `security-expert` | **P:** S18, S19, S20, S21 · S1, S4, S6, S10, S12, S13, S16, S31, S34 |
+| `agent-console-engineer` | **P:** S15, S16, S17 · S1, S4, S5, S6, S7, S8, S9, S11, S18, S19, S20, S22, S27, S29, S30, S33, S34 |
 | `ui-designer-apple-liquid-glass` (Sable) | **P:** S26, S27 · S1, S2, S4, S6, S12, S22, S25, S28, S29 |
 | `ux-designer-apple-hig` (Wren) | **P:** S25, S28, S29 (design) · S1, S2, S4, S6, S12, S14, S21, S24, S27 |
 | `qa-engineer` | **P:** S29 (testing), S30, S31 · S1, S2, S4, S6, S9, S10, S23, S24, S32 |
 | `netlify-engineer` | **P:** S8, S9, S32 · S1, S4, S6, S7, S16, S17, S18, S19, S23 |
 | `data-auth-engineer` ➕ | **P:** S10 · S1, S4, S6, S7, S13, S18, S19, S21, S30, S31 |
-| `supabase-auth-engineer` ➕ (Iris) | **P:** S33, S34 · S2, S4, S6, S8, S10, S18, S19, S21, S29, S30, S31 |
+| `supabase-auth-engineer` ➕ (Iris) | **P:** S33, S34 · S1, S2, S4, S6, S8, S10, S18, S19, S21, S29, S30, S31 |
 
-Every skill has exactly one primary owner (S29 is split between design and testing on purpose), and every primary owner has at least one backup who shares the skill, **except S33 today**: only Iris preloads it (S34 is shared by `agent-console-engineer`). Proposed for agent-builder (owner approves): S33 for `mobile-pwa-expert` and `agent-console-engineer` (they build sign-in screens on it); S34 also for `api-integration-expert` and `security-expert` (they call or review the guard). Iris's list also lacks S1 (`hearthlist-product`), which the S1 row says all agents share. The rows above show the `skills:` fields as they are in `.claude/agents/` on 2026-12-07.
+Every skill has exactly one primary owner (S29 is split between design and testing on purpose), and every primary owner has at least one backup who shares the skill. S33 is shared by `mobile-pwa-expert` and `agent-console-engineer`; S34 by `agent-console-engineer`, `api-integration-expert` and `security-expert`. The rows above show the `skills:` fields as they are in `.claude/agents/` on 2026-12-07.
 
 Counts: **13 agents** in `.claude/agents/`, **34 skills** in `.claude/skills/`.
 
