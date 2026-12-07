@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { checkPath, checkProposal } from "./allow-list.mjs";
 
 test("allowed paths pass", () => {
-  for (const p of ["site/app/index.html", "site/app/js/jobs.js", "docs/notes.md", "site/console/console.css", "supabase/migrations/20261207_add_chore_index.sql"]) {
+  for (const p of ["site/app/index.html", "site/app/js/jobs.js", "site/app/css/app.css", "site/assets/logo.svg", "docs/notes.md"]) {
     assert.equal(checkPath(p).ok, true, p);
   }
 });
@@ -23,12 +23,27 @@ test("guard files and folders are refused even if they look allowed", () => {
   }
 });
 
-test("only site/console/*.css is writable inside site/console/", () => {
-  for (const p of ["site/console/app.js", "site/console/index.html", "site/console/vendor/supabase.js", "site/console/vendor/x.css",
-    "site/console/auth/callback/index.html", "site/console/login/index.html", "site/console/.css.js", "site/console/CONSOLE.CSS.js"]) {
-    assert.equal(checkPath(p).ok, false, p);
+test("A41: no console code is writable, CSS included (console-site/, netlify/functions-console/ and the legacy site/console/)", () => {
+  for (const p of ["console-site/index.html", "console-site/app.js", "console-site/x.css", "console-site/theme.css", "console-site/login/index.html", "console-site/vendor/supabase.js",
+    "console-site/netlify.toml", "netlify/functions-console/run.mjs", "netlify/functions-console/x.mjs", "netlify/lib/console/policy.mjs",
+    "site/console/x.css", "site/console/theme.css", "site/console/app.js", "Console-Site/X.CSS", "CONSOLE-SITE/theme.css"]) {
+    assert.deepEqual(checkPath(p), { ok: false, reason: "protected path" }, p);
   }
-  assert.equal(checkPath("site/console/theme.css").ok, true);
+});
+
+test("A42: nothing under supabase/ is writable, with no migration screen (a regex cannot read SQL that runs as postgres)", () => {
+  for (const p of ["supabase/migrations/20261207_add_chore_index.sql", "supabase/migrations/x.sql", "supabase/config.toml", "supabase/tests/profiles.test.sql", "Supabase/Migrations/x.sql"]) {
+    assert.deepEqual(checkPath(p), { ok: false, reason: "protected path" }, p);
+  }
+  assert.match(checkProposal([{ path: "supabase/migrations/x.sql", content: "create index i on public.chores (due_date);" }]).reason, /protected/);
+});
+
+test("A43 (T-PATH-2): the email-link pages, the owner's runbooks, API notes, ADRs, QA verdicts, knowledge and nested config files are never writable", () => {
+  for (const p of ["site/app/reset/index.html", "docs/api/data-profiles.md", "docs/api/auth.md", "docs/auth/console-recovery.md", "docs/adr/0002-x.md", "docs/qa/auth-design-verification.md",
+    "docs/deployment-netlify.md", "docs/04-agent-console.md", "docs/03-architecture.md", "docs/expert-roster.md", "knowledge/x.md", "knowledge/agent-builder/docs/x.md",
+    "tests/auth/guard.test.mjs", "tests/security/x.test.mjs", "site/app/netlify.toml", "site/app/_headers", "docs/x/_redirects", "DOCS/API/x.md", "Docs/Qa/x.md"]) {
+    assert.deepEqual(checkPath(p), { ok: false, reason: "protected path" }, p);
+  }
 });
 
 test("N5/V6: decisions, security reviews, the guard, the browser auth module and the callback pages are never writable", () => {
@@ -48,28 +63,8 @@ test("the deny list compares lower-cased, so a different case does not slip past
 
 test("everything else outside the allowed folders is refused", () => {
   assert.deepEqual(checkPath("README.md"), { ok: false, reason: "outside allowed folders" });
-  assert.deepEqual(checkPath("supabase/config.toml"), { ok: false, reason: "outside allowed folders" });
-  assert.deepEqual(checkPath("supabase/tests/profiles.test.sql"), { ok: false, reason: "outside allowed folders" });
-});
-
-test("V6: a migration that touches profiles, roles, grants, policies, triggers, security definer or auth is refused", () => {
-  const mig = (content) => checkProposal([{ path: "supabase/migrations/20261207_x.sql", content }]);
-  assert.equal(mig("create index chores_due_idx on public.chores (due_date);").ok, true);
-  for (const bad of [
-    "alter table public.profiles add column display_name text;",
-    "update public.profiles set role = 'super_admin';",
-    "grant update on public.profiles to authenticated;",
-    "create policy p on public.chores for select using (true);",
-    "create function f() returns void language sql security  definer as $$ select 1 $$;",
-    "create or replace function private.handle_new_user() returns trigger set search_path = '' as $$ begin end $$;",
-    "create trigger t before update on public.chores for each row execute function f();",
-    "select * from auth.users;",
-    "REVOKE ALL ON public.chores FROM anon;",
-  ]) {
-    const r = mig(bad);
-    assert.equal(r.ok, false, bad);
-    assert.match(r.reason, /security review/);
-  }
+  assert.deepEqual(checkPath("tests/e2e/x.spec.mjs"), { ok: false, reason: "outside allowed folders" });
+  assert.deepEqual(checkPath("site/index.html"), { ok: false, reason: "outside allowed folders" });
 });
 
 test("proposal limits: count, duplicates (also by case), size", () => {
@@ -80,4 +75,5 @@ test("proposal limits: count, duplicates (also by case), size", () => {
   assert.match(checkProposal([f("site/app/a.js"), f("site/app/A.js")]).reason, /duplicate/);
   assert.match(checkProposal([f("site/app/big.js", "x".repeat(200_001))]).reason, /too large/);
   assert.match(checkProposal([f("site/app/a.js"), f(".claude/x.md")]).reason, /protected/);
+  assert.equal(checkProposal([f("docs/notes.md"), f("site/app/js/jobs.js")]).ok, true);
 });

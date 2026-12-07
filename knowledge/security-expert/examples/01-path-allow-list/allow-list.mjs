@@ -1,13 +1,12 @@
 // Server-side path allow-list for Agent Console proposals (agent-security skill, OWASP LLM agent defenses).
 // The model's paths are untrusted input: normalize, then allow only known prefixes, deny guard files.
-// Updated 2026-12-07 for docs/security/auth-and-console-review.md (findings N5, rule V6): agents can never touch the auth guard,
-// the browser auth module, the auth callback pages, decisions or security reviews, and a migration that touches profiles,
-// roles, grants, security definer functions or the auth schema is refused for review in a Claude Code session instead.
+// Updated 2026-12-07 for docs/security/auth-and-console-review.md §17 (N5, V6, A41 to A43): agents can never touch the auth guard,
+// the browser auth module, the email-link pages, decisions, reviews and the owner's runbooks, ANY console code (CSS included: hidden diff
+// lines defeat the owner's review, A41), or anything under supabase/** (a regex cannot read a migration that runs as postgres, A42).
+// Those changes are made in a Claude Code session with security review, never proposed through the console.
 import path from "node:path";
 
-// Only the CSS files directly in site/console/ are writable there (the console's own code is never a console proposal).
-export const ALLOWED_PREFIXES = ["site/app/", "site/assets/", "docs/", "supabase/migrations/"];
-export const ALLOWED_PATTERNS = [/^site\/console\/[^/]+\.css$/];
+export const ALLOWED_PREFIXES = ["site/app/", "site/assets/", "docs/"];
 // Deny wins over allow. Matched against the LOWER-CASED path, so `Site/App/JS/Auth/x.js` can't slip past.
 export const DENIED = [
   /^\.claude\//, /^knowledge\//, /^netlify\//, /^netlify\.toml$/, /^\.github\//, /^\.env/, /(^|\/)\.env/,
@@ -15,10 +14,16 @@ export const DENIED = [
   /^claude\.md$/, /\.(pem|key)$/, /secret/,
   /^docs\/decisions\.md$/, /^docs\/security\//,            // the owner's decision log and Vera's reviews
   /^netlify\/lib\/auth\//, /^site\/app\/js\/auth\//,        // the guards and the browser auth client config (also under netlify/ above)
-  /^site\/app\/auth\//, /^site\/app\/reset\//,              // callback pages: they exchange codes and verify email-link tokens
+  /^site\/app\/auth\//, /^site\/app\/reset\//,              // email-link pages: they exchange codes and verify tokens (A43)
+  // A41: no console code at all, CSS included (Option A: console-site/ and netlify/functions-console/; the legacy site/console/ stays denied)
+  /^console-site\//, /^netlify\/functions-console\//, /^site\/console\//,
+  /^supabase\//,                                           // A42: schema, RLS, migrations, tests: never, no regex screen
+  // A43: documents the owner follows or agents read as orders, and tests that guard the guards
+  /^docs\/api\//, /^docs\/auth\//, /^docs\/adr\//, /^docs\/qa\//,
+  /^docs\/(deployment-netlify|04-agent-console|03-architecture|expert-roster)\.md$/,
+  /^tests\/auth\//, /^tests\/security\//,
+  /(^|\/)(netlify\.toml|_headers|_redirects)$/,             // at any depth
 ];
-// A migration touching any of these changes who can do what. Refused here; made in Claude Code with security review (V6).
-export const SENSITIVE_MIGRATION = /\b(profiles?|role|roles|grant|revoke|security\s+definer|search_path|policy|trigger)\b|\bauth\./i;
 export const LIMITS = { maxFiles: 20, maxBytesPerFile: 200_000 };
 
 export function normalizeRepoPath(input) {
@@ -36,7 +41,7 @@ export function checkPath(input) {
   const p = normalizeRepoPath(input);
   if (!p) return { ok: false, reason: "invalid path" };
   if (DENIED.some((re) => re.test(p.toLowerCase()))) return { ok: false, reason: "protected path" };
-  if (!ALLOWED_PREFIXES.some((pre) => p.startsWith(pre)) && !ALLOWED_PATTERNS.some((re) => re.test(p))) return { ok: false, reason: "outside allowed folders" };
+  if (!ALLOWED_PREFIXES.some((pre) => p.startsWith(pre))) return { ok: false, reason: "outside allowed folders" };
   return { ok: true, path: p };
 }
 
@@ -51,7 +56,6 @@ export function checkProposal(files) {
     if (seen.has(key)) return { ok: false, reason: `${r.path}: duplicate` };
     seen.add(key);
     if (typeof f.content !== "string" || Buffer.byteLength(f.content) > LIMITS.maxBytesPerFile) return { ok: false, reason: `${r.path}: content too large or not text` };
-    if (r.path.startsWith("supabase/migrations/") && SENSITIVE_MIGRATION.test(f.content)) return { ok: false, reason: `${r.path}: touches roles, grants, policies, triggers, security definer or auth; needs a security review in a Claude Code session` };
   }
   return { ok: true };
 }
