@@ -1,13 +1,13 @@
 # Flow spec: Log in, sign up and roles
 
-Owner: Wren (UX). Status: draft for review. Design only: nothing here is built or live.
-Format: `ux-flows` skill. Sources: `docs/hearthlist-product-document.md` (voice, tokens), `docs/decisions.md`, `docs/02-pwa-installability.md`, `docs/04-agent-console.md`, the HIG notes in `knowledge/ux-designer-apple-hig/docs/`, WCAG 2.2.
+Owner: Wren (UX). Status: draft for review, revised 2026-12-07 (wave 2) to match Vera's security rulings. Design only: nothing here is built or live.
+Format: `ux-flows` skill. Sources: `docs/hearthlist-product-document.md` (voice, tokens), `docs/decisions.md`, `docs/02-pwa-installability.md`, `docs/04-agent-console.md`, `docs/security/auth-and-console-review.md` (Vera, A1 to A40), `docs/adr/0002-supabase-auth-and-roles.md`, the HIG notes in `knowledge/ux-designer-apple-hig/docs/`, WCAG 2.2.
 
 Pre-launch rule (content-integrity, `hearthlist-product`): the landing page, the product document and `netlify/lib/system-prompt.mjs` must not say people can log in until the app is live. This spec adds nothing to the landing page today.
 
 ## 1. Goal
 
-Jessica, at 11 p.m., one hand, gets into the app in as few taps as possible, never feels blamed when something fails, and never loses what she was typing. Her partner gets exactly the same flow: neither person is "the account owner" at the login level. Only the owner's own account (role `super_admin`) can use the Agents page, and nobody else can tell it exists.
+Jessica, at 11 p.m., one hand, gets into the app in as few taps as possible, never feels blamed when something fails, and never loses what she was typing. Her partner gets exactly the same flow: neither person is "the account owner" at the login level. Only the owner's dedicated admin account (role `super_admin`) can use the Agents page. It lives on its own origin, behind a password and a 6-digit code, and nothing in the app points to it (section 11).
 
 Words used everywhere: **Log in**, **Log out**, **Create account** (not "Sign in", "Sign up", "Register"). Same word for the same thing on every screen (HIG Writing).
 
@@ -18,11 +18,11 @@ Words used everywhere: **Log in**, **Log out**, **Create account** (not "Sign in
 | Landing page | `/` | Everyone | Never gated. No Supabase code, no auth state. When the app is live: a text link **Log in** in the nav beside the primary CTA, and the CTA goes to `/app/signup`. |
 | Auth screens | `/app/login`, `/app/signup`, `/app/forgot`, `/app/reset`, `/app/auth/callback` | Everyone | Signed-in people who open `/app/login` or `/app/signup` go straight to `/app/`. |
 | The app | `/app/*` | Signed-in users | Signed out: `/app/login?next=<path>`. `next` must be a same-origin path under `/app/` (no open redirect). |
-| Agent Console (Agents page) | `/console/` | `profiles.role = super_admin` only | Everyone else gets the generic "This page isn't available" screen (section 11). |
+| Agent Console (Agents page) | Not on this site. Own origin `[CONSOLE ORIGIN]`: `/console/`, `/console/login/`, `/console/auth/callback` (section 11) | `profiles.role = super_admin` only, after a 6-digit code | `/console/` on this site, and anyone not allowed, get the generic "This page isn't available" screen (section 11.9). |
 
 Why auth lives under `/app/`: the installed app's scope is `/app/`, so login, reset and the confirmation page stay inside it. Only the Google redirect and email links leave the scope (section 13).
 
-Roles at login level: `profiles.role` is a platform role (`user`, `super_admin`). It is never shown to users, never confused with household roles, and there is no "admin" badge anywhere.
+Roles at login level: `profiles.role` is a platform role (`user`, `super_admin`). It is never shown to users, never confused with household roles, and there is no "admin" badge anywhere. The app has no link, row or hint that leads to the console: the owner reaches it by a bookmark (section 11.1).
 
 ## 3. Screen inventory and states
 
@@ -42,6 +42,8 @@ State columns follow the spec format. "n/a" says why.
 | S8 Logged out (expired) | n/a | as S4 | as S4 | Offline is **not** logged out | n/a | Back where she was, draft restored |
 | S9 Not available | n/a | n/a | It is the error screen | Same | It is the "not allowed" screen, worded as "not available" | n/a |
 
+The console's own screens (C1 to C6) are in section 11.3.
+
 Offline rule: being offline never logs anyone out. If a session is cached, the app opens and works from cache; the outbox waits (see section 9).
 
 ## 4. Wireframes
@@ -59,7 +61,7 @@ S4 LOG IN                              S1 CREATE ACCOUNT
 |  [ name@example.com      ]  |        |  [                       ]  |
 |  Password                   |        |  Password                   |
 |  [ ************  ] [Show]   |        |  [              ] [Show]    |
-|  Forgot password?           |        |  Use at least 8 characters. |
+|  Forgot password?           |        |  Use at least 12 characters.|
 |  [        Log in          ] |        |  A password manager works.  |
 |  New here? Create account   |        |  [    Create account      ] |
 |  Help: hello@[HELP EMAIL]   |        |  Already here? Log in       |
@@ -73,7 +75,7 @@ S2 CHECK YOUR EMAIL                    |  [PRIVACY LINK].            |
 |  finish creating your       |        |  Set a new password         |
 |  account.                   |        |  New password               |
 |  Nothing there? Check spam. |        |  [              ] [Show]    |
-|  [  Resend email  ]         |        |  Use at least 8 characters. |
+|  [  Resend email  ]         |        |  Use at least 12 characters.|
 |  Use a different email      |        |  [   Save password    ]     |
 +-----------------------------+        +-----------------------------+
 ```
@@ -88,12 +90,12 @@ Help sits in the same place on every auth screen (WCAG 3.2.6): last line of the 
 |---|---|---|---|
 | Email (S1, S4, S5) | Email | `type="email"` `autocomplete="email"` `inputmode="email"` `autocapitalize="none"` `autocorrect="off"` `spellcheck="false"` `enterkeyhint="next"` | none |
 | Password, log in | Password | `type="password"` `autocomplete="current-password"` `enterkeyhint="go"` | none |
-| Password, create / reset | Password / New password | `type="password"` `autocomplete="new-password"` `enterkeyhint="go"` | "Use at least 8 characters." and on S1 "A password manager works here." |
+| Password, create / reset | Password / New password | `type="password"` `autocomplete="new-password"` `enterkeyhint="go"` | "Use at least 12 characters." and on S1 "A password manager works here." |
 | Show password | Button next to the field, label "Show password" | `aria-pressed` toggles; field switches between `password` and `text`; it never re-hides on its own | none |
 
-- Password rules: minimum 8 characters, no maximum below 64, **no** forced symbols or mixed case (they push people to reuse passwords). Paste is never blocked. Name `email`/`password` on inputs so password managers recognise the form.
+- Password rules (Vera A39, D10): minimum **12** characters, no maximum below 64, **no** forced symbols or mixed case (length plus the leaked-password check beats composition rules). Paste is never blocked. Name `email`/`password` on inputs so password managers recognise the form.
 - No confirm-password field: Show password replaces it and halves the typing (WCAG 3.3.8 spirit; less effort at 11 p.m.).
-- No CAPTCHA that needs a puzzle or transcription. If bot protection is needed, it must be invisible (Vera/Theo decide).
+- Bot protection is coming before public launch (Vera §9, D10). It must not ask for a puzzle, image choice or transcription (3.3.8): hCaptcha's visible challenge would fail that, Turnstile's non-interactive mode would not. Provider is the owner's decision (Q18). On the console it loads only on `/console/login/` (A15).
 - Display name is **not** asked here. First run asks "What should we call you?" next to naming the household, so sign-up stays at two fields.
 
 ### Buttons and links
@@ -117,7 +119,8 @@ One primary action per screen (HIG). Button text is a verb. The primary button s
 | Email empty | Enter your email. |
 | Email format | Enter an email like name@example.com. |
 | Password empty (log in) | Enter your password. |
-| Password too short | Use at least 8 characters. |
+| Password too short | Use at least 12 characters. |
+| Password found in known data leaks (only once Supabase's leaked-password check is on; it is a Pro plan feature) | This password has appeared in known data leaks. Choose a different one to keep your account safe. |
 | Log in, wrong email or password, or the account has no password (Google-only) | That email and password don't match. Check them and try again, or reset your password. [Reset password] |
 | Log in, email not confirmed | Your email isn't confirmed yet. Check your inbox for our link, or send it again. [Resend email] |
 | Create account, any email | Always goes to S2. Never "already registered". |
@@ -126,12 +129,13 @@ One primary action per screen (HIG). Button text is a verb. The primary button s
 | Offline | You're offline. Connect and try again. |
 | Server or unknown | Couldn't log in. Try again in a moment. |
 | Slow (over 10 s) | This is taking longer than usual. [Try again] |
+| Bot check could not run | Couldn't check this request. Try again in a moment. |
 | Storage blocked | Hearthlist couldn't save your login on this device. Try again outside private browsing. |
 | New password same as current | Choose a password you haven't used here. |
 
 Rules: error text sits under the field it concerns, with an icon and text (never colour alone); form-level errors sit above the primary button. No "Oops", no "invalid", no blame ("you entered"). Error colour is the Error token; Sable checks contrast in light and dark.
 
-Unverified (for Ada / supabase-auth-engineer, see Handoff): that Supabase's own responses really match this table. With "Confirm email" on, I expect sign-up for an existing address to return a success-shaped response without an error, and the "Email not confirmed" error to appear only after a correct password. If either reveals more, the UI must still show the table's text, and the function layer must normalise the response and the response time.
+Enumeration (Vera A40, settled): sign-up for an existing confirmed email returns a look-alike success **only when Confirm email and Confirm phone are both on in Supabase**, even with the phone provider off. Both must be on, or the table's "always goes to S2" can't hold. Reset always shows the same message, and one message covers an unknown email and a wrong password. Accepted leftover: "Email not confirmed" shows that an account exists, but only to someone who already knows its password. Still unverified (Iris and Ada, see Handoff): that Supabase's responses match the table in practice, and link lifetimes. If any response reveals more, the UI still shows the table's text and the function layer evens out the response and its timing.
 
 ## 6. Flow: create account (email and password)
 
@@ -156,7 +160,9 @@ Emails (templates for `data-auth-engineer` / `netlify-engineer`; plain text vers
 - Confirm: subject "Confirm your email for Hearthlist". Body: "Tap the button to confirm your email and finish creating your account. If this wasn't you, ignore this email and nothing happens." Button **Confirm email**.
 - No names, no household details, no marketing in either email. Sender name "Hearthlist". Sending domain `[SENDER DOMAIN]` is a placeholder until it exists.
 
-Requirement, not an implementation choice: the confirmation link must work when opened in a different browser than the one used to sign up (Mail on iPhone opens links in Safari, not the installed app). If the chosen flow can't, add a 6-digit code to the email that can be typed in S2. Theo decides.
+Requirement: the confirmation link must work when opened in a different browser than the one used to sign up (Mail on iPhone opens links in Safari, not the installed app). ADR 0002 §1 and D10 settle it: email links use `token_hash` and `verifyOtp()`, which have no same-browser limit, and Vera agreed. If the ADR changes, a pasteable 6-digit code in the email is the fallback.
+
+Sending: Supabase's built-in sender allows 2 emails an hour, only to team addresses, so custom SMTP (Resend) is needed before any real sign-up (Vera §9). Nothing in the UI changes.
 
 ## 7. Flow: log in, log out
 
@@ -175,6 +181,7 @@ Landing rule: Log in is never a dead end. Every error has a visible next step (r
 - Where: Profile → **Log out** (a row at the bottom, normal text, not red: it is common and not destructive).
 - No alert (HIG Alerts: don't confirm common, reversible actions). Result: S4 with a status line "You're logged out." Focus on the h1. Push is unlinked (`OneSignal.logout()`), cached household data and the outbox are cleared for privacy on shared phones.
 - Exception, the one alert-like moment: if the offline outbox still holds changes, show an action sheet. Title **Some changes haven't synced**. Body "Connect to sync them, or log out and lose them." Buttons **Log out and discard** (destructive) and **Cancel**. Escape or swipe-down means Cancel.
+- The console has its own Log out and its own rules (section 11.8).
 - Logging out ends this device only. "Log out everywhere" is out of scope here (open question).
 
 ## 8. Flow: forgot password
@@ -205,6 +212,7 @@ Cases and what she sees:
 | Access token expires, refresh works | Invisible. No screen. |
 | Offline | Not an expiry. App works from cache; actions queue in the outbox. |
 | Refresh fails or session revoked (password changed on another device, removed server-side) | Full screen S4 in "logged out" mode, not a modal that traps her |
+| Console session (12 hours, then ends whatever she is doing) | Different rules and copy: section 11.8 |
 
 S8 copy: status line above the form "You've been logged out. Log in to pick up where you left off." Email is filled and the focus is on **Password**. If her last method was Google, the Google button comes first, same wording. **Forgot password?** stays.
 
@@ -232,26 +240,315 @@ Practical rules:
 - Google's own screen shows what is shared. Hearthlist asks for email and name only, nothing else. Google's OAuth consent screen needs the Terms and Privacy pages to exist (privacy skill); until then the button stays off in production.
 - Apple's "Sign in with Apple" requirement applies to App Store apps, not to a PWA; unverified for any future wrapper.
 
-## 11. Flow: a user without super_admin and the Agents page
+## 11. The Agent Console: its own origin, its own login, two-step verification
 
-Goal: no leak. The screen says nothing about agents, permissions or an admin.
+Source: D13 and D14 in `docs/decisions.md`; Vera's review (`docs/security/auth-and-console-review.md`, rules A1 to A15, A20, A24 to A26, A32, V1, V2); `docs/adr/0002-supabase-auth-and-roles.md` §5. The owner is the only person who ever sees these screens. They keep this spec's rules (plain words, no blame, a next step on every error) and say nothing about agents until the server has said yes.
+
+### 11.1 Where the console lives, and how the owner reaches it
+
+Two sites, two origins. `[CONSOLE ORIGIN]` and `[MAIN ORIGIN]` are placeholders until the owner names the console's address (open item in `docs/decisions.md`).
+
+| Path, on `[CONSOLE ORIGIN]` only | Screen | Notes |
+|---|---|---|
+| `/console/` | Shell, then C3, C4 or the Agents page | Holds no agent names, prompts or file paths until the server answers 200 (A12) |
+| `/console/login/` | C1 Log in | Its own document. If bot protection is switched on, only this page loads it (A15) |
+| `/console/auth/callback` | C2 Link landing | Email links (confirm, reset), and Google if the owner turns it on (Q10). Removes the token or `?code=` from the URL, sends `Referrer-Policy: no-referrer`, and accepts a `next` only if it is a same-origin path under `/console/` (A36) |
+| `/console/forgot/`, `/console/reset/` | C1b, C1c | S5 and S6 with the differences in 11.3 |
+
+On `[MAIN ORIGIN]` there is no console. `/console/` there shows S9, the site's ordinary "not available" page (A12, A20).
+
+How the owner gets there:
+- **A bookmark.** She saves `[CONSOLE ORIGIN]/console/` in the browser she uses for it (a computer, or Safari on iPhone) and keeps the dedicated account's login in her password manager.
+- **Nothing in the product points to it.** No Agents row in Profile (removed from the earlier draft), no tab, no landing-page link, no email, no push, no deep link. The address is handed over in the owner runbook (Iris's `docs/auth/`, Nico's `docs/deployment-netlify.md`), never inside the app. The address is not a secret: the protection is the login, the role and the code. It just isn't advertised.
+- **Two accounts** (A13). Her household account is an ordinary account in the app. The dedicated account is used only here. The console header shows "Logged in as {email}" so she can tell which one she is on. The app never shows a role or an admin badge.
+- **Every new browser tab starts logged out**, and closing the tab ends access (A12a). A visit is: open the bookmark, log in (the password manager fills it), enter the code, Agents. Three screens and two submits, no extra taps.
+- **iPhone:** use Safari. The console is not an installable app and is outside the app's `/app/` scope, so don't add it to the Home Screen (separate storage there; not tested).
+
+### 11.2 Flow at a glance
+
+```
+Bookmark -> [CONSOLE ORIGIN]/console/
+ |
+ +- no session ------------------------------> C1 Log in --(password ok)--+
+ |                                                                         |
+ +- session <--------------------------------------------------------------+
+      |
+      +- no verified authenticator -----------> C3 Set up --> "Two-step verification is on" --> /console/
+      +- authenticator, not yet used this session (aal1) --> C4 Enter your code --> /console/
+      +- code verified this session (aal2), the server is asked:
+            200 (super_admin, live session, under 12 hours) ----> Agents page --> Approve --> C5
+            401 (session ended or revoked) --------------------> C1 in "session ended" mode (11.8)
+            403 or 404 ----------------------------------------> S9
+```
+
+A signed-in account that isn't `super_admin` goes through C3 or C4 like anyone else and sees S9 only after the code (A6). Nobody learns anything about roles before proving the second factor.
+
+First-time order (owner runbook, for reference; A10, A32):
+1. The dedicated account exists and its email is confirmed (how it is made: Q9).
+2. The owner logs in at `/console/login/`, then does C3 (enrollment).
+3. After C3, **Continue** shows S9 ("This page isn't available"). That is expected: the role isn't given yet, and the screen must not hint otherwise (Q11).
+4. The owner runs the promotion SQL in the Supabase SQL editor (Ada's `docs/api/data-profiles.md` §4). The role goes on only after the factor is verified.
+5. She reloads `/console/`: C4, then the Agents page.
+
+### 11.3 Screen inventory and states
+
+| Screen | Empty (first view) | Loading | Error | Offline | Permission denied | Success |
+|---|---|---|---|---|---|---|
+| C1 Log in | Blank form | "Logging in…" | S4 messages (section 5) | Banner, form stays filled | n/a here; the role is checked later and shown as S9 | C3, C4 or Agents |
+| C1b Forgot, C1c Reset | As S5, S6 | As S5, S6 | As S5, S6 | As S5, S6 | n/a | See below |
+| C2 Link landing | n/a | "Checking your link…" | "That link has expired" | Banner, retry on reconnect | n/a | C1c or C1 |
+| C3 step 1, About | Explains the app (no data needed) | "Getting your setup code…" after **Continue** | "Couldn't start setup." | Banner; **Continue** explains | n/a | Step 2 |
+| C3 step 2, Add | QR, setup key, empty code field | "Checking…" | Code messages (11.4), "Setup didn't finish" | Banner; nothing is lost | n/a | Step 3 "Two-step verification is on" |
+| C4 Enter your code | Empty code field | "Checking…" | Code messages (11.4) | Banner | After a good code, a non-admin sees S9 | Agents page |
+| C5 Approve dialog | Empty code field, proposal summary | "Checking code…", then "Approving…" | Code messages; session ended | Banner inside the dialog; nothing is sent | A 403 closes it and shows S9; nothing is approved | "Approved." status on the proposal |
+| C6 Session ending | n/a | n/a | n/a | Warning stays on screen | n/a | n/a |
+| C1 in "session ended" mode | See 11.8 | as C1 | as C1 | Offline is not an expiry | n/a | Back where she was |
+| S9 Not available | n/a | n/a | It is the error screen | Same | It is the "not allowed" screen | n/a |
+
+The console has no offline mode and no service worker. Offline, it keeps what is on screen, says "You're offline. Connect to carry on.", and sends nothing.
+
+C1 is S4 with these differences:
+- h1 **Log in**, and nothing else about what this is. No mention of agents, the console or admins. HTML title "Log in – Hearthlist".
+- No **Create account** link. No **Continue with Google** unless the owner turns it on (Q10).
+- Same Email, Password and Show password fields, same errors (section 5), same help position. Help line: "Locked out? See the owner runbook. [OWNER RUNBOOK LINK]".
+- Success goes to `next` (a same-origin path under `/console/`) or `/console/`.
+
+C1b and C1c are S5 and S6 with the S5 and S6 copy unchanged, plus:
+- The link opens `/console/auth/callback`, then `/console/reset/`.
+- After **Save password** she is logged out of the recovery session and sees C1 with "Password updated. Log in with it." A reset never skips the code: she still does C4.
+- If Supabase demands a verified code before it will change the password of an account that has an authenticator (unverified; Q12), C4 comes first, then C1c.
+
+### 11.4 The code field (used by C3, C4 and C5)
+
+One component, three places, so the owner learns it once.
+
+| Attribute | Value | Why |
+|---|---|---|
+| Label | "6-digit code", visible above the field | Visible labels (3.3.2) |
+| `type` | `text`, never `number` | `number` drops leading zeros, adds a spinner and changes on scroll |
+| `inputmode` | `numeric` | Digit keypad on phones |
+| `autocomplete` | `one-time-code` | Password managers and iOS can offer the code |
+| `autocapitalize`, `autocorrect`, `spellcheck` | `off`, `off`, `false` | |
+| `enterkeyhint` | `go` | |
+| `maxlength` | none | A pasted "123 456" must fit. Spaces and hyphens are removed before checking |
+| Fields | One field, never six boxes | Six boxes break paste, autofill and screen readers (3.3.8) |
+| Paste | Always allowed | 3.3.8 |
+| Text | 16 px or larger (no iOS zoom), tabular numerals, at least 44 px tall | |
+| Hint (below, `aria-describedby`) | "6 digits from your authenticator app. Spaces are fine." | |
+| Submit | The button, or Enter. **Never automatic** on the sixth digit | Predictable (3.2.2) |
+| After a wrong code | The text stays, selected, so typing replaces it; focus returns to the field | |
+| Timing | The screen never times out. The 30-second rotation belongs to the authenticator app and the messages say what to do | No hidden timer (2.2.1) |
+
+Messages for every code field:
+
+| Where | Message |
+|---|---|
+| Empty | Enter the 6-digit code. |
+| Not 6 digits | The code has 6 digits. Check your app and try again. |
+| Wrong, expired or already used | That code didn't work. Codes change every 30 seconds, so wait for the next one and try again. |
+| Second wrong code in a row | Add: "Still not working? Check that your phone's date and time are set automatically." |
+| Too many tries | Too many tries. Wait a minute, then try again. |
+| Code request timed out | That took a while. Enter the code your app shows now. (A fresh check starts behind the scenes.) |
+| Offline | You're offline. Connect and try again. |
+| Server or unknown | Couldn't check the code. Try again in a moment. |
+| Slow (over 10 s) | This is taking longer than usual. [Try again] |
+
+No message says "invalid", "incorrect" or "you entered". Errors sit under the field with an icon and text, never colour alone, and the field gets `aria-invalid` and `aria-describedby`.
+
+### 11.5 Set up two-step verification (C3), once
+
+Entry: signed in, no verified authenticator yet (A10). It is never shown to an account that already has one.
+
+```
+STEP 1 OF 2                              STEP 2 OF 2
++-----------------------------+          +-----------------------------+
+| Set up two-step             |  h1      | Add Hearthlist to your app  |  h1
+| verification                |          |                             |
+| After your password, this   |          | 1. Open your authenticator  |
+| account asks for a 6-digit  |          |    app and scan this code.  |
+| code from an authenticator  |          |    +-------------+          |
+| app. It changes every 30    |          |    |   QR code   |          |
+| seconds, so a stolen        |          |    +-------------+          |
+| password alone can't get in.|          | 2. Can't scan, or on this   |
+|                             |          |    phone?                   |
+| What's an authenticator app?|  h2      |    [Open in authenticator]  |
+| A free app on your phone    |          |    Or type this setup key:  |
+| that shows a new 6-digit    |          |    ABCD EFGH IJKL MNOP      |
+| code every 30 seconds.      |          |    [Copy key]               |
+| 1Password and Google        |          | 3. Enter the 6-digit code   |
+| Authenticator both work.    |          |    your app shows now.      |
+| Install one, then continue. |          |    6-digit code             |
+| Best protection: use an app |          |    [                     ]  |
+| separate from where you keep|          |    [ Verify and turn on  ]  |
+| this account's password.    |          |    Back                     |
+| [       Continue        ]   |          +-----------------------------+
+| Log out                     |
++-----------------------------+
+```
+
+| # | Screen | User action | System response |
+|---|---|---|---|
+| 1 | Step 1 | Reads, installs an app if needed, taps **Continue** | "Getting your setup code…". The setup code is created only now, not on page load, so no half-finished setups pile up |
+| 2 | Step 2 | Scans the QR code, **or** taps **Open in authenticator app** (same phone), **or** types or copies the setup key | Focus on the h1. The app now shows a code |
+| 3 | Step 2 | Types or pastes the code, taps **Verify and turn on** | "Checking…" |
+| 4 | Step 3 | Reads | h1 **Two-step verification is on**. Body: "From now on you'll enter a 6-digit code after your password. Keep your setup key somewhere safe, in case you need to set up a new phone." (Q13). Button **Continue** |
+| 4b | Step 2 | Taps **Back** | Back to step 1, and the unfinished setup is removed so nothing half-made is left |
+
+Rules for step 2:
+- **The QR code is never the only way.** The setup key is always visible as text, in groups of four that wrap at 320 px, with a **Copy key** button (announces "Setup key copied." politely). The QR image has alt text: "QR code for your authenticator app. The same setup is available as the key below."
+- **Same-device setup.** On a phone she can't scan her own screen. **Open in authenticator app** opens the setup link with the `otpauth:` address (iOS and Android behaviour unverified; test T10). If nothing opens, the key is right there.
+- The key and QR exist only on this screen: not in the URL, not logged, not kept after step 3. Account name in the app: the dedicated email; issuer "Hearthlist".
+- Setup errors: wrong code uses 11.4. "Setup didn't finish. Start again." with **Start again** if the pending setup has gone. "Couldn't start setup. Try again in a moment." with **Try again**.
+- If she opens C3 while an authenticator is already verified and her session isn't yet verified, she goes to C4 instead. Whether Supabase refuses a second enrollment in that case is unverified (T-MFA-4); the UI must not offer it either way.
+
+C3 shows to any signed-in account on this origin that has no authenticator, because the role can't be given first (A10). It says nothing about agents. See Q11.
+
+### 11.6 Enter your code at log in (C4)
+
+Entry: after the password, when the account has an authenticator and this session hasn't used it yet (A6). Also after C1c.
+
+```
++-----------------------------+
+| Enter your code             |  h1
+| Open your authenticator app |
+| and enter the 6-digit code  |
+| for Hearthlist.             |
+| 6-digit code                |
+| [                        ]  |
+| 6 digits from your app.     |
+| Spaces are fine.            |
+| [        Verify         ]   |
+| Can't get a code?           |
+| Use a different account     |
++-----------------------------+
+```
+
+| # | Action | Response |
+|---|---|---|
+| 1 | Opens the app, types or pastes the code (or the password manager fills it), taps **Verify** | "Checking…" |
+| 2a | Good code | To `next` or `/console/`. The server is asked; 200 shows the Agents page, otherwise S9 |
+| 2b | Bad code | Messages in 11.4; focus on the field; one `role="alert"` announcement |
+| 3 | Taps **Can't get a code?** | Opens a note in place: "Open your authenticator app and look for Hearthlist. If you no longer have the app, use the recovery steps in the owner runbook. [OWNER RUNBOOK LINK]" (Q13) |
+| 4 | Taps **Use a different account** | Logs out of this tab, back to C1 |
+
+Buttons: primary **Verify**; links **Can't get a code?** and **Use a different account**. Copy never uses "factor", "AAL", "MFA" or "TOTP". The words are "two-step verification", "6-digit code" and "authenticator app".
+
+### 11.7 Approve step-up (C5)
+
+Entry: the proposal review screen, after she has read the full diff. Every Approve asks for a fresh code, even two in a row (A8). The server re-checks (A9); this screen only collects the code.
+
+```
++-----------------------------------+
+| Enter the 6-digit code to approve |  title
+| {Proposal title}. {N} files will  |
+| be committed to main.             |
+| 6-digit code                      |
+| [                              ]  |
+| 6 digits from your authenticator  |
+| app. Spaces are fine.             |
+| [ Cancel ]            [ Approve ] |
++-----------------------------------+
+```
+
+| # | Screen | User action | System response |
+|---|---|---|---|
+| 1 | Proposal | Taps **Approve** | Opens a modal dialog (a bottom sheet on a phone). Focus goes to the code field. A fresh check starts behind the scenes |
+| 2 | Dialog | Types or pastes the code, taps **Approve** (or Enter) | "Checking code…", then "Approving…". Repeat taps are ignored; **Cancel** is unavailable once the commit is sent |
+| 3a | Dialog | Good code | The dialog closes. The proposal shows "Approved. {N} files committed to main." with **View commit** `[commit link]`. Announced politely. Focus on the proposal's heading |
+| 3b | Dialog | Bad code | Messages in 11.4; the dialog stays open, focus on the field |
+| 3c | Dialog | **Cancel**, Escape or swipe down | Closes. Nothing is sent. Focus returns to **Approve** |
+| 3d | Dialog | Session ended while open | Closes, C1 in "session ended" mode with the extra line "Your session ended before the approval went through. Nothing was approved." After login and code she lands on the same proposal and Approve is available again |
+| 3e | Dialog | Her session has dropped to "code not used yet" (aal1) | Closes and shows C4. After it she returns to the proposal |
+| 3f | Dialog | The proposal went stale (main changed) | Ines's existing stale screen. The code is not reused |
+
+Copy: title **Enter the 6-digit code to approve**. Body "{Proposal title}. {N} files will be committed to main." (1 file when N is 1). Buttons **Cancel**, **Approve**. The summary is there so the code is never typed blind. The full diff is above the dialog (agent-console spec, not changed here).
+
+Banner when the authenticator changed (A11). If the console's audit log shows the authenticator list changed since the last Approve, a status banner sits at the top of the Agents page and again above the code field: "Two-step verification changed on this account since you last approved a change. If that wasn't you, log out and check the account in Supabase." Button **Got it** (Q14).
+
+If Vera's fallback for A8 is needed (Quinn's test T-MFA-2 shows a code doesn't refresh the timestamp), the dialog becomes one step with two fields, nothing else changes:
+- Title **Confirm it's you to approve**. Fields: Password (`autocomplete="current-password"`, show toggle) then the 6-digit code. Button **Approve**.
+- Password error: "That password doesn't match. Check it and try again." Re-entering the password here is allowed by WCAG 3.3.7 (security exception). Don't build this until the test says so (Q15).
+
+### 11.8 The session ends
+
+The console session lasts at most 12 hours from the primary log in (A3, A7), however busy she is. Nothing ends without warning, and nothing she typed is lost.
+
+| Moment | What she sees | Copy |
+|---|---|---|
+| 15 minutes before the limit | A banner at the top of every console screen, announced once (`role="status"`). It stays, and the time is text, not a ticking clock | "Your console session ends at {4:30 p.m.}. Finish what you're doing, then log in again. [Log in again now]" |
+| 1 minute before | One more polite announcement | "Your session ends in 1 minute." |
+| **Log in again now** | Logs out this tab, keeps the draft, shows C1 with `next`. A new log in starts a new 12 hours | none |
+| At the limit | Not a modal. C1 in "session ended" mode | Status line above the form: "Your session ended. For safety, the console logs you out after 12 hours. Log in to carry on." Email filled, focus on **Password** |
+| Ended during Approve | Same, plus one line | "Your session ended before the approval went through. Nothing was approved." |
+| Signed out elsewhere, or removed on the server | Same screen, different line | "You were logged out. Log in to carry on." |
+| Role removed, or console switched off | S9 on the next request. Nothing typed is sent | none |
+| Offline when the limit passes | Offline is not an expiry. The next request after she reconnects decides | "You're offline. Connect to carry on." |
+
+If she has an unsent message, add under the status line: "Your draft is saved in this tab." It comes back after log in and code (Q16).
+
+If Vera adopts the 30-minute idle timeout (A4, "should", Q17):
+
+| Moment | Copy |
+|---|---|
+| After 25 minutes with no activity | "You'll be logged out in 5 minutes because nothing has happened for a while. [Stay logged in]" |
+| **Stay logged in** | Counts as activity. The banner goes away |
+| After 30 minutes | "You were logged out after 30 minutes with no activity. Log in to carry on." |
+
+**Log out** (voluntary) is a button in the console header, no alert: C1 with "You're logged out." If she has an unsent message, an action sheet appears: title **You have an unsent message**, body "Log out and lose it?", buttons **Log out and discard** (destructive) and **Cancel**. Escape or swipe down means Cancel.
+
+### 11.9 What non-admins and strangers see (S9), and what the server must do
 
 | Who | What they see |
 |---|---|
-| Signed in as `user` opens `/console/` | S9 |
-| Signed out opens `/console/` | S9, identical (the footer link **Log in** is on every not-available screen when signed out, and carries no `next`) |
-| Opens any URL that doesn't exist | S9, identical |
-| `super_admin` | The Agents page |
-| Role removed while the page is open | Next request fails, the page is replaced by S9; typed text is not sent |
+| Signed in on the console origin as `user`, after the code | S9 |
+| Signed in as `user` with no authenticator | C3, then S9 |
+| Signed out on `/console/` | C1 (changed from the earlier draft, which showed S9: the console now has its own login and only the owner has the address) |
+| Any unknown URL on either origin | S9 |
+| `/console/` on `[MAIN ORIGIN]` | S9 |
+| `super_admin`, code used, under 12 hours | The Agents page |
 
-S9 copy: title **This page isn't available**, body "Check the link, or head back to Hearthlist.", one button **Go to Hearthlist** (to `/app/` if signed in, `/` otherwise). Same HTML title ("Page not available"), same layout, same focus order as the site's 404.
+S9 copy is unchanged: title **This page isn't available**, body "Check the link, or head back to Hearthlist.", one button **Go to Hearthlist**, which now goes to `[MAIN ORIGIN]/` on both origins (the console origin has no app). Same HTML title ("Page not available"), layout and focus order as the site's 404. There is no Log in link on S9 any more.
 
-No Agents row in Profile, no tab, no search result, no deep link anywhere for non-admins. For `super_admin` only, Profile shows one row **Agents** that opens `/console/` (see section 13 for iOS). Hiding the row is courtesy, not security: every Agents call, chat and Approve is checked on the server.
+Requirements (UX needs them; Vera, Theo and Ines decide how):
+1. Status codes are Vera's call (A26: 401 for a missing or expired token, 403 for a valid token without the role, 404 when the console is off). I withdrew my earlier request for identical codes. The screen is identical: the page maps 403 and 404 to S9, and 401 to C1.
+2. Before a 200, the shell and C1, C3 and C4 contain no agent names, prompts or paths (A12, A14).
+3. A role removed while the page is open: the next request shows S9, and typed text is not sent.
+4. Which factor-and-session facts the page may ask the server for before the code is a Vera decision. The page must not reveal "not admin" before the code is verified (A6).
 
-Requirements to Theo and Vera (UX needs them, they decide how):
-1. Server answers non-admins with the same status, body and timing as an unknown URL (404, not 403), and the same for chat and Approve endpoints.
-2. The static files under `/console/` are public unless served through a function. They must be an empty shell that holds no agent names, prompts or file paths until the server confirms `super_admin`.
-3. `docs/04-agent-console.md` still describes a separate console password gate. If it stays as a second step for `super_admin`, a "Console password" screen is needed and not specified here. If it is replaced, update docs 04.
+### 11.10 Accessibility for these screens (WCAG 2.2 AA)
+
+| Criterion | How |
+|---|---|
+| 3.3.8 Accessible Authentication (Minimum) | Entering a code is transcription, so a mechanism is required: paste always works, `autocomplete="one-time-code"` lets password managers fill it, one field not six, no puzzle, no time pressure from the page. The QR code has the setup key as a text equivalent with Copy |
+| 3.3.7 Redundant Entry | The code is never asked twice for the same step. In the fallback Approve dialog the password is asked again for security, which the criterion allows |
+| 2.2.1 Timing Adjustable | The only timers are the authenticator's 30-second code (set by the app, essential), the 12-hour limit (warned at 15 minutes and 1 minute, with **Log in again now**) and the optional idle limit (warned 5 minutes ahead with **Stay logged in**). Nothing else expires, and there is no countdown that updates every second |
+| 3.3.1 / 3.3.3 | Errors in text with icon, say what to do, `aria-invalid` and `aria-describedby` |
+| 3.2.2 On Input | No automatic submit on the sixth digit |
+| 4.1.3 Status Messages | Code errors: `role="alert"` once. "Setup key copied.", "Approved.", the session warnings: polite `role="status"` |
+| 2.5.8 Target Size | 44 x 44 px for every button and link here, the Copy key button and the code field |
+| 2.4.11 Focus Not Obscured | The on-screen keyboard and the sheet never cover the code field (`visualViewport`, `scroll-padding`) |
+| 1.4.4 / 1.4.10 | The setup key wraps at 320 px; 200 % text works; the QR code scales without a horizontal scroll |
+| 1.1.1 | QR alt text as above; the key is real text, selectable |
+| 3.2.6 Consistent Help | The help line sits in the same place as the app's auth screens |
+
+Focus order (visual order equals DOM order):
+- C1: Email, Password, Show password, Forgot password?, Log in, Help.
+- C3 step 1: h1, Continue, Log out. Step 2: h1, Open in authenticator app, Copy key, 6-digit code, Verify and turn on, Back (the QR image is not a tab stop).
+- C4: h1, 6-digit code, Verify, Can't get a code?, Use a different account.
+- C5: a modal `<dialog>` named by its title (`aria-labelledby`) and described by the summary (`aria-describedby`). Focus goes to the code field on open and is trapped. Then Cancel, then Approve. Escape means Cancel. On close, focus returns to **Approve**, or to the proposal heading after success.
+- On every screen change: update `document.title` ("Enter your code – Hearthlist") and move focus to the h1 (`tabindex="-1"`), except the dialog above and C1 in "session ended" mode, where Password is the right first stop.
+
+### 11.11 Tests I'd like added to the real-device list (for Quinn; T1 to T8 are in section 13)
+
+| # | Case | Pass means |
+|---|---|---|
+| T9 | iPhone Safari, bookmark, log in, code from the authenticator or password manager | Three screens, code filled or pasted, Agents page opens |
+| T10 | iPhone, C3 on the same phone, **Open in authenticator app** | The app offers to add the account. If not, the setup key works |
+| T11 | Paste "123 456" and "123-456" into the code field | Accepted as 123456 |
+| T12 | Session warnings with a shortened limit in the test project | Banner at 15 minutes and 1 minute, **Log in again now** keeps the draft |
+| T13 | VoiceOver and keyboard on C3, C4 and C5 | QR alt text read, key readable, errors announced once, focus order as above |
+| T14 | Phone clock set 2 minutes off | Wrong-code message appears and the date and time hint helps |
+| T15 | Approve twice within a minute | Second Approve asks for a new code and the "already used" case reads well |
 
 ## 12. Accessibility (WCAG 2.2 AA)
 
@@ -268,6 +565,7 @@ Requirements to Theo and Vera (UX needs them, they decide how):
 | 4.1.3 Status Messages | Live regions for errors, "Sent again.", "Opening Google…", "Logging you in…" |
 | 2.2.1 Timing | The resend cooldown is stated in text and nothing expires while she is typing |
 | 1.4.4 / 1.4.10 | Works at 200 % text and 320 px width; no horizontal scroll |
+| Two-step verification screens | Their own table, focus order and announcements: section 11.10 |
 | 2.3.3 / reduced motion | Screen changes cross-fade only under reduced motion |
 
 Focus order, S4: Continue with Google → Email → Password → Show password → Forgot password? → Log in → Create account → Help. S1 is the same, without Forgot password. Visual order equals DOM order.
@@ -297,7 +595,7 @@ I found no Apple or WebKit statement for the current iOS version, only developer
 - Email links (confirm, reset) are assumed to land in Safari. S3 and S6 therefore finish correctly there and say what to do next ("Using the Home Screen app? Open it and log in there"). Because the password is saved on the server, logging in inside the app afterwards works.
 - First run is usually in Safari, before install (`ux-flows` journey 1). After Add to Home Screen the app opens signed out. S4 in installed mode shows the plain line "Log in once more to use Hearthlist on your Home Screen." (status text, not an error).
 - Initiate Google from the installed app with a marker (`ctx=pwa`) in the redirect so the callback knows where it began. If the callback finishes in a different context than it began, it shows "You're logged in on Safari. Open Hearthlist from your Home Screen and log in there." with a link to **Forgot password?**-style set-a-password help for Google-only people.
-- The Agents page (`/console/`) is outside the app scope. An iPhone may show it in an in-app sheet with separate storage, so the owner is asked to use Safari or a desktop browser. No link to it for anyone else.
+- The console is a separate site and origin, so it is never inside the installed app and nothing links to it. The owner opens it from a bookmark in Safari or a desktop browser (section 11.1). Safari tabs keep their own storage, which suits the console: each new tab starts logged out.
 
 ### Real-device test to run at G1 (qa-engineer, with the owner's iPhone)
 
@@ -322,6 +620,7 @@ Decision rule: if T1 fails, show Google only in browser display mode (`@media (d
 
 ## 14. Fairness, privacy, integrity
 
+- The owner's household account is an ordinary account, so her partner sees no difference between them. The console account is separate and invisible in the app.
 - Both partners use the identical screens. No copy refers to "the owner", "the admin" or "the account holder". Invite copy never names who invited her before she is logged in.
 - No email in URLs or query strings (`?email=` leaks to logs and analytics). In-memory only.
 - Analytics (when approved by Vera): event names such as `auth_login_failed`, `auth_google_cancelled`, IDs only, no emails, no error text from the user.
@@ -330,26 +629,35 @@ Decision rule: if T1 fails, show Google only in browser display mode (`@media (d
 
 ## 15. Open questions
 
+Q3, Q4, Q6 and Q7 from the first draft were answered (by Vera, or by ADR 0002 with her agreement) and are removed. The other numbers are kept so earlier references still work.
+
 | # | Question | Who decides |
 |---|---|---|
 | Q1 | Google above or below the email form? Spec puts it above (one tap). Revisit after T1 | Owner, after test |
-| Q2 | Invite acceptance across contexts: invite token lost between Mail, Safari and the app. Proposal: match pending invites by the verified email after login | Ada, Theo |
-| Q3 | Confirmation flow that works across browsers (token hash, or a 6-digit code) | Theo, Ada |
-| Q4 | Console password gate: keep as a second step, or replace with `super_admin` | Owner, Vera |
-| Q5 | "Log out everywhere" and "Change password" rows in Profile | Owner (later spec) |
-| Q6 | Supabase built-in email sending has strict limits and is for testing; custom SMTP (Resend) before real users. Confirm the current limits | Nico, Ada |
-| Q7 | Auto-linking Google and email accounts with the same address | Vera |
-| Q8 | Real help address `[HELP EMAIL]` | Owner |
+| Q2 | Invite acceptance across contexts: invite token lost between Mail, Safari and the app. ADR 0002 §8h proposes an invite code redeemed after a normal sign-up; proposal here: also match pending invites by the verified email after login | Ada, Theo |
+| Q5 | "Log out everywhere" and "Change password" rows in Profile (Supabase's "require current password" and "secure password change", A39, will shape the change-password screen) | Owner (later spec) |
+| Q8 | Real help address `[HELP EMAIL]`, and the console origin `[CONSOLE ORIGIN]` and runbook link `[OWNER RUNBOOK LINK]` | Owner, Nico |
+| Q9 | How the dedicated console account is created. A32 says "signs up and confirms". Proposal: the owner adds it in the Supabase dashboard (auto-confirmed), so the console origin needs no Create account screen and no open sign-up. Does that meet A32? | Vera, owner |
+| Q10 | Continue with Google on the console login? Proposal: off. One method on the most sensitive account, fewer paths to defend. D13 lists it as open | Owner, Vera |
+| Q11 | C3 must be shown to any signed-in account with no authenticator, because the role can't come first (A10). It says nothing about agents, but a normal user who stumbles in gets a setup screen, and the owner sees S9 after enrolling until she runs the SQL. Acceptable, or a one-time setup path? | Vera, Theo |
+| Q12 | Does Supabase require a verified code before changing the password of an account that has an authenticator? If so, C4 goes before C1c. Also whether a reset session may skip the code (it must not) | Iris, Vera |
+| Q13 | Lost authenticator: what is the recovery path (removing the authenticator in the dashboard?), do we advise keeping the setup key (copy in 11.5 assumes yes), and do we suggest a second authenticator added from a verified session? | Vera, owner |
+| Q14 | Banner when the authenticator list changed (A11): is a **Got it** acknowledgement stored in the audit log, or does it clear after the next good Approve? | Vera, Ines |
+| Q15 | Approve dialog variant: code only (11.7), or password then code (fallback of A8)? Settled by test T-MFA-2 | Quinn, Vera |
+| Q16 | Keep an unsent console message as a draft in the tab's `sessionStorage` across a session end? It is the owner's own text on the console origin, but Vera should agree | Vera, Ines |
+| Q17 | Adopt the 30-minute idle limit (A4, "should")? What counts as activity while an agent run is on screen (proposal: pointer, key, scroll and focus count; polling does not) | Vera, Ines |
+| Q18 | Which bot-protection provider, given it must not show a puzzle (3.3.8)? | Owner, Vera |
 
 ## Handoff
 Status: done
 Changed: /home/user/techexperts/docs/design/flows/auth.md
-Verified: checked against docs/decisions.md, docs/02-pwa-installability.md, docs/04-agent-console.md, the product document's voice, my HIG notes and the WCAG 2.2 table. Searched the web for the iOS OAuth behaviour and the Supabase recovery-session behaviour (sources linked inline): iOS findings are developer reports only, not official and not tested; no code was run. Not verified: Supabase's exact error and obfuscation behaviour, link lifetimes, email rate limits, account linking, Google's embedded web view policy.
-Needs: data-auth-engineer (Ada) → check Supabase behaviours in sections 5, 6, 8, 10: sign-up and reset for existing or Google-only emails, unconfirmed login error, link lifetime, auto-linking; email templates from section 6 and 8; pending invites matched by verified email (Q2).
-Needs: software-architect (Theo) → confirmation and reset links that work across browsers (Q3); console shell and `/console/` static exposure (section 11); sign-out clears cache and outbox.
-Needs: security-expert (Vera) → review section 11 (identical non-admin response, no leak, role revocation), the recovery-session rule, account linking (Q7), rate limits and invisible bot protection.
-Needs: ui-designer-apple-liquid-glass (Sable) → visuals for S1 to S9, Google's official button in light and dark, error and note styles with contrast.
-Needs: mobile-pwa-expert (Juno) → later, when building: auth screens under `/app/`, `next` validation, `pageshow` reset, draft restore per user, display-mode handling, focus and live-region behaviour.
-Needs: qa-engineer (Quinn) → plan tests T1 to T8 on a real iPhone, plus axe and password-manager fill.
-Needs: agent-builder → knowledge conflicts: `knowledge/ux-designer-apple-hig/docs/03-hig-privacy-permissions.md` says sign-in is "magic link or passkeys, no custom password rules"; the owner decided email and password plus Google, which wins (I kept the "no forced complexity rules" part). `docs/01` there lists tabs as "Jobs · Home · Pros · Household" while my definition and the product document say Home, Jobs, Add, Pros, Profile (I used the latter). Also `docs/04-agent-console.md` describes a console password gate that this spec's brief replaces (Q4).
-Risks / open questions: the iOS redirect behaviour (section 13) can change the Google design; everything on iOS is unverified until T1 to T8. Q1 to Q8 above. The landing page must not mention login until the app is live.
+Verified: read Vera's review and ADR 0002 in full, `docs/decisions.md` (D10 to D14) and my knowledge files, then checked every changed section against them. Cross-checked section numbers and Q numbers inside the file. No code was run and nothing was tested. Not verified: how Supabase's MFA API behaves (whether a code refreshes the `totp` timestamp, a second enrollment at aal1, a pending setup being removed, password change at aal1 for an MFA account), that `otpauth:` links open authenticator apps on iOS and Android, and that 1Password and Google Authenticator are the right examples to name (both are standard TOTP apps, so low risk).
+Needs: agent-console-engineer (Ines) → build C1 to C6 and the Approve dialog (sections 11.3 to 11.8) on `[CONSOLE ORIGIN]`, using Iris's guard; set `autocomplete="one-time-code"`, `inputmode="numeric"`, paste allowed, no auto-submit; remove an unverified enrollment on Back; a status banner and header "Logged in as {email}".
+Needs: supabase-auth-engineer (Iris) → settle with Vera before building: Q12 (password change at aal1), the console callback's `next` rule, `/console/forgot/` and `/console/reset/` (or drop them, Q9), and put the console bookmark and first-time order (11.2) in the owner runbook. Confirm Confirm email and Confirm phone are both on (A40) and the password minimum is 12 in the settings doc.
+Needs: security-expert (Vera) → review section 11, and answer Q9 to Q18, especially Q11 (setup screen shown to any signed-in account, S9 after enrollment), Q13 (recovery and keeping the setup key), Q15 and Q17.
+Needs: ui-designer-apple-liquid-glass (Sable) → visuals for C1 to C5: QR block and setup key (wrapping at 320 px), the code field, the session banner, the Approve sheet, and S9; contrast in light and dark.
+Needs: qa-engineer (Quinn) → add T9 to T15 (11.11) to the real-device list; axe on every console screen and state; T-MFA-2 decides Q15.
+Needs: netlify-engineer (Nico) → name and set up `[CONSOLE ORIGIN]`; owner runbook gets the bookmark address.
+Needs: software-architect (Theo) → ADR 0002 §6 and Open question 3 still describe one origin and optional MFA; D13 and Vera's V1 and V2 replace them. Also Q11.
+Needs: agent-builder → knowledge and skill alignment: (1) `knowledge/ux-designer-apple-hig/docs/03-hig-privacy-permissions.md` still says sign-in is "magic link or passkeys"; the owner decided email and password plus Google (D10), and the minimum is now 12 (A39); (2) `knowledge/.../docs/01` lists tabs as "Jobs, Home, Pros, Household", but the product document and my definition say Home, Jobs, Add, Pros, Profile; (3) the `ux-flows` skill has no MFA or console journey; (4) `docs/04-agent-console.md` still describes the password gate. These are conflicts to fix, not things I edited.
+Risks / open questions: Q1, Q2, Q5, Q8 kept; Q9 to Q18 are new (section 15). Biggest: the owner sees S9 right after enrolling until she runs the SQL (Q11), and recovery for a lost phone is undefined (Q13). The iOS redirect behaviour in section 13 is still unverified. The landing page must not mention login until the app is live.
