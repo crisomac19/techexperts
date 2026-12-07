@@ -33,7 +33,7 @@ Sources (fetched 2026-12-07):
 
 ## What this means for Hearthlist
 
-- Tabs: **Jobs · Home · Pros · Household**. "Add job" is a toolbar or floating action, never a tab. The Pros tab stays visible before Pros launches, with an empty state ("Pros are coming to your area. We'll tell you when.").
+- Tabs (updated 2026-12-07 to match `docs/design/flows/auth.md` §3): **Home · Jobs · Add · Pros · Profile**. Five tabs; none is ever hidden or disabled. The Pros tab stays visible before Pros launches, with an empty state ("Pros are coming to your area. We'll tell you when.").
 - "Mark done" is undoable: show a toast with **Undo** for 6 s and no alert. Deleting a whole household is permanent: show an alert with the title "Delete this household?", buttons **Delete Household** (destructive) and **Cancel**.
 - Add or edit job is a sheet with **Cancel** and **Save** (prominent), a grabber, and swipe to dismiss. If there are unsaved changes, ask with an action sheet: "Discard changes?"
 - Booking a pro is a pushed screen, not a sheet: it's multi-step and not brief.

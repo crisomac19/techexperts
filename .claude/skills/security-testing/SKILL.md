@@ -10,7 +10,7 @@ metadata:
 ## Agent Console (ids from review §15)
 - Every `/api/console/*`: no token, malformed, expired, wrong `iss` or `aud`, anonymous user → 401; role `user` → 403 (T-TOK-1). Token only in a cookie, query or body → 401 (T-TOK-2). Role removed in SQL → next request 403 (T-TOK-3).
 - `super_admin` at `aal1` → 403 `mfa_required`; at `aal2` → 200 (T-MFA-1). Approve with a TOTP older than 5 min → 403; after a fresh verify → 200 (T-MFA-2). A signed-out session → 401 via the liveness RPC (T-SESS-1) and `getUser` on Approve (T-TOK-4).
-- Static: every `netlify/functions/console*` handler is wrapped by `requireRole('super_admin')` (T-GUARD-1).
+- Static: every `netlify/functions/console*` handler is wrapped by `requireConsoleAdmin` (T-GUARD-1).
 - POST with foreign `Origin`, or the main site's origin → 403 (T-CSRF-1).
 - Path fuzz, refused at `propose_change` **and** at Approve (even if the stored proposal is edited in Blobs): `../netlify.toml`, `/etc/passwd`, `site/../netlify/functions/console-chat.mjs`, `.claude/agents/x.md`, `SITE/APP/x.js`, `site/app/%2e%2e/x`, backslashes, NUL, Unicode look-alike slashes; also `docs/decisions.md`, `docs/security/**`, `netlify/lib/auth/**`, `site/app/js/auth/**` and a migration touching profiles, auth or `security definer` (N5, V6).
 - Proposal containing a secret pattern (including `sb_secret_`) → refused.

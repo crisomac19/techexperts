@@ -28,7 +28,7 @@ export const config = { path: "/api/example" };
 | Streaming response | 60 s, 20 MB | return a `ReadableStream` body |
 | Background | 15 min, caller gets 202 | `config: { background: true, path }` |
 | Scheduled | 30 s | `config: { schedule: "*/5 * * * *" }` |
-Background functions are available on the Free plan. Free plan: about 125,000 function invocations a month (Netlify's Free plan announcement); polling clients count, so poll every 3 s or slower.
+Background functions are available on the Free plan. Free plan: about 125,000 function invocations a month (Netlify's Nov 2024 Free plan announcement; possibly outdated, Netlify now appears to show a 300-credit pool, unverified, check the pricing page); polling clients count, so poll every 3 s or slower.
 
 ## Rate limiting (in code, all plans)
 ```js
@@ -38,7 +38,7 @@ export const config = { path: "/api/chat",
 
 ## Rules
 - Validate every input (types, lengths, allowed values) before any external call. Return 400 with a plain message.
-- Authorize with the guards in `netlify/lib/auth/` (`function-auth-guard`): `requireUser` for app endpoints, `requireRole('super_admin')` for console endpoints, `publicRoute` only for listed public ones. Publishable key only; never a Supabase secret key.
+- Authorize with the guards in `netlify/lib/auth/` (`function-auth-guard`): `requireUser` for app endpoints, `requireConsoleAdmin` for console endpoints, `publicRoute` only for listed public ones. Publishable key only; never a Supabase secret key.
 - Read secrets from `process.env`; if missing, log the name (never the value) and return 500 "not configured".
 - `Cache-Control: no-store` on anything user-specific; `X-Content-Type-Options: nosniff`.
 - Timeouts on outbound calls (`AbortSignal.timeout(ms)`) shorter than the function limit.

@@ -22,5 +22,5 @@ Sources (fetched 2026-12-07):
 ## What this means for Hearthlist
 
 - Console run: the background function writes the "started" event first. It checks a Blobs marker so a retry doesn't redo the work (idempotency), and stops itself at 13 minutes to leave margin.
-- Reminder tick: a scheduled function every 15 minutes (`*/15 * * * *`, UTC) only *selects* due reminders and hands batches to a background function. 30 s isn't enough to send many pushes.
+- Reminder tick (updated 2026-12-07: under the no-secret-key rule the recommended design moves the *selection* into Supabase Cron with an HMAC-signed hook to a Netlify function that only sends; see `knowledge/software-architect/docs/03-netlify-building-blocks.md`. The text below is the earlier design, valid only if the owner grants an exception): a scheduled function every 15 minutes (`*/15 * * * *`, UTC) only *selects* due reminders and hands batches to a background function. 30 s isn't enough to send many pushes.
 - Quiet hours are in each household's time zone. Convert from UTC in code.

@@ -20,7 +20,7 @@ Status: partial
 Changed: site/app/signin.html, site/app/js/signin.js
 Verified: npx playwright test signin --project=android → 3 passed; iphone project not run (WebKit not installed here)
 Needs: qa-engineer → run the iphone project on a machine with WebKit
-Needs: ux-designer-apple-hig → review the error copy for expired magic links
+Needs: ux-designer-apple-hig → review the error copy for expired confirmation links
 Risks / open questions: none
 ```
 

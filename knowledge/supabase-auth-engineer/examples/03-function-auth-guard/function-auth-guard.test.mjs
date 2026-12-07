@@ -68,8 +68,8 @@ function harness({ envExtra = {}, publishable = PUB, getClaimsThrows = false, lo
   const ok = async (_req, ctx) => { handlerCalls.push(ctx?.user ?? "no-user"); return Response.json({ ok: true, user: ctx?.user }); };
   return {
     guard, reads, clients, handlerCalls,
-    route: guard.requireRole("super_admin", ok), // a console endpoint
-    approve: guard.requireRole("super_admin", ok, { approve: true }),
+    route: guard.requireConsoleAdmin(ok), // a console endpoint
+    approve: guard.requireConsoleAdmin(ok, { approve: true }),
     app: guard.requireUser(ok),
     pub: guard.publicRoute(ok),
     machine: guard.requireMachine(async (_r, ctx) => Response.json({ ok: true, raw: ctx.rawBody })),
@@ -284,9 +284,9 @@ test("machine route: a missing or short secret is a 500, never an open door", as
   assert.equal((await h.machine(new Request("https://x.example/h", { method: "POST", headers: sign(raw, NOW, "short"), body: raw }))).status, 500);
 });
 
-test("requireConsoleAdmin is the same guard as requireRole('super_admin')", async () => {
+test("requireRole('super_admin') is the same guard as requireConsoleAdmin", async () => {
   const h = harness();
-  const route = h.guard.requireConsoleAdmin(async () => Response.json({ ok: true }), { approve: true });
+  const route = h.guard.requireRole("super_admin", async () => Response.json({ ok: true }), { approve: true });
   assert.equal((await route(req(bearer("tok-stale-totp-aaa")))).status, 403);
   assert.equal((await route(req(bearer("tok-admin-aaaaaaaa")))).status, 200);
 });

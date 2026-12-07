@@ -24,6 +24,6 @@ Sources (fetched 2026-12-07; full notes in `knowledge/netlify-engineer/docs/`):
 ## What this means for Hearthlist
 
 - Anything that may run past 60 s (multi-step agent runs, bulk notifications) is a background function that writes progress to Blobs, and the client polls (`long-running-jobs` skill).
-- The reminder tick is a scheduled function with a 30 s budget: it finds due reminders and hands bulk sending to a background function.
-- Only two code rate-limit rules on Free: spend them on `/api/chat` and the console login; protect others with in-function counters in Blobs.
+- Updated 2026-12-07 (no Supabase secret key, ADR 0002 §8a and §9): a Netlify scheduled function can no longer read every household's reminders, so the recommended reminder tick runs in Supabase: Supabase Cron (`pg_cron`) runs a `security definer` function that claims due reminders, then `pg_net` POSTs IDs only, HMAC-signed, to a machine endpoint (`/api/hooks/reminders`) that sends the push. A Netlify scheduled function (30 s budget) remains an option only if the owner grants an exception or the tick needs no cross-household read. The owner decides (ADR 0002 open question 2); `pg_cron` and `pg_net` on the Free plan are unverified.
+- Only two code rate-limit rules per project on Free. The console login rule no longer exists (no console password; Supabase Auth limits sign-in itself). Spend one on `/api/chat`, keep one for the next public endpoint, and protect others with in-function counters in Blobs. The console is a separate Netlify site with its own 2 rules.
 - Blobs hold transient state only (runs, proposals, counters). Household data lives in Supabase.

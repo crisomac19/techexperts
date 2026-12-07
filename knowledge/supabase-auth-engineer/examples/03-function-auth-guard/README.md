@@ -1,12 +1,12 @@
 # Example 3: the guards every Netlify Function uses
 
-`createGuard({ env, createClient, allowedOrigins })` returns one wrapper per endpoint class (ADR 0002 §8, review §6):
+`createGuard({ env, createClient, allowedOrigins })` returns one wrapper per endpoint class (wrapper form: the handler is the first argument; ADR 0002 §4 writes the same guards as `requireUser(req)` and `requireConsoleAdmin(req, { approve })`) (ADR 0002 §8, review §6):
 
 | Class | Wrapper | What it checks |
 |---|---|---|
 | public | `publicRoute(h)` | No token. `Origin` on state-changing requests only. Reads no env var. |
 | user | `requireUser(h)` | Role `user` or `super_admin` |
-| super_admin | `requireRole("super_admin", h)` (alias `requireConsoleAdmin`) | Role `super_admin` plus `aal2`, the primary sign-in (`amr` password or oauth) under 12 h old, and the session-liveness RPC on every request. `{ approve: true }` adds a `totp` entry at most 5 min old and one `getUser()` |
+| super_admin | `requireConsoleAdmin(h, { approve })` (same guard as `requireRole("super_admin", h)`) | Role `super_admin` plus `aal2`, the primary sign-in (`amr` password or oauth) under 12 h old, and the session-liveness RPC on every request. `{ approve: true }` adds a `totp` entry at most 5 min old and one `getUser()` |
 | machine | `requireMachine(h)` | HMAC-SHA256 over `timestamp.body` with `SUPABASE_HOOK_SECRET` (at least 32 chars), at most 5 min skew, constant-time compare. Not a user token |
 
 For user and super_admin routes, in order:

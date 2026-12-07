@@ -14,7 +14,7 @@ Owner: **supabase-auth-engineer**. Code: `netlify/lib/auth/**` (agent-console-en
 |---|---|---|
 | public | `GET /api/public-config`, `POST /api/chat` (landing helper) | `publicRoute`: no token; Origin check on writes; per-IP `config.rateLimit`; reads no secrets |
 | user | app data calls, notify, places-search, quotes | `requireUser`: role `user` **or** `super_admin` |
-| super_admin | every `/api/console/*`, agent chat, run, proposals, Approve | `requireRole('super_admin')` (= `requireConsoleAdmin`) with the console steps below |
+| super_admin | every `/api/console/*`, agent chat, run, proposals, Approve | `requireConsoleAdmin(req, { approve })` with the console steps below (the example's wrapper form: `requireConsoleAdmin(handler, { approve })`) |
 | machine | scheduled functions, `/api/stripe-webhook`, `/api/hooks/*` from Supabase | `requireMachine` or the provider's own signature; never a user JWT |
 
 The public list lives in `docs/api/auth.md` with a reason each. A guard that isn't wired is a bug the static test finds.
@@ -48,4 +48,4 @@ One 401 body and one 403 body (`{"error":"unauthorized"}`, `{"error":"forbidden"
 - Rely on the browser hiding a link. A 401/403 flood is cheap: rate limit per IP in code (`netlify-functions`).
 
 ## Done when (`node --test`, mocks)
-Deny paths first: no token, malformed, cookie-only, expired, wrong `iss` or `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, aal1, sign-in older than 12 h, signed-out session, stale TOTP, failed `getUser`; then allow. Handler never runs on a deny; user routes read only the two public variables. A static test: every `netlify/functions/console*` file is wrapped with `requireRole('super_admin')` (T-GUARD-1). Ask **qa-engineer** for the two-user RLS case with Ada's migration, and the unverified Supabase behaviours in review §15 (T-MFA-2/3/4, T-SESS-1, T-TOK-4).
+Deny paths first: no token, malformed, cookie-only, expired, wrong `iss` or `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, aal1, sign-in older than 12 h, signed-out session, stale TOTP, failed `getUser`; then allow. Handler never runs on a deny; user routes read only the two public variables. A static test: every `netlify/functions/console*` file is wrapped with `requireConsoleAdmin` (T-GUARD-1). Ask **qa-engineer** for the two-user RLS case with Ada's migration, and the unverified Supabase behaviours in review §15 (T-MFA-2/3/4, T-SESS-1, T-TOK-4).

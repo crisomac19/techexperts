@@ -21,6 +21,6 @@ Source (fetched 2026-12-07): Netlify Blobs: https://docs.netlify.com/build/data-
 
 - Store `console-runs`, key `runs/<runId>/events`: progress events from the background function. Write with `setJSON`. The poller reads with `consistency: "strong"`, or it may miss updates for up to 60 s.
 - Store `console-proposals`, key `proposals/<runId>`: the proposal plus its SHA-256. Approve checks the hash.
-- Store `rate`, keys like `login/<ip-hash>/<minute>`: login attempt counters, written with `onlyIfMatch` to avoid lost updates.
+- Store `rate`, keys like `run/<user-id>/<minute>`: per-user counters for expensive console or app endpoints, written with `onlyIfMatch` to avoid lost updates. (Updated 2026-12-07: the old `login/<ip-hash>/<minute>` console login counter is gone; there is no console password. Sign-in abuse is limited by Supabase Auth.)
 - Run IDs come from `crypto.randomUUID()` on the server. The client never picks a key; poll endpoints validate the run ID format.
 - Example: `examples/03-background-job-progress/`.

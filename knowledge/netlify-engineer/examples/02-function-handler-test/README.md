@@ -6,7 +6,7 @@
 
 What makes it good:
 - **Fails closed** when an env var is missing, logging only the variable's *name*.
-- **Checks the caller** with the console guard (`requireRole('super_admin')` from `netlify/lib/auth`; injected here as `deps.checkAdmin`) and validates the body before doing any work. Updated 2026-12-07: this replaces the console password session; the env list now has the publishable key and no secret key.
+- **Checks the caller** with the console guard (`requireConsoleAdmin(req, { approve })` from `netlify/lib/auth`; injected here as `deps.checkAdmin`) and validates the body before doing any work. Updated 2026-12-07: this replaces the console password session; the env list now has the publishable key and no secret key.
 - **The server picks the run ID**, which is also the Blobs key.
 - **Sets its own `no-store` and `nosniff` headers**: `netlify.toml` headers don't apply to functions.
 - **Starts the 15-minute background worker** and returns `202` with a poll URL.

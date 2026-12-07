@@ -15,7 +15,7 @@ const json = (status, body) =>
 // Injected so tests can run without Netlify; production uses the defaults.
 export const deps = {
   env: process.env,
-  // real one: requireRole('super_admin') from netlify/lib/auth (function-auth-guard): Bearer token, role from profiles,
+  // real one: requireConsoleAdmin(req, { approve }) from netlify/lib/auth (function-auth-guard): Bearer token, role from profiles,
   // aal2, 12 h limit, session-liveness RPC. Returns null to continue, or the 401/403 Response to send.
   checkAdmin: async (_req) => new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
   startBackground: async (url, body) => fetch(url, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }),

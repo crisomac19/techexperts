@@ -20,7 +20,7 @@ What good looks like:
 | Design review | Wren approved the sign-in copy; Sable approved the screens with 2 contrast fixes, done | Pass |
 
 **Done:** schema, RLS and storage policies with tests; sign-in on Android; headers with a CSP limited to the Supabase URL.
-**Decided (owner, 2026-12-07):** magic-link sign-in first; passkeys later (ADR 0002 accepted).
+**Decided (owner, 2026-12-07):** email and password plus Continue with Google (ADR 0002 accepted).
 **Blocked:**
 1. iPhone e2e hasn't been run. Needs a machine with WebKit, or a real iPhone check by the owner. Owner: qa-engineer, by the next session.
 2. The Supabase project is on the Free plan, which pauses after a week of low activity. Before G2 testers join: owner to choose Pro, or accept pauses.

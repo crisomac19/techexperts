@@ -1,6 +1,6 @@
 ---
 name: ux-flows
-description: "Designing Hearthlist user flows for the Jessica avatar: core journeys (create, assign, remind, complete with evidence, verify, hire a pro), the iOS install and permission journey, screen states, UX copy in the brand voice, and the flow spec format handed to builders. Use when designing or reviewing any journey, screen sequence or UX copy."
+description: "Designing Hearthlist user flows for the Jessica avatar: core journeys (create, assign, remind, complete with evidence, verify, hire a pro), the iOS install and permission journey, log in and sign up, the owner-only console MFA journey, screen states, UX copy in the brand voice, and the flow spec format handed to builders. Use when designing or reviewing any journey, screen sequence or UX copy."
 metadata:
   roster-id: S28
 ---
@@ -17,6 +17,15 @@ Jessica: tired parent at 11 p.m., one hand, phone. Her partner Ryan travels. She
 4. **Finish with proof**: Mark done → after-photo (required) + note → creator notified → Verify or Reopen (with reason).
 5. **Hire a pro**: "Nobody here can do this" → confirm photos to share → pick pros (Google attribution visible) → request quotes → compare → accept → pro finishes with photos → verify.
 6. **Pro side**: invite/sign-up → phone verification → see requested job + photos → quote → mark done with photos.
+
+## Auth and the owner-only console (full spec: `docs/design/flows/auth.md`)
+Words: **Log in**, **Log out**, **Create account**. Auth screens live under `/app/` and have no tab bar. Sign-up, reset and log-in messages never reveal whether an email is registered, and never blame.
+The console is for the owner only, on its own origin, reached by a bookmark; nothing in the app points to it, and everyone else sees the same "This page isn't available" screen (S9). Words in the console: "two-step verification", "6-digit code", "authenticator app", never "MFA", "TOTP" or "AAL". Its journey:
+1. **C1 Log in** (no mention of agents) then **C3 Set up two-step verification** once (about, then QR code plus a visible setup key, then a 6-digit code), then the owner runs the promotion SQL, so right after C3 she still sees S9 on purpose.
+2. **C4 Enter your code** at every new log in, then the Agents page (only after the server says 200).
+3. **C5 Approve step-up:** every Approve asks for a fresh code in a dialog that shows the proposal title and file count, so the code is never typed blind; bad code keeps the dialog open; session ended or stale proposal keeps the draft.
+4. **Session end:** a status banner 15 minutes before the 12-hour limit, then the log-in screen in "session ended" mode with the draft saved.
+One shared code field: label "6-digit code", `type="text"`, `inputmode="numeric"`, `autocomplete="one-time-code"`, one field (never six boxes), paste allowed, never auto-submit.
 
 ## Every screen specifies its states
 Empty (warm, with a first action), loading (skeleton), partial, error (plain cause + next step), offline (what still works), permission denied, success.

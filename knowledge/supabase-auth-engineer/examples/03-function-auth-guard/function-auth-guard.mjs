@@ -2,7 +2,8 @@
 // docs/adr/0002-supabase-auth-and-roles.md):
 //   publicRoute(handler)          no token. Origin check on state-changing requests only (landing-page chat).
 //   requireUser(handler)          app endpoints: role user OR super_admin.
-//   requireRole("super_admin", h) console endpoints (alias requireConsoleAdmin, the ADR 0002 name): role super_admin PLUS aal2, a 12 h limit from the primary sign-in,
+//   requireConsoleAdmin(h, { approve }) console endpoints (ADR 0002 §4 name; requireRole("super_admin", h, opts) is the same guard):
+//                                 role super_admin PLUS aal2, a 12 h limit from the primary sign-in,
 //                                 and a session-liveness RPC, on every request. { approve: true } adds a TOTP verified
 //                                 at most 5 minutes ago and one getUser() call (Vera A5-A9, A24).
 //   requireMachine(handler)       Supabase -> Netlify hooks: HMAC-SHA256 over timestamp + body, not a user token (Vera section 10).
@@ -118,7 +119,7 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
       };
     },
   };
-  // The name ADR 0002 §4 uses for the console wrapper; identical to requireRole("super_admin", handler, { approve }).
+  // The name ADR 0002 §4 uses for the console wrapper (wrapper form: the handler comes first); identical to requireRole("super_admin", handler, { approve }).
   g.requireConsoleAdmin = (handler, opts) => g.requireRole("super_admin", handler, opts);
   return g;
 }
