@@ -4,7 +4,7 @@ December 2026 · Context: [README.md](README.md) (research index), [chore-app-ag
 
 **Owner decision this roster serves:** Hearthlist is a PWA on Netlify, made of a static front end plus Netlify Functions for the Claude and GitHub calls. There are no other servers. Hosted services the app calls as APIs (Supabase for data, auth and photos; OneSignal, Resend, Twilio, Google Places, Stripe) are not servers we run, so they fit the decision. Their secret keys are used only inside Netlify Functions.
 
-Each agent becomes one file in `.claude/agents/<name>.md`. The Agent Console lists those files and lets the owner chat with each agent ([04](04-agent-console.md) section 3).
+Each agent is one file in `.claude/agents/<name>.md`, and each skill in section 2 is one project skill in `.claude/skills/<skill-name>/SKILL.md`. Every agent's `skills:` field preloads exactly the skills listed for it in section 3. The Agent Console lists the agents and lets the owner chat with each one ([04](04-agent-console.md) section 3). Decisions they follow: [decisions.md](decisions.md).
 
 ## 1. The team
 
@@ -13,7 +13,7 @@ Eleven roles were required. One more was added because the app really needs it (
 | # | Agent file (`name`) | Persona | Job, in one line | Writes to (Agent Console allow-list) | Suggested model |
 |---|---|---|---|---|---|
 | 1 | `orchestrator` | | Runs the team: splits the owner's goals into tasks, assigns them, enforces phase gates and the one-owner-per-area rule, and reports progress and decisions to the owner. | `docs/` (plans, decision log) | opus |
-| 2 | `agent-builder` | | Meta agent: writes, reviews and improves the other agents' definitions and prompts based on how they perform, and proposes new agents when a gap appears. | Proposals for `.claude/agents/**` only; the owner approves each one, since agents may not edit their own prompts | opus |
+| 2 | `agent-builder` | | Meta agent: writes, reviews and improves the other agents' definitions and prompts based on how they perform, and proposes new agents when a gap appears. `.claude/agents/**` and `.claude/skills/**`, made in Claude Code sessions (not through the console) and approved by the owner; it never edits its own file unasked | opus |
 | 3 | `software-architect` | | Owns the whole-system design: module boundaries, data flow, function list, data model shape, and the trade-offs recorded in `03-architecture.md`. | `docs/` (architecture notes, ADRs) | opus |
 | 4 | `api-integration-expert` | | Builds and maintains every third-party integration (Places, OneSignal, Resend, Twilio, Stripe Connect, Cloudinary) as Netlify Functions with test-mode keys, retries and webhooks. | `netlify/functions/` (non-console), `netlify/lib/` (non-console) | opus |
 | 5 | `mobile-pwa-expert` | | Builds the installable app in `site/app/`: manifest, service worker, offline outbox, camera capture, push subscription, the iOS install flow, and the screens the designers specify. | `site/app/**` | opus |
@@ -116,6 +116,29 @@ Each skill has an ID; section 3 lists every agent's IDs. **Primary** means the a
 | S30 | Test automation | `node --test`, mocked SDK/HTTP, Playwright (device profiles, service workers, `setOffline`), `@axe-core/playwright`, Lighthouse | qa-engineer | mobile-pwa-expert, agent-console-engineer, api-integration-expert, data-auth-engineer |
 | S31 | Security testing | Auth bypass, path-traversal fuzzing of the allow-list, RLS cross-user tests, secret-leak checks in responses | qa-engineer | security-expert, data-auth-engineer |
 | S32 | Observability | Sentry errors, PostHog events (install rate, push opt-in, urgency outcomes), function logs | netlify-engineer | qa-engineer, api-integration-expert, mobile-pwa-expert |
+
+### Skill files
+
+Each skill ID above is a project skill at `.claude/skills/<folder>/SKILL.md`:
+
+| ID | Folder | ID | Folder |
+|---|---|---|---|
+| S1 | `hearthlist-product` | S17 | `long-running-jobs` |
+| S2 | `content-integrity` | S18 | `secrets-management` |
+| S3 | `planning-and-delegation` | S19 | `web-security` |
+| S4 | `specs-and-api-notes` | S20 | `agent-security` |
+| S5 | `agent-design` | S21 | `privacy` |
+| S6 | `change-discipline` | S22 | `frontend-no-build` |
+| S7 | `system-architecture` | S23 | `pwa-platform` |
+| S8 | `netlify-functions` | S24 | `ios-android-platforms` |
+| S9 | `netlify-platform` | S25 | `apple-hig` |
+| S10 | `supabase-data-auth` | S26 | `liquid-glass` |
+| S11 | `api-integration` | S27 | `hearthlist-design-system` |
+| S12 | `google-maps-policy` | S28 | `ux-flows` |
+| S13 | `stripe-connect-payments` | S29 | `accessibility-wcag22` |
+| S14 | `notifications` | S30 | `test-automation` |
+| S15 | `claude-api-functions` | S31 | `security-testing` |
+| S16 | `github-commits` | S32 | `observability` |
 
 ## 3. Each agent's skills
 

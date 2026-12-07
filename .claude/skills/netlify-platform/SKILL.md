@@ -1,0 +1,32 @@
+---
+name: netlify-platform
+description: "Hearthlist hosting on Netlify: netlify.toml with no build command, publish dir site, headers and caching, Git-linked deploys triggered by Approve commits to main, build hooks, CLI deploys, env var scopes, Blobs, and Free plan limits. Use when changing deploy config, headers, env vars or the deploy runbook."
+metadata:
+  roster-id: S9
+---
+
+# Netlify platform
+
+Runbook: `docs/deployment-netlify.md`. Decisions: Netlify **Free plan**; deploys are manual by the owner, and an Agent Console Approve (the owner's click) commits straight to `main`.
+
+## netlify.toml (keep these)
+- `[build] publish = "site"`, `functions = "netlify/functions"`, `command = ""` (no build step).
+- `[functions] node_bundler = "esbuild"`.
+- Security headers for `/*`; immutable cache for fonts.
+- To add: `/app/sw.js` → `Cache-Control: no-cache`; `/app/manifest.webmanifest` → `Content-Type: application/manifest+json`; `/console/*` → `X-Robots-Tag: noindex`, `Cache-Control: no-store`.
+
+## Deploys
+- The site must be **Git-linked** (Import from GitHub, branch `main`): pushes to `main`, including Approve commits, build and deploy. A build hook (POST to its URL) can trigger the same build.
+- Drag-and-drop doesn't deploy functions. CLI: `npx netlify-cli deploy` (preview), `--prod` (production).
+- If "Stop auto publishing" is on, deploys build but wait for the owner to publish.
+
+## Env vars
+Secrets: Functions scope only, never in `netlify.toml`, redeploy after changes. Full list in `docs/03-architecture.md` §6.
+
+## Free plan (decided)
+- No site-wide password protection (that's Pro): the console uses its own login in functions.
+- Rate limiting in function code, background functions, scheduled functions and Blobs are available.
+- Monthly allowances (Netlify Free plan announcement, Nov 2024; check the current pricing page): 100 GB bandwidth, 300 build minutes, 125,000 function invocations, 10 GB storage. Watch usage in the Netlify dashboard; console polling and reminder ticks use invocations.
+
+## Blobs
+`getStore(name)`, `get/set`, `consistency: "strong"` when reading right after a write, 5 MB per value, no queries.

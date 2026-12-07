@@ -69,7 +69,7 @@ Parse the frontmatter with a maintained YAML library (`yaml` on npm). Treat agen
 
 ## 4. The password gate
 
-Netlify's built-in **site-wide** password protection needs a Pro plan and would also lock the public landing page ([Password protection](https://docs.netlify.com/manage/security/secure-access-to-sites/password-protection/)). Basic auth for some paths can be set with custom headers ([Basic auth with custom headers](https://docs.netlify.com/manage/security/secure-access-to-sites/basic-authentication-with-custom-http-headers/)). Plan availability for that wasn't confirmed, and the credentials would sit in a repo file. **Use an application-level gate in the functions instead:**
+We're on the Netlify **Free plan** (decision D5). Netlify's built-in **site-wide** password protection needs a Pro plan and would also lock the public landing page ([Password protection](https://docs.netlify.com/manage/security/secure-access-to-sites/password-protection/)). Basic auth for some paths can be set with custom headers ([Basic auth with custom headers](https://docs.netlify.com/manage/security/secure-access-to-sites/basic-authentication-with-custom-http-headers/)). Plan availability for that wasn't confirmed, and the credentials would sit in a repo file. **Use an application-level gate in the functions instead:**
 
 1. `CONSOLE_PASSWORD_HASH` env var holds a slow hash (scrypt via `node:crypto`, with salt and parameters stored in the value). The password itself is never stored.
 2. `login` compares with `crypto.timingSafeEqual` and, on success, sets a cookie: `console_session=<payload>.<HMAC-SHA256(payload, CONSOLE_SESSION_SECRET)>`. The payload holds an expiry of 8 hours or less. Cookie flags: `HttpOnly; Secure; SameSite=Strict; Path=/api/console`.
@@ -82,7 +82,7 @@ Netlify's built-in **site-wide** password protection needs a Pro plan and would 
 
 `POST /api/console/chat { agent, messages }` →
 
-- `system` = the agent's body, plus a fixed console preamble. The preamble covers: this is the Hearthlist repo; the rules in `CLAUDE.md`; you can only **propose** changes; paths outside the allow-list will be refused.
+- `system` = the agent's body, **plus the content of every skill in its `skills:` list** (from `.claude/skills/<name>/SKILL.md`, frontmatter removed), plus a fixed console preamble. The preamble covers: this is the Hearthlist repo; the rules in `CLAUDE.md`; you can only **propose** changes; paths outside the allow-list will be refused.
 - `model` = the mapped model; `max_tokens` sized so a reply fits within 60 s; `output_config.effort` from the agent's `effort` if set.
 - Stream text back exactly like `chat.mjs` does (`client.beta.messages.stream`, forwarding `text_delta` events).
 
@@ -121,7 +121,7 @@ Handle `stop_reason: "refusal"` and `"max_tokens"` the way `chat.mjs` already do
 5. **Redeploy.** If the Netlify site is linked to the GitHub repo, the push to `main` starts a deploy on its own. Otherwise, or as a backup, POST to `NETLIFY_BUILD_HOOK_URL` ([Build hooks](https://docs.netlify.com/build/configure-builds/build-hooks/)). A build hook builds from the linked repo, so either way the site must be **Git-connected** (Option A in [deployment-netlify.md](deployment-netlify.md)). This still fits "deployed manually by the owner": nothing deploys until the owner clicks Approve. If **Stop auto publishing** is on, the deploy builds and waits for the owner to publish it in Netlify.
 6. Mark it `approved` with the commit SHA; write an audit entry (who, when, proposal id, commit SHA, files).
 
-**Safer variant for risky changes:** commit to a branch `agent/<proposal-id>` instead of `main`, so Netlify builds a deploy preview. Check the preview, then merge on GitHub. That needs the **Pull requests** permission on the token too. Default to direct-to-`main` only for files in the low-risk allow-list (docs, copy, styles).
+**Decided (D6 in [decisions.md](decisions.md)): every Approve commits straight to `main`.** The branch-and-deploy-preview variant is not used, so the token needs no Pull requests permission. Because nothing else stands between Approve and production, the allow-list, content checks and a careful read of the diff matter most.
 
 ## 7. Least privilege
 
@@ -131,7 +131,7 @@ Create it at GitHub → Settings → Developer settings → Fine-grained tokens 
 
 - **Resource owner:** the account that owns `techexperts`.
 - **Repository access: "Only select repositories"** → `crisomac19/techexperts` only. GitHub says to choose the minimal repository access; every token can still read public repos.
-- **Repository permissions:** **Contents: Read and write** (needed for "Create or update file contents" and the Git database endpoints). Metadata: Read-only is mandatory. **Do not** grant Workflows (writing `.github/workflows/*` needs it, and agents must not change CI), Administration, Secrets or Actions. Add **Pull requests: Read and write** only if you use the branch-and-PR variant.
+- **Repository permissions:** **Contents: Read and write** (needed for "Create or update file contents" and the Git database endpoints). Metadata: Read-only is mandatory. **Do not** grant Workflows (writing `.github/workflows/*` needs it, and agents must not change CI), Administration, Secrets or Actions. No Pull requests permission (Approve commits straight to `main`, decision D6).
 - **Expiration:** 90 days or less, with a calendar reminder to rotate. Store it only as a Netlify env var (Functions scope, marked secret).
 - If the repo is ever moved into an organization, the organization's token policy may require admin approval for fine-grained tokens ([PAT policy for organizations](https://docs.github.com/en/organizations/managing-programmatic-access-to-your-organization/setting-a-personal-access-token-policy-for-your-organization)).
 
@@ -179,7 +179,7 @@ Background job pattern:
 
 1. The browser `POST /api/console/run { agent, messages }` → returns `202` and a `jobId` (generated before the call, so the client knows it).
 2. The background function runs the tool loop with non-streaming or internally streamed Messages API calls. After each step it writes an event to Blobs `console-jobs` under its own key, `"{jobId}/{seq}"`, e.g. `{ type: "text" | "tool" | "proposal" | "done" | "error", … }`. Separate keys avoid one growing value and write races; each stays far below the 5 MB value limit.
-3. The browser polls `GET /api/console/jobs/{jobId}?after={seq}` every 2 s and reads with `consistency: "strong"` so new events appear right away.
+3. The browser polls `GET /api/console/jobs/{jobId}?after={seq}` every 3 s (Netlify Free plan invocations, decision D5) and reads with `consistency: "strong"` so new events appear right away.
 4. Budget inside the job: stop at 12 minutes, write a `done` event with "continue?" and let the owner resume. Never exceed 15 minutes.
 5. Make the job idempotent: if it is retried, it checks for an existing `done` event first.
 

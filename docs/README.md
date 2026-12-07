@@ -11,6 +11,7 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | [hearthlist-product-document.md](hearthlist-product-document.md) | **Source of truth.** Audience ("Jessica"), brand voice, design system and tokens, landing-page PRD, content-integrity rules |
 | [chore-app-agent-build-plan.md](chore-app-agent-build-plan.md) | The owner's plan: APIs (from the [Vibe Coding API Directory](https://mcp-api.netlify.app/)), five agents, four phases, data model, rules for all agents |
 | [deployment-netlify.md](deployment-netlify.md) | How this repo deploys to Netlify today (manual deploys, env vars, the chat function) |
+| [decisions.md](decisions.md) | **Owner decisions** every agent follows (Supabase, Netlify Free plan, Approve straight to `main`, fine-grained token, no rip-current proxy) and the questions still open |
 
 ## Research set
 
@@ -21,8 +22,8 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | 03 | [03-architecture.md](03-architecture.md) | Static Netlify site + Netlify Functions + Supabase; function time limits; env vars; data model changes; key flows; phase gates |
 | 04 | [04-agent-console.md](04-agent-console.md) | The in-app Agent Console: listing `.claude/agents`, chatting via a function, propose → Approve → GitHub commit → Netlify redeploy; password gate, fine-grained token, path allow-list, rate limits; long jobs with background functions + Blobs |
 | 05 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test layers, Playwright for PWAs (service workers, offline, devices), axe scans, WCAG 2.2 AA checks, console security tests, real-device checklist |
-| — | [expert-roster.md](expert-roster.md) | The agent team: 12 roles (orchestrator, agent-builder, architect, API, PWA, security, console, Sable, Wren, QA, Netlify, data & auth), one-line jobs, write areas, and a skills matrix showing who shares each skill |
 | 06 | [06-existing-repo-review.md](06-existing-repo-review.md) | What to do with the files already in the repo (keep all; how they fit) |
+| — | [expert-roster.md](expert-roster.md) | The agent team: 12 roles, one-line jobs, write areas, and a skills matrix showing who shares each skill. Built as `.claude/agents/` (12 subagents) and `.claude/skills/` (32 skills) |
 
 Other: [design/hearthlist-landing-page-design.html](design/hearthlist-landing-page-design.html), the original landing-page design export (reference only).
 
@@ -36,11 +37,7 @@ Other: [design/hearthlist-landing-page-design.html](design/hearthlist-landing-pa
 
 ## Open questions for the owner
 
-- Pay pros through Hearthlist (Stripe Connect) or let households pay pros directly? If through Hearthlist, what fee? (Product document pricing FAQ; build plan.)
-- How are pros vetted: phone code only, or license and ID checks too?
-- Photo AI: Claude (already used here) or Gemini (in the build plan), or neither at first?
-- Supabase Pro ($25/month, never pauses) from the first real household, or stay on Free while testing?
-- Commit approved changes straight to `main`, or to a branch with a deploy preview first ([04](04-agent-console.md) section 6)?
+Decided questions moved to [decisions.md](decisions.md). Still open: paying pros through Hearthlist and the fee; how pros are vetted; photo AI; when to move Supabase to Pro.
 
 ## How the research was done
 

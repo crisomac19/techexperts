@@ -7,6 +7,8 @@ Research date: December 2026. Read [hearthlist-product-document.md](hearthlist-p
 > 2. a **pro match score**, which ranks nearby pros from Google Places fields when nobody in the household can do the job.
 >
 > If a real "beach day" feature was meant, say so and it gets its own doc.
+>
+> **Decided (D4 in [decisions.md](decisions.md)): no rip-current proxy.** No score stands in for a safety signal we don't have; a job's safety category comes from the household (AI may only suggest it).
 
 ## 1. The use case in one paragraph
 
