@@ -7,10 +7,17 @@ metadata:
 
 # Supabase Auth flows (browser)
 
-Owner: **supabase-auth-engineer**. Code in `site/app/js/auth/**`; runbooks in `docs/auth/`; API note `docs/api/auth.md`. Run-tested examples: `knowledge/supabase-auth-engineer/examples/` (01 callback, 02 reset). Rules: `docs/security/auth-and-console-review.md` (Vera) and `docs/adr/0002-supabase-auth-and-roles.md`; they win over this file. Screens and copy: Wren's `docs/design/flows/auth.md`. Schema, `profiles` and RLS belong to **data-auth-engineer**: request changes, don't write them.
+Owner: **supabase-auth-engineer**. Code in `site/app/js/auth/**` (main site; the console's own sign-in code is agent-console-engineer's, built on the same rules); runbooks in `docs/auth/`; API note `docs/api/auth.md`. Run-tested examples: `knowledge/supabase-auth-engineer/examples/` (01 callback, 02 reset). Rules: `docs/security/auth-and-console-review.md` (Vera) and `docs/adr/0002-supabase-auth-and-roles.md`; they win over this file. Screens and copy: Wren's `docs/design/flows/auth.md`. Schema, `profiles` and RLS belong to **data-auth-engineer**: request changes, don't write them.
 
-## URLs (Wren's spec, adopted)
-`/app/login`, `/app/signup`, `/app/forgot`, `/app/reset`, `/app/auth/callback`. **We author them as directory index files** (`site/app/login/index.html`, `.../auth/callback/index.html`) and **always link, redirect and allow-list the trailing-slash form** (`/app/login/`). Netlify's Pretty URLs setting is deprecated post-processing, so we don't rely on it. Whether `/app/login` without the slash also works is unverified: netlify-engineer or QA checks it. Not `callback.html` or `update-password.html` any more. Auth screens live in `/app/` so the installed app's scope covers them.
+## URLs (the owner's canonical list, 2026-12-07; always the trailing slash)
+Main site `https://<main-host>`: `/app/login/`, `/app/signup/`, `/app/forgot/`, `/app/reset/`, `/app/auth/callback/`.
+- `/app/auth/callback/` takes **both** the Google PKCE return (`?code=`) and the email confirmation (`?token_hash=...&type=email`).
+- `/app/reset/` takes the recovery link (`?token_hash=...&type=recovery`), then the new-password form.
+- There is **no `/app/auth/confirm`** and no `update-password` page.
+
+Console site `https://<console-host>` (its own Netlify site; Option A, the console at the root of its host): `/` (Agents), `/login/`, `/forgot/`, `/reset/` (recovery link, then TOTP, then the new password, Vera Q12). **No Google and no callback on the console.**
+
+**We author each page as a directory index file** (`site/app/login/index.html`, `site/app/auth/callback/index.html`; console: `console-site/login/index.html`) and **always link, redirect and allow-list the trailing-slash form**. Netlify's Pretty URLs setting is deprecated post-processing, so we don't rely on it. Whether the no-slash form also works is unverified: netlify-engineer or QA checks it. Auth screens live in `/app/` so the installed app's scope covers them.
 
 ## Client (one per origin)
 ```js
@@ -19,27 +26,29 @@ createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 ```
 - Only the project URL and the **publishable** key (`sb_publishable_...`). Never a secret key, legacy `service_role` or `eyJ...` key, in `site/` or anywhere.
 - PKCE on purpose (supabase-js defaults to implicit, which puts tokens in the URL fragment; forbidden, V5). `detectSessionInUrl: false`: the callback page is the only code that exchanges `?code=` or verifies `?token_hash=`.
-- **Console origin:** its own Netlify site, its own client with `storage: window.sessionStorage` and its own `storageKey`, no third-party scripts, a dedicated `super_admin` account that never signs in on the main origin (A12 to A14). The app has no link to it. It gets its own callback, `/console/auth/callback/`, and its own Google authorized origin. CAPTCHA, if used, loads only on `/console/login/`; MFA and everything after run on `/console/` (A15).
+- **Console origin:** its own Netlify site, its own client with `storage: window.sessionStorage` and its own `storageKey`, no third-party scripts, a dedicated `super_admin` account that never signs in on the main origin (A12 to A14). The app has no link to it. Google sign-in is **off** on the console (owner decision 7): no callback, no Google authorized origin. CAPTCHA, if used, loads only on `/login/`; MFA and everything after run on `/` (A15).
 - Leave `autoRefreshToken` and `persistSession` at defaults (the console client sets `storage` only). No own refresh timer; no tokens in cookies, IndexedDB or the service-worker cache.
 
 ## Flows
 | Flow | Calls | Rules |
 |---|---|---|
 | Sign up | `signUp({ email, password })` | **Confirm email and Confirm phone both ON** (phone provider stays off): then an existing address gets the same response shape, so the screen is the same for new and existing (A40). `session` is null: show "Check your email". |
-| Confirm link | email template `{{ .SiteURL }}/app/auth/callback/?token_hash={{ .TokenHash }}&type=email&next=/app/`; page calls `verifyOtp({ token_hash, type })` | Works in any browser (Mail opens Safari, not the installed app). Allowed types here: `email`, `signup`, `email_change`. One generic error for an expired or used link, with a way to ask again. |
+| Confirm link | `signUp` passes `emailRedirectTo` = `https://<main-host>/app/auth/callback/` (no query string); email template `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=email`; page calls `verifyOtp({ token_hash, type })` | Works in any browser (Mail opens Safari, not the installed app). Allowed types here: `email`, `signup`, `email_change`. One generic error for an expired or used link, with a way to ask again. |
 | Log in | `signInWithPassword` | One message for wrong password, no account and social-only account. |
 | Log out | `signOut({ scope: "local" })` | Default scope is `global` (all devices); offer "Sign out everywhere" separately. On error still clear local state. |
-| Forgot password | `resetPasswordForEmail(email)` | Always "If that address has an account, we sent a link". Template `{{ .SiteURL }}/app/reset/?token_hash={{ .TokenHash }}&type=recovery`. |
-| Set new password | on `/app/reset/`: `verifyOtp({ token_hash, type: "recovery" })`, remember success, then `updateUser({ password })` | Without that state: "link expired" and a way to ask again. Leave without saving: sign out this device. Minimum **12** characters, no composition rules, paste allowed (A39; Wren's draft said 8: Vera wins). |
+| Forgot password | `resetPasswordForEmail(email, { redirectTo })`: `https://<main-host>/app/reset/`, or on the console `https://<console-host>/reset/` | Always "If that address has an account, we sent a link". Template `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`, so a console reset lands on the console (A47, T-OAUTH-4). |
+| Set new password | on `/app/reset/` (console: `/reset/`, TOTP first, Q12): `verifyOtp({ token_hash, type: "recovery" })`, remember success, then `updateUser({ password })` | Without that state: "link expired" and a way to ask again. Leave without saving: sign out this device. Minimum **12** characters, no composition rules, paste allowed (A39; Wren's draft said 8: Vera wins). |
 | Google | `signInWithOAuth({ provider: "google", options: { redirectTo } })` | `redirectTo` = `<origin>/app/auth/callback/?next=/app/...`. Callback exchanges once, strips `?code=`, checks `?error=` first, one generic error. Scopes `openid email profile` only. |
 | MFA (super_admin) | enroll `mfa.enroll({ factorType: "totp" })` then `challenge` + `verify`; Approve step-up `challenge` + `verify` again | TOTP only, no SMS (A5). Enroll **before** the owner runs the SQL that grants `super_admin` (A10). The page sends `aal1` users with a factor to the challenge, not an error (A6). Before Approve is active, run a fresh challenge + verify and send the new token (A8). |
 
-`?next=` accepts only a plain path under the page's own prefix (`/app/` or `/console/`): no scheme, no `//`, no backslash, no encoded slash (A36, T-OAUTH-1). The callback sends `Referrer-Policy: no-referrer`.
+**Email templates: every one uses `{{ .RedirectTo }}`, never `{{ .SiteURL }}`** (A47, V1), and every `signUp`, `resetPasswordForEmail` and `signInWithOtp` call passes `emailRedirectTo` or `redirectTo` for its own origin's exact page above.
+
+`?next=` on the Google return accepts only a plain path under `/app/`: no scheme, no `//`, no backslash, no encoded slash (A36, T-OAUTH-1). The callback sends `Referrer-Policy: no-referrer`.
 
 ## Redirect allow-list (owner enters it in the Supabase dashboard)
-- **Production project:** Site URL = the production app URL. Additional redirect URLs, **exact URLs only**: `https://<prod>/app/auth/callback/` and the console's `https://<console-origin>/console/auth/callback/`. **No wildcards, no deploy previews, no localhost** (A35, V5, N11).
-- **Previews and local work** (`netlify dev` on `localhost:8888`) use a **second Supabase project** with test data only; wildcards are acceptable there. Never point a preview at production.
-- Google Cloud OAuth client (production): authorized JavaScript origins = the two production origins exactly (no path); redirect URI = `https://<project-ref>.supabase.co/auth/v1/callback`. The client ID and secret go only in the Supabase Google provider page. Steps in `docs/auth/`.
+- **Production project:** Site URL = `https://<main-host>/app/`. Redirect allow-list, **exactly these three and nothing else**: `https://<main-host>/app/auth/callback/`, `https://<main-host>/app/reset/`, `https://<console-host>/reset/`. **No wildcards, no deploy previews, no localhost** (A35, V5, N11).
+- **Previews and local work** (second Supabase project, test data only, same region as the Functions): `http://localhost:8888/**` and `https://deploy-preview-*--<main-site-name>.netlify.app/**`. Never point a preview at production.
+- Google Cloud OAuth client (production): authorized JavaScript origin `https://<main-host>` **only** (no console host, no path); redirect URI = `https://<project-ref>.supabase.co/auth/v1/callback`. The client ID and secret go only in the Supabase Google provider page. Steps in `docs/auth/`.
 
 ## Project settings to document (owner or Ada applies)
 Confirm email ON, Confirm phone ON; custom SMTP (Resend) before real sign-ups; password minimum 12, secure password change and require current password ON, leaked-password protection when on Pro; anonymous sign-ins OFF; automatic linking by verified email ON, manual linking OFF (A37); asymmetric ES256 signing key; CAPTCHA before public launch.

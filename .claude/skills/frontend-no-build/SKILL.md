@@ -1,6 +1,6 @@
 ---
 name: frontend-no-build
-description: "Building Hearthlist front ends without a build step: semantic HTML, modern CSS with design-token custom properties, plain ES modules, vendored pinned libraries, small components, progressive enhancement and performance budgets. Use when writing or reviewing code in site/app, site/console or the landing page."
+description: "Building Hearthlist front ends without a build step: semantic HTML, modern CSS with design-token custom properties, plain ES modules, vendored pinned libraries, small components, progressive enhancement and performance budgets. Use when writing or reviewing code in site/app, console-site or the landing page."
 metadata:
   roster-id: S22
 ---

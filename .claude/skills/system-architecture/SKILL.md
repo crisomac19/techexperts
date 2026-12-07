@@ -14,7 +14,7 @@ Full version: `docs/03-architecture.md`. Decisions: `docs/decisions.md`.
 /          landing page (static, exists)
 /app/      PWA (static + service worker)       ──supabase-js (publishable key + RLS)──► Supabase Auth / Postgres / Storage
 /api/*     Netlify Functions (provider secrets)  ──► Claude, Places, OneSignal, Resend, Twilio, Stripe, Cloudinary
-console site (own Netlify site and origin): /console/ (empty static shell) + /api/console/* ──► Claude, GitHub
+console site (own Netlify site and host, Option A): / (empty static shell, then /login/, /forgot/, /reset/) + /api/console/* ──► Claude, GitHub
 ```
 No other servers. Netlify Blobs only for console jobs, proposals, counters and audit; app data lives in Supabase.
 
@@ -28,7 +28,7 @@ No other servers. Netlify Blobs only for console jobs, proposals, counters and a
 `profiles.role` is `user` or `super_admin` (platform role, read on every request, never changed by a client). Household role is `household_members.role`; pro status is a `pros` row. Only `super_admin` may use the console, which has its own origin, MFA and `sessionStorage` client (`docs/adr/0002-supabase-auth-and-roles.md`).
 
 ## Repo layout
-`site/app/`, `site/console/`, `netlify/functions/` (one file per endpoint), `netlify/lib/` (shared server code, not functions), `supabase/migrations/`, `supabase/tests/`, `tests/`, `.claude/agents/`, `.claude/skills/`.
+`site/app/`, `console-site/` (console pages, own Netlify site), `netlify/functions/` (main-site endpoints, one file each), `netlify/functions-console/` (console endpoints), `netlify/lib/` (shared server code, not functions; `netlify/lib/console/` and `netlify/lib/auth/` inside), `supabase/migrations/`, `supabase/tests/`, `tests/`, `.claude/agents/`, `.claude/skills/`.
 
 ## Planned functions
 public-config, notify, reminders-tick (scheduled), places-search, quotes, photos-sign, stripe-* + stripe-webhook, chat (exists), console-* (see `docs/04-agent-console.md`).

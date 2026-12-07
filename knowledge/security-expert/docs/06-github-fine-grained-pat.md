@@ -20,5 +20,5 @@ Related: endpoint permission requirements are listed on each REST reference page
   - Metadata: Read (automatic);
   - **nothing else**: no Pull requests, no Workflows, no Administration, no Actions.
 - Without Workflows permission the console can't change `.github/workflows/*`. That's a deliberate second wall behind the path allow-list.
-- Expiration: 90 days. Store it as `GITHUB_TOKEN` in Netlify env vars only. Note the expiry in the owner's calendar.
+- Expiration: 90 days. Store it as `CONSOLE_GITHUB_TOKEN` in the console site's Netlify env vars only, with a Production-context value only (A48). Note the expiry in the owner's calendar.
 - If it leaks: revoke it in GitHub settings, create a new one, update the Netlify env var, then redeploy (env var changes apply on the next deploy).

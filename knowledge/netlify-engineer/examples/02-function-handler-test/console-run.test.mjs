@@ -1,15 +1,14 @@
 // Call the function's default export directly with a web Request: no Netlify CLI needed.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import handler, { config, deps } from "./console-run.mjs";
+import guarded, { handler, config, deps } from "./console-run.mjs";
 
-const ENV = { ANTHROPIC_API_KEY: "x", GITHUB_TOKEN: "y", SUPABASE_URL: "https://abc.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_dummy", URL: "https://hearthlist.example" };
+const ENV = { ANTHROPIC_API_KEY: "x", CONSOLE_GITHUB_TOKEN: "y", SUPABASE_URL: "https://abc.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_dummy", URL: "https://hearthlist.example" };
 const post = (body) => new Request("https://hearthlist.example/api/console/run", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 let started;
 beforeEach(() => {
   started = [];
   deps.env = { ...ENV };
-  deps.checkAdmin = async () => null;
   deps.startBackground = async (url, body) => { started.push({ url, body }); return new Response(null, { status: 202 }); };
 });
 
@@ -28,21 +27,23 @@ test("valid request starts the background worker and returns 202 + runId", async
 });
 
 test("missing env var fails closed and logs only the name", async (t) => {
-  delete deps.env.GITHUB_TOKEN;
+  delete deps.env.CONSOLE_GITHUB_TOKEN;
   const logs = [];
   t.mock.method(console, "error", (m) => logs.push(m));
   const res = await handler(post({ task: "x" }), {});
   assert.equal(res.status, 500);
-  assert.deepEqual(logs, ["console-run: missing env vars: GITHUB_TOKEN"]);
+  assert.deepEqual(logs, ["console-run: missing env vars: CONSOLE_GITHUB_TOKEN"]);
   assert.equal(started.length, 0);
 });
 
-test("not an admin -> 401 or 403 from the guard; bad JSON / empty task -> 400; worker not started", async () => {
-  deps.checkAdmin = async () => new Response("{}", { status: 401 });
-  assert.equal((await handler(post({ task: "x" }), {})).status, 401);
-  deps.checkAdmin = async () => new Response("{}", { status: 403 });
-  assert.equal((await handler(post({ task: "x" }), {})).status, 403);
-  deps.checkAdmin = async () => null;
+test("the default export is the guard wrapper, not the bare handler, and fails closed until the real guard is wired (T-GUARD-1 shape)", async () => {
+  assert.notEqual(guarded, handler);
+  const res = await guarded(post({ task: "x" }), {});
+  assert.equal(res.status, 401);
+  assert.equal(started.length, 0);
+});
+
+test("bad JSON / empty task / oversized task -> 400; worker not started", async () => {
   assert.equal((await handler(post("{not json"), {})).status, 400);
   assert.equal((await handler(post({ task: "   " }), {})).status, 400);
   assert.equal((await handler(post({ task: "x".repeat(4001) }), {})).status, 400);

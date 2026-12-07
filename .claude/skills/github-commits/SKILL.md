@@ -10,7 +10,7 @@ metadata:
 Design: `docs/04-agent-console.md` §6–7. Decisions: **fine-grained personal access token**; **Approve commits straight to `main`**.
 
 ## Token (`CONSOLE_GITHUB_TOKEN`)
-Fine-grained PAT, resource owner = the repo owner, **Only select repositories → `crisomac19/techexperts`**, Repository permissions: **Contents: Read and write** (Metadata read-only is included). No Workflows, Pull requests, Administration, Secrets or Actions. Expiry ≤ 90 days; rotate. Netlify env var, Functions scope, secret.
+Fine-grained PAT, resource owner = the repo owner, **Only select repositories → `crisomac19/techexperts`**, Repository permissions: **Contents: Read and write** (Metadata read-only is included). No Workflows, Pull requests, Administration, Secrets or Actions. Expiry ≤ 90 days; rotate. Env var `CONSOLE_GITHUB_TOKEN` on the console site only, secret, **Production-context value only** (A48).
 
 ## Headers
 `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2026-03-10`.

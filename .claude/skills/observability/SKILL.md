@@ -8,7 +8,7 @@ metadata:
 # Observability
 
 ## Errors: Sentry
-Front end (`/app/`, `/console/`) and functions. DSN is public. Scrub personal data (`beforeSend`): no emails, phones, addresses, photo URLs, tokens.
+Front end (`/app/` on the main site, the console site at the root of its own host) and functions. DSN is public. Scrub personal data (`beforeSend`): no emails, phones, addresses, photo URLs, tokens.
 
 ## Product events: PostHog (IDs only, no free text)
 `app_install_card_shown`, `app_installed` (platform), `push_permission_prompted`, `push_permission_result` (granted/denied/platform), `job_created` (category, has_photo), `job_claimed`, `job_completed` (with_photo), `job_verified`, `job_reopened`, `reminder_sent` (channel, band), `reminder_outcome` (done/snoozed/pro), `pro_search` (results_count), `quote_requested`, `quote_received`, `quote_accepted`. These answer: is iOS install/push adoption good enough (Capacitor decision), and are urgency weights right.

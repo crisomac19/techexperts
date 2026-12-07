@@ -14,7 +14,7 @@ What makes it good:
 - **Refuses if main moved** since the diff the owner approved (`expectedHead`), before writing anything.
 - **Treats a rejected PATCH** (422/409) as a `ConflictError` for the UI ("main changed, re-check the diff"), not something to retry blindly.
 - **Sends the documented headers.**
-- **Takes the token as a parameter.** The function reads it from `process.env.GITHUB_TOKEN`; it never reaches the browser.
+- **Takes the token as a parameter.** The function reads it from `process.env.CONSOLE_GITHUB_TOKEN`; it never reaches the browser.
 
 The test injects a fake `fetch` that implements just enough of the API to check the call order, the bodies, the auth header and both conflict paths.
 

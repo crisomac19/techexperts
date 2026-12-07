@@ -10,7 +10,7 @@ metadata:
 Reference implementation: `netlify/functions/chat.mjs`. Official docs: platform.claude.com/docs.
 
 ## Non-negotiable
-- Server-side only (Netlify Functions). Key in `ANTHROPIC_API_KEY` (Functions scope). Never in the browser or the repo.
+- Server-side only (Netlify Functions). Key in `ANTHROPIC_API_KEY` (production-context value only; a different key and spend limit per site). Never in the browser or the repo.
 - Official SDK `@anthropic-ai/sdk`.
 
 ## Models

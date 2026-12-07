@@ -13,7 +13,7 @@ Runbook: `docs/deployment-netlify.md`. Decisions: Netlify **Free plan**; deploys
 - `[build] publish = "site"`, `functions = "netlify/functions"`, `command = ""` (no build step).
 - `[functions] node_bundler = "esbuild"`.
 - Security headers for `/*`; immutable cache for fonts.
-- To add: `/app/sw.js` → `Cache-Control: no-cache`; `/app/manifest.webmanifest` → `Content-Type: application/manifest+json`; `/console/*` → `X-Robots-Tag: noindex`, `Cache-Control: no-store`.
+- To add: `/app/sw.js` → `Cache-Control: no-cache`; `/app/manifest.webmanifest` → `Content-Type: application/manifest+json`; the console is its own site (Option A): `console-site/netlify.toml` with `publish = "console-site"`, `functions = "netlify/functions-console"`, `X-Robots-Tag: noindex`, `Cache-Control: no-store`; the main `netlify.toml` has no `/console/*` rule (`https://<main-host>/console/` is 404).
 
 ## Deploys
 - The site must be **Git-linked** (Import from GitHub, branch `main`): pushes to `main`, including Approve commits, build and deploy. A build hook (POST to its URL) can trigger the same build.
@@ -21,7 +21,7 @@ Runbook: `docs/deployment-netlify.md`. Decisions: Netlify **Free plan**; deploys
 - If "Stop auto publishing" is on, deploys build but wait for the owner to publish.
 
 ## Env vars
-Secrets: Functions scope only, never in `netlify.toml`, redeploy after changes. Full list in `docs/03-architecture.md` §6.
+Secrets: **Production-context value only** (Deploy Previews and Branch deploys unset): the Free plan can't scope a variable to Functions, so any build, including a fork PR's, could read a variable that has a value there (A48, V9). Set `NPM_FLAGS=--ignore-scripts` on both sites. Never in `netlify.toml`; redeploy after changes. Full list in `docs/03-architecture.md` §6.
 
 ## Free plan (decided)
 - No site-wide password protection (that's Pro): the console uses Supabase sign-in with MFA and the `super_admin` role, checked in functions, on its own site.
