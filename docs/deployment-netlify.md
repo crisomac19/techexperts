@@ -1,6 +1,6 @@
 # Deploying Hearthlist to Netlify
 
-Owner: netlify-engineer (Nico). Task T7, 2026-12-07. Status of this file:
+Owner: netlify-engineer (Nico). Task T7, revised 2026-12-07 (console layout Option A decided, canonical auth URLs, A48 secret contexts, step 23 guarded promotion). Status of this file:
 
 - **Live today:** one Netlify site (the main site) with the landing page and the chat helper.
 - **Planned, not applied:** the console site, Supabase Auth settings, the per-site env vars, the rate-limit rules and the header changes. Nothing in `netlify.toml` or `site/_headers` changes until security-expert (Vera) has reviewed the planned changes in section 7 and the owner has approved them (`netlify-platform`, change rules).
@@ -16,8 +16,7 @@ Owner: netlify-engineer (Nico). Task T7, 2026-12-07. Status of this file:
 | `netlify/lib/system-prompt.mjs` | main | Chatbot instructions and product facts. Update with the product document. |
 | `netlify.toml` | main | Build settings and headers for the main site. |
 | `package.json` | both | Function dependencies, installed by Netlify at deploy time. |
-| `console-site/` (planned) | console | `netlify.toml` for the console site only (section 2). |
-| `site/console/` or `console-site/` (planned, owner decides) | console | The Agent Console static pages. Location depends on option A or B in section 2. |
+| `console-site/` (planned) | console | The Agent Console static pages (at the root of the console host) and its `netlify.toml` (section 2.3). |
 | `netlify/functions-console/` (planned) | console | Console functions (`console-*.mjs`), moved out of `netlify/functions/`. |
 
 The original design export is kept at `docs/design/hearthlist-landing-page-design.html` for reference only. It is not what ships.
@@ -39,23 +38,13 @@ With the root `netlify.toml` (`publish = "site"`), a second site would publish t
 
 So each site needs its own publish folder and its own function folder.
 
-### 2.3 Planned layout (for owner decision)
+### 2.3 Layout (final: Option A, owner decision 2026-12-07)
 
-**Option A (recommended): console files move out of `site/`.**
-
-- Main site: unchanged. Root `netlify.toml`: `publish = "site"`, `functions = "netlify/functions"`, `command = ""`.
-- Console site: package directory `console-site/` (set in the UI). `console-site/netlify.toml` sets `command = ""`, `publish = "console-site"`, `functions = "netlify/functions-console"`.
-- The console pages move from `site/console/` to `console-site/`. The main site never contains console files, so no extra blocking is needed.
-- The console is served at the root of its own host, so its URL becomes `https://<console-host>/` instead of `/console/`. This changes the ADR and `CLAUDE.md` wording, and the redirect lists in section 4.
-- Functions move to `netlify/functions-console/`. The main site never bundles them. `netlify/lib/` stays shared.
-
-**Option B: keep the `site/console/` path.**
-
-- Console site: package directory `console-site/` containing only `netlify.toml`, with `publish = "site/console"`.
-- The main site still ships `site/console/` as static files. Add a root `netlify.toml` rule that returns 404 for `/console/*` on the main site, using `force = true` so it runs before the file is served. **Unverified:** the exact 404 syntax and whether a 404 page is needed. Test with curl before relying on it.
-- The console URL stays the same path, but its host still reports `/`. The functions move in both options.
-
-The owner chooses A or B (checklist step 1). Option A is the cleaner boundary; Option B keeps the URL and the ADR paths.
+- **Main site:** unchanged. Root `netlify.toml`: `publish = "site"`, `functions = "netlify/functions"`, `command = ""`. The main site never contains console files, and `/console/*` on it is a plain 404 once the old `site/console/` folder is gone.
+- **Console site:** package directory `console-site/` (set in the UI). `console-site/netlify.toml` sets `command = ""`, `publish = "console-site"`, `functions = "netlify/functions-console"`.
+- **Console pages** live in `console-site/` and are served at the root of their own host: `https://<console-host>/`, `/login/`, `/forgot/`, `/reset/` (the canonical list in section 4). Nothing is served under `/console/`.
+- **Console functions** live in `netlify/functions-console/`. The main site never bundles them. `netlify/lib/` stays shared by both sites.
+- The ADR 0002 §6 and `CLAUDE.md` wording that says `site/console/` or `/console/` is for the architect to update (Needs, Handoff).
 
 **Fallback rule:** if the first console test deploy shows the root `netlify.toml` overriding the console settings, stop, report to Vera and the owner, and do not fall back to `publish = "site"` on the console site.
 
@@ -75,10 +64,12 @@ The owner chooses A or B (checklist step 1). Option A is the cleaner boundary; O
 ### 3.1 Rules
 
 - Values are fixed at deploy time. After any change, trigger a redeploy (Deploys, then Trigger deploy).
-- **Free-plan caveat:** the scope setting (choosing only Functions) is a Pro and Enterprise feature. On Free, every variable applies to every scope, including builds, functions, runtime and post-processing ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/)). Both sites have no build command, so builds don't read the secrets. The control is therefore process, not scope: no build plugins, no build command, and this table is reviewed at each change.
+- **Free plan: no scoping.** Choosing a scope (for example "Functions only") is a Pro and Enterprise feature. On Free, every variable applies to every scope, including builds, functions, runtime and post-processing ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/)). Nothing in this runbook may say "Functions scope only". The controls are the ones below: production-only values for secrets, no build command, `NPM_FLAGS=--ignore-scripts`, and this table reviewed at each change.
+- **Secrets are production-only (A48, review V9).** Every secret on both sites has a value in the **Production** context only. Deploy Previews, Branch deploys and Local development stay **unset** for every secret. A fork pull request's build runs that PR's own `netlify.toml` and `package.json`, so a secret with a value in those contexts can be printed or sent out. Check at each env change (T-ENV-1: `netlify env:list --context deploy-preview` and `--context branch-deploy` show no secret).
+- **Install scripts off on both sites:** `NPM_FLAGS=--ignore-scripts` (all contexts). The only runtime dependency today is `@anthropic-ai/sdk`, which needs no install script. **Unverified:** that the Netlify build log shows the flag applied; check it on the first deploy.
 - **Per-context values** (Free): one variable can hold a different value for Production, Deploy Previews, Branch deploys and Local development ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/#value-per-deploy-context)). The main site uses this so previews talk to the test Supabase project.
 - Never put a value in `netlify.toml`. A value set there overrides the UI value with the same name ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/#overrides)).
-- **Unverified:** whether the "Contains secret values" option (Secrets Controller) is available on Free. Check the dashboard and mark each secret if it is.
+- **Unverified:** whether the "Contains secret values" option (Secrets Controller) is available on Free. Check the dashboard and mark each secret if it is. It does not replace the production-only rule above.
 
 ### 3.2 Main site
 
@@ -88,6 +79,7 @@ The owner chooses A or B (checklist step 1). Option A is the cleaner boundary; O
 | `SUPABASE_PUBLISHABLE_KEY` | no, public by design (`sb_publishable_…`) | functions, `/api/public-config` | production publishable key | test project publishable key | Planned (replaces `SUPABASE_ANON_KEY`) |
 | `ANTHROPIC_API_KEY` | **yes** | `/api/chat` only | the main site's own key, with a monthly spend limit in the Claude Console | unset in Deploy Previews (chat then answers "not configured"); a local key in `.env` for `netlify dev` | Live (own key to be split from the console's) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | **yes** | `/api/hooks/*` only, if the owner accepts ADR 0002 §8a | production value | unset | Conditional |
+| `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |
 
 Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, `GOOGLE_MAPS_SERVER_KEY`, Stripe and Twilio keys. Each is secret and goes here.
 
@@ -102,6 +94,7 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `CONSOLE_ENABLED` | no | every console function returns 404 unless the value is `"true"` | unset until the owner's go-live step (checklist step 22), then `"true"` | unset | Planned (kill switch, A20) |
 | `CONSOLE_ADMIN_USER_IDS` | no, but integrity matters | console functions (only if the owner adopts A33) | the admin's user ID | unset | Optional, owner decides |
 | `NETLIFY_BUILD_HOOK_URL` | **yes** | a manual rebuild, if wanted | optional | unset | Optional |
+| `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |
 
 ### 3.4 Removed from both sites
 

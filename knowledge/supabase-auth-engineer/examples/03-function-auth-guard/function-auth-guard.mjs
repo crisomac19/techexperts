@@ -2,23 +2,27 @@
 // docs/adr/0002-supabase-auth-and-roles.md):
 //   publicRoute(handler)          no token. Origin check on state-changing requests only (landing-page chat).
 //   requireUser(handler)          app endpoints: role user OR super_admin.
-//   requireConsoleAdmin(h, { approve }) console endpoints (ADR 0002 §4 name; requireRole("super_admin", h, opts) is the same guard):
-//                                 role super_admin PLUS aal2, a 12 h limit from the primary sign-in,
-//                                 and a session-liveness RPC, on every request. { approve: true } adds a TOTP verified
-//                                 at most 5 minutes ago and one getUser() call (Vera A5-A9, A24).
+//   requireConsoleAdmin(h, { approve }) console endpoints, the canonical wrapper form (Vera F7a; requireRole("super_admin", h, opts) is the same guard).
+//                                 In this order: 404 unless the request host is this site's own host and CONSOLE_ENABLED === "true" (A46, L4);
+//                                 Origin 403; Bearer token 401; aal2 (403 mfa_required, before the role is read, A49); role super_admin 403;
+//                                 a 12 h limit from the primary sign-in; a session-liveness RPC (401), on every request. { approve: true } adds a TOTP
+//                                 verified at most 5 minutes ago and one getUser() call (Vera A5-A9, A24).
+//   publicRoute(h, { console: true }) the one public console route, GET /api/console/config: same 404 gate first.
+// Status codes: 401 not signed in, bad token or dead session; 403 signed in but wrong role or aal; 404 console disabled or wrong host.
 //   requireMachine(handler)       Supabase -> Netlify hooks: HMAC-SHA256 over timestamp + body, not a user token (Vera section 10).
 // Token proof (user and super_admin): Authorization: Bearer, verified with the PUBLISHABLE key only via auth.getClaims
 // (local JWKS check; the project must use asymmetric ES256 signing keys, Vera A22), then iss, aud, is_anonymous, exp.
 // The role comes from public.profiles on every request, read through a client carrying the caller's token so RLS applies.
 // createClient is injected (production: `import { createClient } from "@supabase/supabase-js"`); env is read at call time.
-// User and super_admin routes read only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY; a machine route reads only SUPABASE_HOOK_SECRET.
+// User routes read only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY; console routes add URL, CONTEXT and CONSOLE_ENABLED (the 404 gate);
+// a machine route reads only SUPABASE_HOOK_SECRET.
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const SAFE = new Set(["GET", "HEAD"]);
 export const MAX_SESSION_AGE_S = 12 * 3600; // console: absolute limit from the primary sign-in (amr), A3/A7
 export const FRESH_TOTP_S = 5 * 60;         // Approve: newest totp entry in amr, A8
 export const HOOK_MAX_SKEW_S = 5 * 60;      // machine hooks: reject older or future-dated signatures
-export const LIVENESS_RPC = "session_is_live"; // placeholder name; data-auth-engineer defines it (answers only for auth.uid())
+export const LIVENESS_RPC = "session_is_live"; // defined by data-auth-engineer in docs/api/data-profiles.md §10 (answers only for auth.uid())
 
 const body = (status, error, code) => new Response(JSON.stringify(code ? { error, code } : { error }), {
   status, headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -26,6 +30,7 @@ const body = (status, error, code) => new Response(JSON.stringify(code ? { error
 // One body per status. Extra `code` only after the caller proved a valid super_admin identity, so it leaks nothing to others.
 const UNAUTHORIZED = () => body(401, "unauthorized");
 const FORBIDDEN = (code) => body(403, "forbidden", code);
+const NOT_FOUND = () => body(404, "not_found");
 
 // Per-site origin list: production URL always; localhost only when Netlify says CONTEXT=dev (netlify dev).
 export function originsFor(env) {
@@ -49,8 +54,20 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
   const latest = (amr, methods) => Math.max(0, ...(Array.isArray(amr) ? amr : [])
     .filter((e) => methods.includes(e?.method) && Number.isFinite(e?.timestamp)).map((e) => e.timestamp));
 
+  // A46 and L4: on the console site only, and before anything else. The request host must equal the host of this deploy's own URL
+  // (old deploy permalinks keep the env they were built with), and CONSOLE_ENABLED must be exactly "true". Both answer 404.
+  const consoleOpen = (req) => {
+    let host;
+    try { host = new URL(req.url).host; } catch { return false; }
+    const own = [];
+    if (env.URL) { try { own.push(new URL(env.URL).host); } catch { /* ignore a bad URL: nothing matches */ } }
+    if (env.CONTEXT === "dev") own.push("localhost:8888");
+    return env.CONSOLE_ENABLED === "true" && own.includes(host);
+  };
+
   function userRoute(allowedRoles, handler, { console: isConsole = false, approve = false } = {}) {
     return async function guarded(req, context) {
+      if (isConsole && !consoleOpen(req)) return NOT_FOUND();
       if (!originOk(req)) return FORBIDDEN();
       const m = /^Bearer ([A-Za-z0-9._~+/=-]{10,4096})$/.exec(req.headers.get("authorization") ?? "");
       if (!m) return UNAUTHORIZED(); // identity comes only from this header: never a cookie, query string or body (A1)
@@ -69,12 +86,14 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
           || c.iss !== `${url}/auth/v1` || c.is_anonymous === true || !(c.exp > now())) return UNAUTHORIZED();
         userId = c.sub;
 
+        // A49: any aal1 caller on a console route gets mfa_required before the role is read, so the answer says nothing about the account.
+        if (isConsole && c.aal !== "aal2") return FORBIDDEN("mfa_required");
+
         const db = mk(url, publishableKey, jwt); // acts as the caller: RLS still applies to everything the handler reads
         const { data: profile, error: profileError } = await db.from("profiles").select("role").eq("id", userId).maybeSingle();
         if (profileError || !allowedRoles.includes(profile?.role)) return FORBIDDEN();
 
         if (isConsole) {
-          if (c.aal !== "aal2") return FORBIDDEN("mfa_required");                                   // A6
           if (now() - latest(c.amr, ["password", "oauth"]) > MAX_SESSION_AGE_S) return FORBIDDEN("session_too_old"); // A3, A7
           const { data: live, error: liveError } = await db.rpc(LIVENESS_RPC);                      // A24, every request
           if (liveError || live !== true) return UNAUTHORIZED();                                    // signed out or unknown
@@ -93,8 +112,11 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
   }
 
   const g = {
-    publicRoute(handler) {
-      return async (req, context) => (originOk(req) ? handler(req, context) : FORBIDDEN());
+    publicRoute(handler, { console: isConsole = false } = {}) {
+      return async (req, context) => {
+        if (isConsole && !consoleOpen(req)) return NOT_FOUND(); // the config endpoint: same gate as every console function
+        return originOk(req) ? handler(req, context) : FORBIDDEN();
+      };
     },
     requireUser(handler) {
       return userRoute(["user", "super_admin"], handler);
@@ -119,7 +141,7 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
       };
     },
   };
-  // The name ADR 0002 §4 uses for the console wrapper (wrapper form: the handler comes first); identical to requireRole("super_admin", handler, { approve }).
+  // The canonical console wrapper (handler first, so the handler cannot run unless the guard passes); identical to requireRole("super_admin", handler, { approve }).
   g.requireConsoleAdmin = (handler, opts) => g.requireRole("super_admin", handler, opts);
   return g;
 }

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createGuard, originsFor, LIVENESS_RPC } from "./function-auth-guard.mjs";
 
-const URL_ = "https://abc.supabase.co", PUB = "sb_publishable_dummy_for_tests", SECRET = "sb_secret_dummy_must_never_be_read";
+// The secret-key dummies are built at run time so no literal "sb_secret_" value stays in the repo (L1).
+const SECRET_PREFIX = ["sb", "secret"].join("_") + "_";
+const URL_ = "https://abc.supabase.co", PUB = "sb_publishable_dummy_for_tests", SECRET = `${SECRET_PREFIX}dummy_must_never_be_read`;
 const ORIGIN = "https://console.hearthlist.example";
 const NOW = 1_800_000_000;
 const HOOK = "h".repeat(40);
@@ -24,12 +26,14 @@ const TOKENS = { // token -> claims, standing in for the project's signing keys
   "tok-stale-totp-aaa": { ...base, sub: "u-admin", amr: amr(NOW - 600, NOW - 6 * 60) },
   "tok-signedout-aaaa": { ...base, sub: "u-admin", session_id: "s-dead", amr: amr() },
   "tok-userasuser-aaa": { ...base, sub: "u-super2", aal: "aal1", amr: [{ method: "password", timestamp: NOW - 60 }] },
+  "tok-user-aal2-aaaa": { ...base, sub: "u-user", amr: amr() }, // a plain user who somehow holds an aal2 token
 };
 const PROFILES = { "u-admin": "super_admin", "u-user": "user", "u-super2": "super_admin" };
 
 function harness({ envExtra = {}, publishable = PUB, getClaimsThrows = false, log, roleRows = PROFILES } = {}) {
   const reads = new Set(), clients = [], handlerCalls = [];
-  const env = new Proxy({ SUPABASE_URL: URL_, SUPABASE_PUBLISHABLE_KEY: publishable, SUPABASE_SECRET_KEY: SECRET, SUPABASE_HOOK_SECRET: HOOK, ...envExtra }, {
+  const env = new Proxy({ SUPABASE_URL: URL_, SUPABASE_PUBLISHABLE_KEY: publishable, SUPABASE_SECRET_KEY: SECRET, SUPABASE_HOOK_SECRET: HOOK,
+    URL: ORIGIN, CONSOLE_ENABLED: "true", ...envExtra }, {
     get: (t, k) => { reads.add(String(k)); return t[k]; },
     ownKeys: (t) => { reads.add("<enumerated>"); return Reflect.ownKeys(t); },
   });
@@ -72,6 +76,7 @@ function harness({ envExtra = {}, publishable = PUB, getClaimsThrows = false, lo
     approve: guard.requireConsoleAdmin(ok, { approve: true }),
     app: guard.requireUser(ok),
     pub: guard.publicRoute(ok),
+    config: guard.publicRoute(ok, { console: true }),
     machine: guard.requireMachine(async (_r, ctx) => Response.json({ ok: true, raw: ctx.rawBody })),
   };
 }
@@ -115,7 +120,7 @@ test("bad, expired, wrong-iss, wrong-aud, non-authenticated and anonymous-user t
 test("a valid token with no profile row gets the same 403 as the wrong role", async () => {
   const h = harness();
   const ghost = await json(await h.app(req(bearer("tok-noprofile-aaaa"))));
-  const wrong = await json(await h.route(req(bearer("tok-user-aaaaaaaaa"))));
+  const wrong = await json(await h.route(req(bearer("tok-user-aal2-aaaa"))));
   assert.deepEqual(ghost, wrong);
   assert.deepEqual(wrong, { status: 403, body: { error: "forbidden" } });
 });
@@ -146,20 +151,52 @@ test("app endpoint: role user -> 200 and super_admin -> 200 (no MFA needed); no 
 });
 
 // ---- console endpoints: super_admin plus aal2, age, liveness -----------------------------------------------------
-test("console: role user -> 403; super_admin at aal2 -> 200 with the user and a db client for the handler", async () => {
+test("console: role user (at aal2) -> 403; super_admin at aal2 -> 200 with the user and a db client for the handler", async () => {
   const h = harness();
-  assert.deepEqual(await json(await h.route(req(bearer("tok-user-aaaaaaaaa")))), { status: 403, body: { error: "forbidden" } });
+  assert.deepEqual(await json(await h.route(req(bearer("tok-user-aal2-aaaa")))), { status: 403, body: { error: "forbidden" } });
   assert.equal(h.handlerCalls.length, 0);
   const ok = await json(await h.route(req(bearer("tok-admin-aaaaaaaa"))));
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.body.user, { id: "u-admin", role: "super_admin" });
 });
 
-test("console: super_admin at aal1 -> 403 mfa_required, only after the role check passed", async () => {
+test("console: aal is checked before the role (A49): every aal1 caller gets the same 403 mfa_required, and profiles is never read", async () => {
   const h = harness();
-  assert.deepEqual(await json(await h.route(req(bearer("tok-aal1-admin-aaa")))), { status: 403, body: { error: "forbidden", code: "mfa_required" } });
-  assert.deepEqual(await json(await h.route(req(bearer("tok-user-aaaaaaaaa")))), { status: 403, body: { error: "forbidden" } }, "a plain user learns nothing about MFA");
+  const admin = await json(await h.route(req(bearer("tok-aal1-admin-aaa"))));
+  const user = await json(await h.route(req(bearer("tok-user-aaaaaaaaa"))));
+  const ghost = await json(await h.route(req(bearer("tok-userasuser-aaa"))));
+  assert.deepEqual(admin, { status: 403, body: { error: "forbidden", code: "mfa_required" } });
+  assert.deepEqual(user, admin, "an aal1 non-admin cannot tell it is not an admin");
+  assert.deepEqual(ghost, admin);
+  assert.equal(h.clients.flatMap((c) => c.queries).length, 0, "the role is read only after aal2");
   assert.equal(h.handlerCalls.length, 0);
+});
+
+test("console gate (A46, L4): 404 when CONSOLE_ENABLED is not exactly \"true\", or the host is not this site's own; before any token work", async () => {
+  for (const envExtra of [{ CONSOLE_ENABLED: undefined }, { CONSOLE_ENABLED: "false" }, { CONSOLE_ENABLED: "TRUE" }, { URL: undefined }, { URL: "https://other.example" }]) {
+    const h = harness({ envExtra });
+    for (const r of [h.route, h.approve, h.config]) {
+      assert.deepEqual(await json(await r(req(bearer("tok-admin-aaaaaaaa")))), { status: 404, body: { error: "not_found" } }, JSON.stringify(envExtra));
+    }
+    assert.equal(h.clients.length, 0);
+    assert.equal(h.handlerCalls.length, 0);
+  }
+  // an old deploy permalink: a different host than env.URL
+  const h = harness();
+  const permalink = new Request("https://6543abc--console.netlify.app/api/console/agents", { method: "POST", headers: { origin: ORIGIN, ...bearer("tok-admin-aaaaaaaa") } });
+  assert.equal((await h.route(permalink)).status, 404);
+  // localhost:8888 only under netlify dev
+  const local = () => new Request("http://localhost:8888/api/console/agents", { method: "GET", headers: bearer("tok-admin-aaaaaaaa") });
+  assert.equal((await harness().route(local())).status, 404);
+  assert.equal((await harness({ envExtra: { CONTEXT: "dev" } }).route(local())).status, 200, "under netlify dev the local host passes the gate");
+});
+
+test("the config route (publicRoute with { console: true }) needs no token but has the same 404 gate; app routes ignore the console gate", async () => {
+  const h = harness();
+  const get = new Request(`${ORIGIN}/api/console/config`, { method: "GET" });
+  assert.equal((await h.config(get)).status, 200);
+  assert.equal(h.clients.length, 0);
+  assert.equal((await harness({ envExtra: { CONSOLE_ENABLED: undefined } }).app(req(bearer("tok-user-aaaaaaaaa")))).status, 200, "the main site never sets CONSOLE_ENABLED");
 });
 
 test("console: the primary sign-in (amr password or oauth) must be under 12 hours old; a refreshed token does not reset it", async () => {
@@ -218,18 +255,19 @@ test("the role is read through a client that carries the caller's token (RLS app
   assert.deepEqual(dbClient.queries, [["profiles", "id", "u-admin"]]);
 });
 
-test("publishable key only: user and super_admin routes read exactly two variables, never a secret", async () => {
+test("publishable key only: user routes read exactly two variables; console routes add only the gate's URL, CONTEXT and CONSOLE_ENABLED; never a secret", async () => {
   const h = harness();
-  await h.route(req(bearer("tok-admin-aaaaaaaa")));
-  await h.approve(req(bearer("tok-admin-aaaaaaaa")));
   await h.app(req(bearer("tok-user-aaaaaaaaa")));
   assert.deepEqual([...h.reads].sort(), ["SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL"]);
+  await h.route(req(bearer("tok-admin-aaaaaaaa")));
+  await h.approve(req(bearer("tok-admin-aaaaaaaa")));
+  assert.deepEqual([...h.reads].sort(), ["CONSOLE_ENABLED", "CONTEXT", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL", "URL"]);
   assert.ok(h.clients.length >= 2 && h.clients.every((c) => c.key === PUB && c.url === URL_));
   assert.ok(!JSON.stringify(h.clients.map((c) => [c.key, c.opts])).includes(SECRET));
 });
 
 test("a secret key configured in the publishable slot is refused (500) before any client exists", async () => {
-  const h = harness({ publishable: "sb_secret_oops_wrong_slot" });
+  const h = harness({ publishable: `${SECRET_PREFIX}oops_wrong_slot` });
   assert.equal((await h.route(req(bearer("tok-admin-aaaaaaaa")))).status, 500);
   assert.equal(h.clients.length, 0);
 });

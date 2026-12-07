@@ -7,15 +7,19 @@ metadata:
 
 # Function auth guard
 
-Owner: **supabase-auth-engineer**. Code: `netlify/lib/auth/**` (agent-console-engineer imports it read-only). Run-tested model: `knowledge/supabase-auth-engineer/examples/03-function-auth-guard/` (26 tests). Rules come from `docs/security/auth-and-console-review.md` (Vera, A1 to A40, V1 to V6) and `docs/adr/0002-supabase-auth-and-roles.md`; if they differ from this file, they win. Role rows and RLS: **data-auth-engineer**.
+Owner: **supabase-auth-engineer**. Code: `netlify/lib/auth/**` (agent-console-engineer imports it read-only). Run-tested model: `knowledge/supabase-auth-engineer/examples/03-function-auth-guard/` (33 tests incl. the T-GUARD-1 static check). Rules come from `docs/security/auth-and-console-review.md` (Vera, A1 to A51, V1 to V9) and `docs/adr/0002-supabase-auth-and-roles.md`; if they differ from this file, they win. Role rows and RLS: **data-auth-engineer**.
 
 ## Four classes. Every function is exactly one; unlisted means guarded
 | Class | Examples | Wrapper |
 |---|---|---|
 | public | `GET /api/public-config`, `POST /api/chat` (landing helper) | `publicRoute`: no token; Origin check on writes; per-IP `config.rateLimit`; reads no secrets |
 | user | app data calls, notify, places-search, quotes | `requireUser`: role `user` **or** `super_admin` |
-| super_admin | every `/api/console/*`, agent chat, run, proposals, Approve | `requireConsoleAdmin(req, { approve })` with the console steps below (the example's wrapper form: `requireConsoleAdmin(handler, { approve })`) |
+| super_admin | every `/api/console/*`, agent chat, run, proposals, Approve | `requireConsoleAdmin(handler, { approve })` with the console steps below |
 | machine | scheduled functions, `/api/stripe-webhook`, `/api/hooks/*` from Supabase | `requireMachine` or the provider's own signature; never a user JWT |
+
+**One call form, canonical (Vera F7a):** the file's default export is the wrapper's return value, so the handler can't run unless the guard passes: `export default requireUser(handler)`, `export default requireConsoleAdmin(handler, { approve })`, and for the one public console route `export default publicRoute(handler, { console: true })` (`GET /api/console/config`, only the Supabase URL and publishable key; `GET` only, two env reads, `no-store`, refuses to start on an `sb_secret_` key). Never `requireX(req)`.
+
+**Status codes:** 401 not signed in, bad token or dead session; 403 signed in but wrong role or aal; 404 console disabled or wrong host.
 
 The public list lives in `docs/api/auth.md` with a reason each. A guard that isn't wired is a bug the static test finds.
 
@@ -27,20 +31,20 @@ The public list lives in `docs/api/auth.md` with a reason each. A guard that isn
 5. **Role** from `profiles` where `id = sub`, through a client carrying `Authorization: Bearer <jwt>` so RLS applies (A25). Never from a JWT claim, `user_metadata`, `app_metadata`, a header or the body. No row, wrong role or any error: 403. App endpoints accept `user` or `super_admin`; console endpoints accept `super_admin` only.
 6. **Handler** runs last with `{ user: { id, role }, db }`; use `db` for data so RLS keeps applying.
 
-## Console endpoints add, on every request (A3 to A9, A24; V2)
-- `aal === "aal2"`, else 403 with code `mfa_required` (the page sends the person to the MFA challenge).
+## Console endpoints add, on every request (A3 to A9, A24, A46, A49; V2, V8)
+- **First, before Origin and token (A46, V8):** 404 unless the request host equals the host of `process.env.URL` (`localhost:8888` only when `CONTEXT=dev`) **and** `CONSOLE_ENABLED === "true"`. Old deploy permalinks keep the env they were built with; the host check kills them. Both checks live inside `requireConsoleAdmin` (and `publicRoute(..., { console: true })`), so no console function can forget them.
+- `aal === "aal2"`, else 403 with code `mfa_required`, **checked right after the claims and before the role is read** (A49): every `aal1` caller gets the same answer, so a non-admin learns nothing and sees the setup screen only after the code.
 - The primary sign-in, the newest `amr` entry with method `password` or `oauth`, is **under 12 h old** (not `iat`, which resets on every refresh), else 403 `session_too_old`.
-- **Session-liveness RPC** (a `security definer` function from Ada; it takes no argument and answers only for `auth.uid()`; placeholder name `session_is_live`) returns true, else 401. Sign-out then bites on the next request.
+- **Session-liveness RPC** (`session_is_live()`, defined by Ada in `docs/api/data-profiles.md` §10: `security definer`, no argument, answers only for `auth.uid()`) returns true, else 401. Its behaviour on hosted Supabase is T-SESS-1. Sign-out then bites on the next request.
 - **Approve only:** the newest `totp` entry in `amr` is **at most 5 min old**, else 403 `fresh_mfa_required`; and `getUser(jwt)` is called **once**. Never `getUser` on ordinary console requests (the 30 per 5 min bucket; the console polls every 3 s).
 - The background `console-run` repeats the whole check when it starts: its 202 returns before any work.
 - If the owner adopts A33, the caller's id must also be in `CONSOLE_ADMIN_USER_IDS`.
-- `CONSOLE_ENABLED` (404 when not `"true"`) is checked in addition, first (A20).
 
 ## Machine endpoints (review §10)
 Database to Netlify hooks carry IDs only, signed HMAC-SHA256 over `timestamp.body` with a secret of at least 32 random bytes (`SUPABASE_HOOK_SECRET`, name to confirm). Reject signatures older than 5 min, compare in constant time, and make the work idempotent by record id. That secret can do nothing but reach that one endpoint.
 
 ## Responses
-One 401 body and one 403 body (`{"error":"unauthorized"}`, `{"error":"forbidden"}`), `Cache-Control: no-store`. "No profile", "wrong role" and "lookup failed" look identical. The extra `code` appears only after a valid `super_admin` identity is proven. Misconfiguration is 500 `server_error`, logged without values. Log status and request id, never tokens, headers, codes or emails.
+One 401 body and one 403 body (`{"error":"unauthorized"}`, `{"error":"forbidden"}`), `Cache-Control: no-store`. "No profile", "wrong role" and "lookup failed" look identical. `mfa_required` goes to every `aal1` caller on a console route (before the role is read, A49); `session_too_old` and `fresh_mfa_required` appear only after a valid `super_admin` identity is proven. Misconfiguration is 500 `server_error`, logged without values. Log status and request id, never tokens, headers, codes or emails.
 
 ## Never
 - Read or pass `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, any `sb_secret_` value, the legacy JWT secret or an imported signing key in `netlify/lib/auth/**` or any function. The test records every env read.
@@ -48,4 +52,4 @@ One 401 body and one 403 body (`{"error":"unauthorized"}`, `{"error":"forbidden"
 - Rely on the browser hiding a link. A 401/403 flood is cheap: rate limit per IP in code (`netlify-functions`).
 
 ## Done when (`node --test`, mocks)
-Deny paths first: no token, malformed, cookie-only, expired, wrong `iss` or `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, aal1, sign-in older than 12 h, signed-out session, stale TOTP, failed `getUser`; then allow. Handler never runs on a deny; user routes read only the two public variables. A static test: every `netlify/functions/console*` file is wrapped with `requireConsoleAdmin` (T-GUARD-1). Ask **qa-engineer** for the two-user RLS case with Ada's migration, and the unverified Supabase behaviours in review §15 (T-MFA-2/3/4, T-SESS-1, T-TOK-4).
+Deny paths first: no token, malformed, cookie-only, expired, wrong `iss` or `aud`, anon role, anonymous user, no profile (same 403 as wrong role), foreign Origin, aal1, sign-in older than 12 h, signed-out session, stale TOTP, failed `getUser`; then allow. Handler never runs on a deny; user routes read only the two public variables. T-GUARD-1 (static; `check-wrappers.mjs` in the example): the default export of every file in `netlify/functions-console/` is the return value of `requireConsoleAdmin(...)`, except the config file, which is `publicRoute(...)` and the only one that may be; the Approve file passes a literal `{ approve: true }`. Plus T-GUARD-2 (qa-engineer): console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages. Console deny tests include the 404 cases (disabled, wrong host, old permalink: T-KILL-3) and `aal1` before the role. Ask **qa-engineer** for the two-user RLS case with Ada's migration, and the unverified Supabase behaviours in review §15 (T-MFA-2/3/4, T-SESS-1, T-TOK-4).
