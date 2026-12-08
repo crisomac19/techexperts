@@ -8,6 +8,11 @@ export const RECONCILE_AFTER_MS = 2 * 60 * 1000;
 export const MAX_CANONICAL_BYTES = 4 * 1024 * 1024; // Blobs values are capped at 5 MB
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+// @netlify/blobs 11.1.12 drops the condition when onlyIfMatch is falsy (dist/main.js:379) and reports a missing ETag header as ""
+// (main.js:272). So an etag must be a non-empty string before a compare-and-set, and a write that comes back without one is
+// treated as failed (Vera P2-2): never an unconditional write where a conditional one was meant.
+export const isEtag = (e) => typeof e === "string" && e.length > 0;
+
 export const sha256Hex = (text) => createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 const byteOrder = (a, b) => Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 
@@ -46,13 +51,16 @@ export function createProposalStore(store, { now = () => new Date(), uuid = rand
     // { data, etag } or null
     status: readStatus,
     // Compare-and-set: only if the status record still has `etag`. Returns the new record, or null if someone else won.
+    // Fails closed (returns null, writes nothing) when there is no etag to match on (P2-2).
     async transition({ id, etag, from, to, patch = {} }) {
+      if (!isEtag(etag)) return null;
       const cur = await readStatus(id);
-      if (!cur || cur.etag !== etag || (from && !from.includes(cur.data.status))) return null;
+      if (!cur || !isEtag(cur.etag) || cur.etag !== etag || (from && !from.includes(cur.data.status))) return null;
       const next = { ...cur.data, ...patch, status: to, updatedAt: now().toISOString() };
       if (to === "approving") next.approvingSince = next.updatedAt;
       const res = await store.set(`s/${id}`, JSON.stringify(next), { onlyIfMatch: etag });
-      return res?.modified === false ? null : { data: next, etag: res?.etag };
+      if (res?.modified === false || !isEtag(res?.etag)) return null; // no etag back: we can't chain the next compare-and-set
+      return { data: next, etag: res.etag };
     },
     // Newest first, at most `limit`. [{ id, ...status }]
     async list(limit = 50) {

@@ -27,15 +27,16 @@ export function normalizePath(input, { allowRoot = false } = {}) {
 // ---- rules (all compared lower-cased) --------------------------------------------------------------------------------
 const under = (lower, dir) => lower === dir || lower.startsWith(`${dir}/`);
 
-// Left column of 04 section 7.2. Nothing else: supabase/**, netlify/**, console-site/** and the repo root are not here at all.
-export const WRITE_ROOTS = Object.freeze(["site/app", "site/index.html", "site/assets", "docs", "tests"]);
+// Left column of 04 section 7.2. Nothing else: supabase/**, netlify/**, console-site/**, tests/** (Vera P2-1), site/index.html and
+// site/assets (no owner, content integrity: Vera P2 ruling c) and the repo root are not here at all.
+export const WRITE_ROOTS = Object.freeze(["site/app", "docs"]);
 
 // Right column of 04 section 7.2, plus block F's additions (site/push/**, site/app/js/core/**, site/app/sw.js, vendor/).
 export const NEVER_DIRS = Object.freeze([
   // console code, CSS included (A41, V6)
   "console-site", "netlify/functions-console", "netlify/lib/console", "site/console",
-  // auth code and email-link pages (N5, A43a)
-  "netlify/lib/auth", "site/app/js/auth", "site/app/auth", "site/app/reset",
+  // auth code, email-link pages and every page on the sign-in path (N5, A43a, Vera P2-3)
+  "netlify/lib/auth", "site/app/js/auth", "site/app/auth", "site/app/reset", "site/app/login", "site/app/signup", "site/app/forgot",
   // service-worker registration and the OneSignal worker (A52, ADR 0003 section 7, review 19.2 c)
   "site/app/js/core", "site/push",
   // database (A42)
@@ -44,8 +45,8 @@ export const NEVER_DIRS = Object.freeze([
   "docs/security", "docs/api", "docs/auth", "docs/adr", "docs/qa",
   // agents and their knowledge
   ".claude", "knowledge",
-  // security tests (A43); tests/console added here: the console's own deny tests must not be weakened from the console
-  "tests/auth", "tests/security", "tests/console",
+  // all test code (Vera P2-1): npm test and the local runner execute it with the developer's files and credentials
+  "tests",
   // platform
   ".github",
 ]);
@@ -53,8 +54,13 @@ export const NEVER_FILES = Object.freeze([
   "site/app/sw.js",
   "docs/decisions.md", "docs/deployment-netlify.md", "docs/04-agent-console.md", "docs/03-architecture.md",
   "docs/expert-roster.md", "docs/chore-app-agent-build-plan.md", "docs/design/flows/auth.md",
+  // loaded into every agent's prompt / the product source of truth that must change with the page and system prompt (Vera P2-6)
+  "docs/agent-brains.md", "docs/hearthlist-product-document.md",
   "netlify.toml", "package.json", "package-lock.json",
 ]);
+// Page scripts on the sign-in path (Vera P2-3): denied by file stem, so login.mjs, login.js and login.html are all refused.
+const SIGNIN_PAGES_DIR = "site/app/js/pages";
+export const SIGNIN_PAGE_STEMS = Object.freeze(["login", "signup", "forgot", "reset", "callback"]);
 // File-name rules at any depth.
 const NEVER_NAMES = Object.freeze(["netlify.toml", "_headers", "_redirects", "package.json", "package-lock.json", "claude.md"]);
 
@@ -65,6 +71,7 @@ export function neverReason(lower) {
   if (NEVER_FILES.includes(lower)) return `${lower} is never writable from the console`;
   const segs = lower.split("/");
   const name = segs[segs.length - 1];
+  if (segs.slice(0, -1).join("/") === SIGNIN_PAGES_DIR && SIGNIN_PAGE_STEMS.includes(name.split(".")[0])) return "sign-in page scripts are never writable from the console";
   if (segs.some((s) => s.startsWith("."))) return "hidden files and folders are never writable"; // .env*, .github, .claude, .gitignore, .mcp.json ...
   if (segs.includes("vendor")) return "vendored code is never writable"; // any vendor/ folder (A52); wider than site/** on purpose
   if (NEVER_NAMES.includes(name)) return `${name} is never writable from the console`;
@@ -83,7 +90,7 @@ export const AGENT_AREAS = Object.freeze({
   "mobile-pwa-expert": ["site/app"],
   "ui-designer-apple-liquid-glass": ["site/app/css", "docs/design"],
   "ux-designer-apple-hig": ["docs/design/flows"],
-  "qa-engineer": ["tests"],
+  "qa-engineer": [], // tests/** is never writable (Vera P2-1): QA works in Claude Code
   "netlify-engineer": [],
   "data-auth-engineer": [],
   "supabase-auth-engineer": [],
@@ -106,6 +113,10 @@ export function checkWritePath(input, agent) {
   const n = normalizePath(input);
   if (!n.ok) return n;
   const lower = n.lower;
+  // Folder names are lowercase (CLAUDE.md; Vera P2-5, T-PATH-2 "SITE/APP/x.js"): an uppercase letter in any folder segment is refused,
+  // so two spellings of one folder can't collide on a case-insensitive checkout. File names may keep case (README.md).
+  const dirs = n.path.split("/").slice(0, -1);
+  if (dirs.some((d) => d !== d.toLowerCase())) return { ok: false, reason: "folder names must be lowercase" };
   const never = neverReason(lower);
   if (never) return { ok: false, reason: never };
   if (!WRITE_ROOTS.some((r) => under(lower, r))) return { ok: false, reason: "outside the folders the console may change" };
