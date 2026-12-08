@@ -1,6 +1,6 @@
 // C1b Forgot password on the console (auth.md 11.3 and section 8). The link goes to /reset/ on this host (A47).
 // The same success text for every address (A40). No bot check on this page (A15).
-import { startAuth, showS9, RESET_PATH } from "../console/session.mjs";
+import { authStarter, START_FAILED, RESET_PATH } from "../console/session.mjs";
 import { COPY, EMAIL_RE, setFieldError, alertIn, busy, isBusy, wireOffline } from "../console/forms.mjs";
 import { h, focusTitle } from "../console/dom.mjs";
 
@@ -12,12 +12,11 @@ if (new URLSearchParams(location.search).get("reason") === "unfinished") {
   history.replaceState(null, "", "/forgot/");
 }
 
-let auth;
-const ready = startAuth().then((a) => { auth = a; }).catch((e) => { if (e?.message === "config_unavailable") showS9(); else alertIn(alert, "Couldn't send the link. Try again in a moment."); });
+const getAuth = authStarter({ onFailed: () => alertIn(alert, START_FAILED) }); // a failed start is retried on the next submit
 
 let lastSent = 0;
 async function send(address) {
-  await ready;
+  const auth = await getAuth();
   if (!auth) return false;
   const r = await auth.requestPasswordReset({ email: address, resetPath: RESET_PATH });
   if (r.status === "invalid_email") return "invalid";

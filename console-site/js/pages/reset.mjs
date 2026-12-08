@@ -1,7 +1,7 @@
 // C1c Reset on the console (auth.md 11.3, Q12). Fixed order: the recovery link, then the 6-digit code (when the account has an
 // authenticator), then the new password, then every other session is signed out, then this one, then C1.
 // The token leaves the address bar at once (startRecovery calls history.replaceState); the page sends no referrer (header and meta).
-import { startAuth, showS9, goLogin, clearDrafts } from "../console/session.mjs";
+import { startAuth, showS9, showStartFailed, isUnavailable, goLogin, clearDrafts } from "../console/session.mjs";
 import { COPY, setFieldError, alertIn, busy, isBusy, wirePasswordToggle, wireOffline, codeField, readCode } from "../console/forms.mjs";
 import { focusTitle } from "../console/dom.mjs";
 import { MIN_PASSWORD_LENGTH } from "../auth/index.js";
@@ -44,7 +44,8 @@ try {
     else show("view-expired", "That link has expired");
   }
 } catch (e) {
-  if (e?.message === "config_unavailable") showS9();
+  if (isUnavailable(e)) showS9();
+  else if (!auth) showStartFailed(); // the config didn't load: nothing was sent, so the link is still good for a retry
   else show("view-expired", "That link has expired");
 }
 

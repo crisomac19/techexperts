@@ -22,7 +22,8 @@ export const ss = {
 export const hasDraft = () => ss.keys().some((k) => k.startsWith(DRAFT_PREFIX) && (ss.get(k) ?? "").trim() !== "");
 export const clearDrafts = () => { for (const k of ss.keys()) if (k.startsWith(DRAFT_PREFIX) || k.startsWith(JOB_PREFIX)) ss.del(k); };
 
-/** Build the console's own auth object. Throws "config_unavailable" (console off: 404) or "config_invalid". */
+/** Build the console's own auth object. Throws "config_unavailable" (the config route answered 404: console off or
+ * wrong host), "config_failed" (offline, unreachable or 5xx: worth a retry) or "config_invalid". */
 export async function startAuth() {
   const config = await loadPublicConfig({ path: CONFIG_PATH });
   const supabase = await createAuthClient({ config, createClient, storage: window.sessionStorage, storageKey: STORAGE_KEY });
@@ -53,6 +54,46 @@ export function goLogin(reason, next) {
 }
 
 export const currentRoute = () => `/${window.location.hash || ""}`;
+
+/** Iris P5b-1: "isn't available" only for a 404 from the config route; any other start failure can be retried. */
+export const START_FAILED = "Couldn't start. Check your connection and try again.";
+export const isUnavailable = (e) => e?.message === "config_unavailable";
+
+/** For pages with a form (C1, C1b): start now, and start again on the next submit if this attempt failed.
+ * get() resolves to the auth object, or null after showing S9 (404) or calling onFailed (anything else). */
+export function authStarter({ onFailed }) {
+  let auth = null, pending = null;
+  const get = () => {
+    if (auth) return Promise.resolve(auth);
+    pending ??= startAuth().then((a) => { auth = a; return a; }).catch((e) => {
+      pending = null;
+      if (isUnavailable(e)) showS9(); else onFailed(e);
+      return null;
+    });
+    return pending;
+  };
+  get();
+  return get;
+}
+
+/** A start failure on a page with no form to retry from (the console shell, /reset/): a card with Try again.
+ * Try again reloads: nothing has been sent yet (the config is the first request), so the link is still unused. */
+export function showStartFailed() {
+  document.querySelectorAll("[data-console-chrome]").forEach((el) => el.remove());
+  const main = document.getElementById("main");
+  clear(main);
+  main.className = "auth";
+  main.append(
+    h("div.auth__card",
+      h("div.auth__header",
+        h("div.brand", logo(), h("span.brand__name", "Hearthlist")),
+        h("h1.auth__title", { tabindex: "-1" }, "Couldn't start"),
+        h("p.auth__lede", { role: "alert" }, START_FAILED)),
+      h("button.btn.btn--primary", { type: "button", onclick: () => window.location.reload() }, "Try again")),
+  );
+  document.title = "Couldn't start – Hearthlist Console";
+  focusTitle(null, main);
+}
 
 /** S9, word for word as console-site/404.html (auth.md 11.9). Replaces the page's main content and drops any console chrome. */
 export function showS9() {

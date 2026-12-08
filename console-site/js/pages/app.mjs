@@ -1,6 +1,6 @@
 // The console page at the root of <console-host> (auth.md 11.2). An empty shell until GET /api/console/agents answers 200 (A12, A14):
 // before that it shows only the loading card, C3 (set up two-step verification), C4 (enter your code) or S9.
-import { startAuth, showS9, goLogin, currentRoute, primaryMethod, ss, EMAIL_KEY, clearDrafts } from "../console/session.mjs";
+import { startAuth, showS9, showStartFailed, isUnavailable, goLogin, currentRoute, primaryMethod, ss, EMAIL_KEY, clearDrafts } from "../console/session.mjs";
 import { COPY, alertIn, busy, isBusy, wireOffline, codeField, readCode } from "../console/forms.mjs";
 import { h, clear, focusTitle } from "../console/dom.mjs";
 import { createApi, DENIED } from "../console/api.mjs";
@@ -26,7 +26,8 @@ let auth;
 try {
   auth = await startAuth();
 } catch (e) {
-  showS9(); // config_unavailable: the console is off or this is not its host. Anything else: nothing safe to show either.
+  if (isUnavailable(e)) showS9(); // the config route answered 404: the console is off or this is not its host
+  else showStartFailed(); // offline, 5xx or a bad answer: retryable (Iris P5b-1)
   throw e;
 }
 

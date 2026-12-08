@@ -1,5 +1,5 @@
 // C1 Log in (auth.md 11.3): password only. No Google, no Create account (Q10). Success goes to `next` on this host, or /.
-import { startAuth, ss, EMAIL_KEY, hasDraft, safeConsoleNext, showS9 } from "../console/session.mjs";
+import { authStarter, START_FAILED, ss, EMAIL_KEY, hasDraft, safeConsoleNext } from "../console/session.mjs";
 import { COPY, EMAIL_RE, setFieldError, alertIn, busy, isBusy, wirePasswordToggle, wireOffline } from "../console/forms.mjs";
 import { h } from "../console/dom.mjs";
 
@@ -38,11 +38,7 @@ if (ENDED.has(reason)) {
   ss.del(EMAIL_KEY);
 }
 
-let auth;
-const ready = startAuth().then((a) => { auth = a; }).catch((e) => {
-  if (e?.message === "config_unavailable") showS9();
-  else alertIn(alert, COPY.serverLogin);
-});
+const getAuth = authStarter({ onFailed: () => alertIn(alert, START_FAILED) }); // a failed start is retried on the next submit
 
 form.addEventListener("submit", async (ev) => {
   ev.preventDefault();
@@ -59,7 +55,7 @@ form.addEventListener("submit", async (ev) => {
   busy(submit, true, "Logging in…");
   $("form-status").textContent = "Logging in…";
   try {
-    await ready;
+    const auth = await getAuth();
     if (!auth) return;
     const r = await auth.signIn({ email: e, password: password.value });
     if (r.status === "signed_in") {
