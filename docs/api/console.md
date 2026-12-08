@@ -95,7 +95,7 @@ Body (at most 256 KB):
 
 The stream always ends with exactly one `done`, `handoff` or `error` line. A stream that ends without one dropped mid-way ("The connection dropped").
 
-Model and tools: the agent's own model (§2 map). At most **8 tool rounds per turn**. Tools (strict schemas): `list_files { path }`, `read_file { path }` (both read `main` at `baseSha`, the head when the turn started; read allow-list in `policy.mjs`; output with secret-looking strings redacted; files over 100,000 characters are cut), `propose_change { title, summary, files: [{ path, action, content }] }` (§6). If fewer than 15 s remain before the 45 s mark when a new round would start, the turn stops with `handoff`.
+Model and tools: the agent's own model (§2 map). At most **8 tool rounds per turn**. Tools (strict schemas): `list_files { path }`, `read_file { path }` (both read `main` at `baseSha`, the head when the turn started; read allow-list in `policy.mjs`; output with secret-looking strings redacted; files over 100,000 characters are cut), `propose_change { title, summary, files: [{ path, action, content }] }` (§6). No new model round starts once 45 s have passed since the request began (the platform limit is 60 s); the turn then stops with `handoff`. Each round uses `max_tokens` 4,096; the background run uses 16,000 and stops starting rounds after 11 minutes.
 
 **Chats are never stored server-side** (Wren Q7: "Chats aren't saved." is true). The only server copy of a conversation is a handoff/resume state (§4), kept in Blobs `console-jobs` for 24 h, readable only by the same user id, and holding no secret. Proposals are stored (§6), and the audit log records ids, never chat text.
 
@@ -194,7 +194,7 @@ Blocks, in order, the last one marked for prompt caching (tools + system are the
 | `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` | no | ignored unless `CONTEXT=dev` and loopback (ADR 0003 §2) | through `devBaseUrl()` only |
 | guard variables | see `auth.md` §8 | | guard |
 
-Clients: Anthropic with explicit `apiKey` and `baseURL = devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"`; GitHub base `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"`, headers `Authorization: Bearer`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: hearthlist-console`, 8 s timeout per call.
+Clients: Anthropic with explicit `apiKey`, `baseURL = devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"` and `logLevel: "warn"` (Vera P1-8), built in one place (`claude.mjs`); `GITHUB_TOKEN` is read in one module only (`settings.mjs`); GitHub base `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"`, headers `Authorization: Bearer`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: hearthlist-console`, 8 s timeout per call.
 
 ## 12. Blobs stores
 

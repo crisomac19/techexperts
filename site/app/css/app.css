@@ -46,7 +46,7 @@ button { cursor: pointer; }
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em;
 }
 .link:hover { text-decoration-thickness: 2px; }
-.link--block { display: inline-flex; align-items: center; min-height: var(--target); }   /* stand-alone link rows: 44 px target */
+.link--block { display: inline-flex; align-items: center; min-height: var(--target); min-width: var(--target); }   /* stand-alone link rows: 44 px target */
 button.link { background: none; border: 0; padding: 0; }
 
 /* ------------------------------------------------------------------ buttons */
@@ -131,6 +131,21 @@ button.link { background: none; border: 0; padding: 0; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--color-border); }
 
 .form-error, .form-status { font-size: var(--text-small); }
+/* Empty live-region slots (status, alert) sit in the form grid as zero-height items and would add a gap each. Take them out of the flow while empty; they stay in the accessibility tree, so announcements still work, and rejoin the flow when text arrives. */
+.form > :is([role="alert"], [role="status"]):empty { position: absolute; }
+
+/* Numbered steps in the install card and sheet (a plain <ol>; the Share icon sits inline in its line). */
+:is(.card, .sheet) ol { margin: var(--space-1) 0 0; padding-left: 1.5rem; display: grid; gap: var(--space-2); }
+:is(.card, .sheet) ol li { padding-left: var(--space-1); }
+:is(.card, .sheet) ol li::marker { color: var(--color-link); font-weight: 700; }   /* real list semantics kept; numerals are text, not colour alone */
+:is(.card, .sheet) ol li .icon { display: inline-block; vertical-align: -0.25em; margin-left: var(--space-1); }
+
+/* Disclosure on the "can't start" screen: a 44 px summary row with a chevron that turns when open. */
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details > summary .icon { transition: transform var(--dur-fast) var(--ease-out); }
+details[open] > summary .icon { transform: rotate(90deg); }
+details > :not(summary) { margin-top: var(--space-1); }
 
 /* ------------------------------------------------------------------ banners and notices */
 .banner {

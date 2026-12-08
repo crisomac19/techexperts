@@ -24,14 +24,16 @@ const auth = await getAuth();   // main site singleton: GET /api/public-config, 
 | Method | Returns | Notes |
 |---|---|---|
 | `signUp({ email, password })` | `{status}`: `check_your_email`, `invalid_email`, `too_short` (under 12), `failed` | Same answer for a new and an existing address (A40). Sends `emailRedirectTo` = `<origin>/app/auth/callback/`, no query |
-| `signIn({ email, password })` | `signed_in` or `failed` with `message` | One message for wrong password, no account, social-only |
+| `signIn({ email, password })` | `signed_in`, `rate_limited` or `failed`, the last two with `message` | `rate_limited` only when the provider answers HTTP 429 (it depends on request volume, not on the account). Wrong password, no account, social-only and unconfirmed email are all the one `failed` message (A40) |
+| `resendConfirmation({ email })` | `sent`, `invalid_email`, `failed` | "Send it again" for the sign-up email; needs no password. Every provider error is a bare `failed` (a per-address cooldown would reveal that a sign-up exists) |
 | `startGoogle({ next })` | `redirecting` or `error` | `next` goes through `safeNext` into `sessionStorage`; `redirectTo` has no query; scopes `openid email profile` |
 | `rememberNext(next)` | void | Call before any email-link flow if the page wants a destination |
 | `handleCallback()` | `signed_in` with `next`, `error` with `message`, or `nothing_to_do` | Run once on `/app/auth/callback/`. `?error=` first; `?code=` exchanged once; `?token_hash=` with type `email`, `signup`, `email_change` only; strips the URL; `next` comes only from `sessionStorage`, validated (a `?next=` in the URL is ignored) |
 | `requestPasswordReset({ email, resetPath })` | `sent`, `invalid_email`, `failed` | `resetPath` defaults to `/app/reset/`; the console passes `/reset/`. Copy must say "If that address has an account, we sent a link" |
-| `startRecovery()` | `recovery_ready` or `link_expired` | Run once on the reset page; only `type=recovery`; removes the token from the URL |
+| `startRecovery()` | `recovery_ready` or `link_expired` | Run once on the reset page; only `type=recovery`; removes the token from the URL. On `recovery_ready` it sets a `sessionStorage` flag (`hl.auth.recovery`); a saved password (`updated`) clears it |
+| `sweepAbandonedRecovery({ resetPath })` | `signed_out` or `nothing_to_do` | Call in the page boot on every page (`resetPath` defaults to `/app/reset/`; the console passes `/reset/`). If the flag is set and the page is not the reset page, it signs this device out locally and clears the flag. Replaces a `pagehide` handler, which may not finish and fires when iOS merely switches the app away |
 | `submitNewPassword({ recoveryReady, password, signOutOthers })` | `updated`, `link_expired`, `too_short`, `failed` | `signOutOthers: true` (console, Q12) then calls `signOut({ scope: "others" })`; the caller signs out locally |
-| `abandonRecovery()` | `signed_out` | Call when the person leaves the reset page without saving |
+| `abandonRecovery()` | `signed_out` | Call when the person taps "leave" on the reset page; also clears the flag |
 | `signOut()` / `signOutEverywhere()` | `signed_out` or `signed_out_locally_only` | Local scope / global scope. Runs every cleanup even on error |
 | `registerSignOutCleanup(fn)` | void | Juno: clear cached household data and the outbox. Also runs on `SIGNED_OUT` from another tab |
 | `onAuthChange(cb)` | the library's subscription | `cb(event, hasSession)`; keep it quick |

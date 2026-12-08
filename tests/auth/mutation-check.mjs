@@ -78,8 +78,8 @@ export const MUTATIONS = [
   { ...M("signIn: rate_limited for any error", FLOWS, "error?.status === 429", "error"), browser: true },
   { ...M("signIn: 429 not told apart", FLOWS, 'if (error?.status === 429) return { status: "rate_limited", message: RATE_LIMITED_MESSAGE };', ""), browser: true },
   { ...M("signIn: provider message leaks", FLOWS, 'return error ? { status: "failed", message: GENERIC_SIGN_IN_ERROR } : { status: "signed_in" };\n}\n\n// "Send', 'return error ? { status: "failed", message: error.message } : { status: "signed_in" };\n}\n\n// "Send'), browser: true },
-  { ...M("resend: provider error surfaces", FLOWS, 'return error ? { status: "failed" } : { status: "sent" };\n}\n\nconst inFlight', 'return error ? { status: "failed", message: error.message } : { status: "sent" };\n}\n\nconst inFlight'), browser: true },
-  { ...M("resend: no redirect", FLOWS, "options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });\n  return error", "});\n  return error"), browser: true },
+  { ...M("resend: provider error surfaces", FLOWS, 'options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });\n  return error ? { status: "failed" } : { status: "sent" }', 'options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });\n  return error ? { status: "failed", message: error.message } : { status: "sent" }'), browser: true },
+  { ...M("resend: no redirect", FLOWS, 'auth.resend({ type: "signup", email: e, options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } })', 'auth.resend({ type: "signup", email: e })'), browser: true },
 ];
 const TESTS = ["guard.test.mjs", "guard-extra.test.mjs", "real-supabase-js.test.mjs", "guard-static.test.mjs", "guard-runtime.test.mjs"].map((f) => `tests/auth/${f}`);
 const only = process.argv[2];
