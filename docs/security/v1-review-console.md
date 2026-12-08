@@ -331,3 +331,43 @@ Remaining owner-side items (§9.8, 4 to 6):
   - one real Approve on a test branch, then on `main`.
 
 When those are reported, I lift the veto here in writing.
+
+### 9.11 Final code re-run (P2-17, CSS re-sync, Ines's client batch), 2026-12-08
+
+**Security review: approved for the v1 console code** (`netlify/lib/console/**`, `netlify/functions-console/**`, `console-site/**`), as of HEAD `ba96e50` with P2-17 in `a677e10`. No code item blocks any more.
+
+| Check | Result |
+|---|---|
+| P2-17 server set (`policy.mjs:196`) | **Fixed.** I scanned every code point from U+0000 to U+E007F (surrogates excluded): **0** characters are flagged by the client's `HIDDEN_CHAR_RE` but accepted by the server's `contentReason`. That covers U+2028, U+2029, U+0085, C1, U+E0041 and U+3164. Tab, LF and CR stay allowed |
+| Client hidden-character gate | **Approved.** An added line holding a hidden character keeps Approve `aria-disabled` for good, with a plain reason. My ruling in §9.9 said this was optional; it is now in |
+| `trackHeight` (`dom.mjs`) | **Approved.** It writes only a number in `px` through CSSOM (`style.setProperty`) on `<html>`. CSP `style-src` doesn't apply to CSSOM, so it needs no `'unsafe-inline'`; that matches Ines's claim. No data reaches it |
+| Start-failure copy (`session.mjs`, `app.mjs`) | **Approved.** Copy only. The cards name no console, address or cause (A12) |
+| `console.css` | `cmp`-identical to `docs/design/visual/css/console.css` |
+| Shared auth files, vendored supabase-js | Still byte-identical; SHA-256 starts `6ab0652365522185` |
+| `npm test` (twice) | 366 tests: 361 pass, 0 fail, 5 skipped (the dev-project tests) both times. The P6-2 timing flake didn't show (Quinn is fixing it) |
+| Console tests | 111 of 111 |
+| Guard mutation check (`tests/auth/mutation-check.mjs`) | 77 mutants, 0 survived |
+| Secret scan of the 57 commits from the merge base with `origin/main` (`b84f0ff`) to `HEAD` | No key-shaped value (Anthropic, GitHub, AWS, private key, Stripe, `sb_secret_`, long `sb_publishable_`); no JWT; no tracked `.netlify/` or `.env*` |
+
+### 9.12 Push to `main`: no security objection
+
+The console ships **off**: with `CONSOLE_ENABLED` unset, every console function answers 404 before reading a token, and so does the config route.
+
+Conditions:
+1. The owner asks for the push (no agent pushes on its own: CLAUDE.md, change-discipline).
+2. Push what was scanned above, or re-run the same scan on anything added after `ba96e50`.
+3. Main site: before the placeholders are replaced (Guide Step 6c), the deploy has a CSP with `<project-ref>`, which blocks sign-in. That fails closed and is expected (§5).
+4. Console site: deploy it with `CONSOLE_ENABLED` and `CONSOLE_ADMIN_USER_IDS` unset (Guide Step 9).
+
+### 9.13 Veto status
+
+**The `CONSOLE_ENABLED` production veto stays in force. Only owner-side items remain**, from §9.8:
+1. Migration `20261208120000` run on the dev project and production; read the notice line.
+2. On the dev project: T-SESS-1, T-MFA-2, T-TOK-4 and the `amr` shape (the 5 skipped tests), plus T-MFA-3 (per-factor TOTP limit), recorded by Quinn.
+3. A real console deploy:
+   - placeholders replaced and the §5 host-shape check passing;
+   - `/api/console/agents` loading from `included_files`;
+   - the P2-10 header check passing;
+   - one real Approve on a test branch (`CONSOLE_GITHUB_BRANCH`), then on `main`.
+
+When those three are reported, I lift the veto here in writing. Until then, `CONSOLE_ENABLED` stays unset in every context.

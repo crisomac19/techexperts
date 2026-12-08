@@ -1,4 +1,4 @@
-// Approve gate (P2-13) and hidden characters (P2-14). Written by Ines (W4-IC) and moved here by Quinn; both widths, axe included.
+// Approve gate (P2-13), hidden characters (P2-14) and the bar and composer heights (Sable P4 2b). Written by Ines (W4-IC), moved here by Quinn; both widths, axe included.
 import { test, expect } from "@playwright/test";
 import { resetMocks, code, scriptAnthropic, githubCommits } from "../helpers/mock.mjs";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
@@ -79,5 +79,38 @@ test("P2-14: hidden characters show as chips in the diff (canonical text altered
   await expect(page.getByText("2 lines have hidden characters.")).toBeVisible();
   const text = await page.locator(".diff").innerText();
   expect(text).not.toMatch(/[‪-‮⁦-⁩​-‍⁠﻿]/);
+  // belt and braces: added hidden characters keep Approve gated, with the reason as its description
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await expect(approve).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator(`#${await approve.getAttribute("aria-describedby")}`)).toHaveText(/adds hidden characters, so it can't be approved/);
+  await approve.click({ force: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expectNoAxeViolations(page, "P2 hidden");
+});
+
+test("Sable P4 2b: --decision-h follows the fixed bar on narrow screens and is unset beside the diff", async ({ page }, info) => {
+  await review(page, GATED);
+  const bar = page.locator(".decision");
+  await expect(bar).toBeVisible();
+  await page.waitForTimeout(300);
+  const { prop, h, pos } = await bar.evaluate((el) => ({ prop: document.documentElement.style.getPropertyValue("--decision-h"), h: Math.ceil(el.getBoundingClientRect().height), pos: getComputedStyle(el).position }));
+  if (pos === "fixed") expect(prop).toBe(`${h}px`); else expect(prop).toBe("");
+  // the focused Open next target is never under the bar
+  await page.getByRole("button", { name: "Open next" }).click();
+  const r = await page.evaluate(() => { const a = document.activeElement.getBoundingClientRect(); const b = document.querySelector(".decision").getBoundingClientRect(); return { aBottom: a.bottom, bTop: b.top, fixed: getComputedStyle(document.querySelector(".decision")).position === "fixed" }; });
+  if (r.fixed) expect(r.aBottom).toBeLessThanOrEqual(r.bTop);
+  // leaving the page removes it
+  await page.goto("/#/agents");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--decision-h"))).toBe("");
+});
+
+test("Sable P4 2b: --composer-h is the composer's measured height", async ({ page }) => {
+  await page.getByRole("button", { name: "Chat with Wren" }).click().catch(async () => page.getByRole("link", { name: "Chat with Wren" }).click());
+  const composer = page.locator("form.composer");
+  await expect(composer).toBeVisible();
+  await page.waitForTimeout(300);
+  const { prop, h } = await composer.evaluate((el) => ({ prop: document.documentElement.style.getPropertyValue("--composer-h"), h: Math.ceil(el.getBoundingClientRect().height) }));
+  expect(prop).toBe(`${h}px`);
 });

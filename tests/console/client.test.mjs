@@ -134,6 +134,10 @@ test("P2-13: Approve is aria-disabled (focusable), never disabled, and Reject is
   // belt and braces: an added line with a hidden character keeps Approve gated whatever the fold count
   assert.match(src, /const hiddenAdded = views\.some\(\(v\) => v\.lines\.some\(\(l\) => l\.op === "\+" && hasHidden\(l\.text\)\)\);/);
   assert.match(src, /if \(left > 0 \|\| hiddenAdded\) approveBtn\.setAttribute\("aria-disabled", "true"\)/);
+  // Wren 7.2: the exact reason, which replaces the fold reason; Approve announces it and focuses the first chip
+  assert.ok(src.includes('const HIDDEN_BLOCK = (persona) => `This proposal adds hidden characters, so Approve is off. They are marked "Hidden character" in the diff. Ask ${persona} to send a new one without them.`;'));
+  assert.match(src, /caption\.textContent = hiddenAdded \? HIDDEN_BLOCK\(persona\) : gateCaption\(left, nFiles\);/);
+  assert.match(src, /if \(hiddenAdded\) \{ announce\(caption\.textContent\); focusFirstHiddenChar\(\); return; \}/);
 });
 test("P2-14: bidi controls, zero-width, controls and tags become visible tokens; the text keeps everything else", () => {
   const listed = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];

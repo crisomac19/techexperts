@@ -349,10 +349,11 @@ test("P6-2: the chat client is timeout 25 s with no retries; the background run 
 
 test("P6-2: a round still streaming at the abort deadline is aborted through its AbortSignal and the turn hands off", async () => {
   const { deps, use, chat } = chatSetup();
-  deps.chatAbortMs = 40; // stands in for 55 s
+  deps.chatAbortMs = 1500; // stands in for 55 s. Wall time: 40 ms could fire before round 2 started on a loaded machine (QA flake, 2 of 6 runs).
   const fake = fakeClaude([readRound, { text: "partial", hang: true }]);
   use(fake);
   const ev = await readNdjson(await chat());
+  assert.equal(fake.calls.length, 2, "round 2 started before the deadline (else the test measured the machine, not the code)");
   assert.ok(fake.calls[1].opts.signal instanceof AbortSignal, "the stream got the signal");
   assert.equal(fake.calls[1].opts.signal.aborted, true);
   const last = ev.at(-1);

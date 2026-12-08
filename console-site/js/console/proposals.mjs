@@ -101,8 +101,8 @@ export async function renderReview(ctx, id) {
   drawReview(ctx, { id, proposal, hash, record: r.json });
 }
 
-// Placeholder until Wren words it (only reachable if the server's own refusal is bypassed).
-const HIDDEN_BLOCK = (persona) => `This proposal adds hidden characters, so it can't be approved. Ask ${persona} to send it again without them.`;
+// Wren, flow 7.2 (only reachable if the server's own refusal is bypassed). Replaces the fold reason; never shown with it.
+const HIDDEN_BLOCK = (persona) => `This proposal adds hidden characters, so Approve is off. They are marked "Hidden character" in the diff. Ask ${persona} to send a new one without them.`;
 
 function drawReview(ctx, { id, proposal, hash, record }) {
   const { main } = ctx;
@@ -163,12 +163,21 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   function updateGate(initial = false) {
     const left = gate.left();
     caption.textContent = hiddenAdded ? HIDDEN_BLOCK(persona) : gateCaption(left, nFiles);
-    openNextBtn.hidden = left === 0;
+    openNextBtn.hidden = left === 0 || hiddenAdded; // Open next belongs to the fold reason, which the hidden-character reason replaces
     if (left > 0 || hiddenAdded) approveBtn.setAttribute("aria-disabled", "true"); else approveBtn.removeAttribute("aria-disabled");
     if (hiddenAdded) return;
     if (initial) return;
     if (left > 0) sayLeft(`${left} left.`);
     else if (!doneSaid) { doneSaid = true; sayLeft("Everything is open. You can approve."); }
+  }
+  // The first "Hidden character" chip, opening folded parts in page order until one is on the page.
+  function focusFirstHiddenChar() {
+    let chip = filesEl.querySelector(".hidden-char");
+    for (let b = filesEl.querySelector(".diff__fold"); !chip && b; b = filesEl.querySelector(".diff__fold")) {
+      openFold(b);
+      chip = filesEl.querySelector(".hidden-char");
+    }
+    if (chip) { chip.setAttribute("tabindex", "-1"); chip.focus(); }
   }
   // Open next: the first closed part in page order; focus goes to its first line.
   openNextBtn.addEventListener("click", () => {
@@ -228,7 +237,8 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   // ---------- Approve: C5 ----------
   approveBtn.addEventListener("click", () => {
     // aria-disabled, not disabled, so it stays focusable with its reason; a tap or Enter while gated goes to Open next
-    if (approveBtn.getAttribute("aria-disabled") === "true") { if (!openNextBtn.hidden) openNextBtn.focus(); else announce(caption.textContent); return; }
+    if (hiddenAdded) { announce(caption.textContent); focusFirstHiddenChar(); return; } // Reject stays available
+    if (approveBtn.getAttribute("aria-disabled") === "true") { if (!openNextBtn.hidden) openNextBtn.focus(); return; }
     openApprove();
   });
   function openApprove() {
