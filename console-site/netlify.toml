@@ -1,0 +1,33 @@
+# Console site only (Option A, D16): the Agent Console on its own Netlify site (<console-host>).
+# Nothing here applies to the main site. Changes need security-expert (Vera) review and the owner's approval.
+# <project-ref> is a placeholder: replace it with the production Supabase project ref in the production config only.
+# Package directory for this site is set to console-site in the Netlify UI (docs/deployment-netlify.md section 2.1, 7.2).
+# publish and functions below are relative to the base directory (the repository root), not to console-site/.
+
+[build]
+  command = ""
+  publish = "console-site"
+  functions = "netlify/functions-console"
+
+[functions]
+  node_bundler = "esbuild"
+  # Console functions may read these from the repository at run time (paths relative to the base directory).
+  # Ines decides whether to read them locally or through the GitHub contents API instead (the fallback).
+  included_files = [".claude/agents/**", ".claude/skills/**", "knowledge/**", "docs/agent-brains.md"]
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Cache-Control = "no-store"
+    X-Robots-Tag = "noindex, nofollow"
+    Cross-Origin-Opener-Policy = "same-origin"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/reset/"
+  [headers.values]
+    Referrer-Policy = "no-referrer"

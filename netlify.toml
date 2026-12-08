@@ -1,6 +1,8 @@
-# Netlify configuration for the Hearthlist landing page.
-# The site is plain static files in /site; the chatbot runs as a Netlify Function.
-# No build step is needed. Netlify installs package.json dependencies for the function.
+# Netlify configuration for the Hearthlist main site (<main-host>).
+# The site is plain static files in /site; the chatbot and app functions run as Netlify Functions in netlify/functions.
+# No build step is needed. Netlify installs package.json dependencies for the functions.
+# <project-ref> is a placeholder: replace it with the production Supabase project ref before the first deploy that uses /app/.
+# Changes to this file need security-expert (Vera) review and the owner's approval (docs/deployment-netlify.md section 7.1).
 
 [build]
   publish = "site"
@@ -17,6 +19,9 @@
     Referrer-Policy = "strict-origin-when-cross-origin"
     X-Frame-Options = "DENY"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    # Worker allow-list for every page on the main site (T-CSP-W1, A52b): only the PWA service worker and the OneSignal worker
+    # may run as workers. Only worker-src is set here, so the landing page's inline styles and scripts are not affected.
+    Content-Security-Policy = "worker-src /app/sw.js /push/onesignal/OneSignalSDKWorker.js"
 
 # The installable app (site/app/): the service worker must never be cached, so updates reach phones.
 [[headers]]
@@ -28,6 +33,15 @@
   for = "/app/manifest.webmanifest"
   [headers.values]
     Content-Type = "application/manifest+json"
+
+# Full CSP for the installable app. It also matches the /* rule above; the worker-src here repeats the /* value so that
+# /app/ carries the same worker allow-list whichever rule wins (Netlify's merge behaviour is unverified, see the runbook).
+# No third-party script or style host: the OneSignal SDK, Sentry and PostHog are added (with Vera's review) when they are wired.
+# Google sign-in is a top-level redirect, so it needs no CSP host here.
+[[headers]]
+  for = "/app/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src /app/sw.js /push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 # The installable app's auth return pages get a code or token_hash in the URL: send no referrer.
 # Harmless until /app/auth/callback/ and /app/reset/ exist (security-expert review §18.3, R1).

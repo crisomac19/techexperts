@@ -38,7 +38,7 @@ Google Cloud (production client): JavaScript origin `https://<main-host>` only; 
 
 Guard call form (canonical, Vera accepted): `export default requireConsoleAdmin(handler, { approve })` and `export default requireUser(handler)`; the one public console route is `publicRoute(handler)` for `GET /api/console/config`. Status codes: 401 not signed in / bad token / dead session, 403 signed in but wrong role or aal, 404 when the console is disabled or wrong host.
 
-GitHub token env var name: `CONSOLE_GITHUB_TOKEN` everywhere.
+GitHub token env var name: `GITHUB_TOKEN` everywhere.
 
 `<main-host>` and `<console-host>` are placeholders until the owner creates both Netlify sites.
 
@@ -223,7 +223,7 @@ The guard reads only the rows marked guard. Full table: review section 16. Every
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes | only if the owner accepts ADR 0002 section 8a | none | `requireMachine` |
 | `STRIPE_WEBHOOK_SECRET` | yes | with the Stripe work | none | the webhook (not mine) |
 | `ANTHROPIC_API_KEY` | yes | its own key and spend limit (`/api/chat`) | a different key and spend limit | not the guard |
-| `CONSOLE_GITHUB_TOKEN` | yes | **never** | yes | not the guard |
+| `GITHUB_TOKEN` | yes | **never** | yes | not the guard |
 | `NETLIFY_BUILD_HOOK_URL` | yes | none | optional | not the guard |
 
 Never set on either site: `SUPABASE_SECRET_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, any `sb_secret_` value, the legacy JWT secret, `SUPABASE_ANON_KEY` (replaced by the publishable key), `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET`. Google's client secret and the CAPTCHA secret live only in the Supabase dashboard; the Resend key for Supabase's own mail lives only there too (`docs/auth/smtp-and-email-templates.md`). The guard test records every env read; a user route may read only the first three rows (`SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `URL`/`CONTEXT`); a console route also reads `CONSOLE_ENABLED` and `CONSOLE_ADMIN_USER_IDS`.

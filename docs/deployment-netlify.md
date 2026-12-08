@@ -3,7 +3,8 @@
 Owner: netlify-engineer (Nico). Task T7, revised 2026-12-07 (console layout Option A decided, canonical auth URLs, A48 secret contexts, step 23 guarded promotion). Status of this file:
 
 - **Live today:** one Netlify site (the main site) with the landing page and the chat helper.
-- **Planned, not applied:** the console site, Supabase Auth settings, the per-site env vars and the rate-limit rules. Two header changes are applied in the root `netlify.toml` (D5 and R1, 2026-12-07, after Vera's review in `docs/security/auth-and-console-review.md` §18 and the owner's approval). Any further change to `netlify.toml` or `site/_headers` needs security-expert (Vera) review and owner approval first (`netlify-platform`, change rules).
+- **Written 2026-12-08, not reviewed or deployed:** the `/*` worker CSP and the `/app/*` CSP in `netlify.toml` (section 7.1 item 5), and `console-site/netlify.toml` (section 7.2). Both wait for Vera's review and the owner's approval.
+- **Planned, not applied:** the console site itself, Supabase Auth settings, the per-site env vars and the rate-limit rules. Two header changes are applied in the root `netlify.toml` (D5 and R1, 2026-12-07, after Vera's review in `docs/security/auth-and-console-review.md` §18 and the owner's approval). Any further change to `netlify.toml` or `site/_headers` needs security-expert (Vera) review and owner approval first (`netlify-platform`, change rules).
 - Every planned item names its owner in the checklist (section 9). Items marked **unverified** have not been confirmed against a live deploy.
 
 ## 1. What gets deployed
@@ -65,7 +66,7 @@ So each site needs its own publish folder and its own function folder.
 - Values are fixed at deploy time. After any change, trigger a redeploy (Deploys, then Trigger deploy).
 - **Free plan: no scoping.** Choosing a scope (for example "Functions only") is a Pro and Enterprise feature. On Free, every variable applies to every scope, including builds, functions, runtime and post-processing ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/)). Nothing in this runbook may say "Functions scope only". The controls are the ones below: production-only values for secrets, no build command, `NPM_FLAGS=--ignore-scripts`, and this table reviewed at each change.
 - **Secrets are production-only (A48, review V9).** Every secret on both sites has a value in the **Production** context only. Deploy Previews, Branch deploys and Local development stay **unset** for every secret. A fork pull request's build runs that PR's own `netlify.toml` and `package.json`, so a secret with a value in those contexts can be printed or sent out. Check at each env change (T-ENV-1: `netlify env:list --context deploy-preview` and `--context branch-deploy` show no secret).
-- **Install scripts off on both sites:** `NPM_FLAGS=--ignore-scripts` (all contexts). The only runtime dependency today is `@anthropic-ai/sdk`, which needs no install script. **Unverified:** that the Netlify build log shows the flag applied; check it on the first deploy.
+- **Install scripts off on both sites:** `NPM_FLAGS=--ignore-scripts` (all contexts). The runtime dependencies are `@anthropic-ai/sdk`, `@supabase/supabase-js`, `@netlify/blobs` and `yaml`, pinned in `package.json` (`@anthropic-ai/sdk` keeps its caret range). No install script is known to be needed. Dev tools (`netlify-cli`, `@playwright/test`, `@axe-core/playwright`) are devDependencies and are pinned exactly. **Unverified:** that the Netlify build log shows the flag applied; check it on the first deploy.
 - **Per-context values** (Free): one variable can hold a different value for Production, Deploy Previews, Branch deploys and Local development ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/#value-per-deploy-context)). The main site uses this so previews talk to the test Supabase project.
 - Never put a value in `netlify.toml`. A value set there overrides the UI value with the same name ([Environment variables overview](https://docs.netlify.com/build/environment-variables/overview/#overrides)).
 - **Unverified:** whether the "Contains secret values" option (Secrets Controller) is available on Free. Check the dashboard and mark each secret if it is. It does not replace the production-only rule above.
@@ -90,7 +91,7 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `SUPABASE_URL` | no | console functions, the browser client (via config) | production project URL | unset (previews are off) | Planned |
 | `SUPABASE_PUBLISHABLE_KEY` | no, public by design | console functions, browser client | production publishable key | unset | Planned |
 | `ANTHROPIC_API_KEY` | **yes** | console agent calls | **a different key** from the main site, with its own spend limit | unset | Planned |
-| `CONSOLE_GITHUB_TOKEN` | **yes** | Approve (commits to `main`) | fine-grained PAT: one repository, Contents read and write, expiry 90 days or less; expiry date recorded | **unset**, so an Approve can never run from a preview | Planned |
+| `GITHUB_TOKEN` | **yes** | Approve (commits to `main`). Renamed from `CONSOLE_GITHUB_TOKEN` on the owner's instruction, 2026-12-08 | fine-grained PAT: one repository, Contents read and write, expiry 90 days or less; expiry date recorded | **unset**, so an Approve can never run from a preview | Planned |
 | `CONSOLE_ENABLED` | no | every console function returns 404 unless the value is `"true"` | unset until the owner's go-live step (checklist step 22), then `"true"` | unset | Planned (kill switch, A20) |
 | `CONSOLE_ADMIN_USER_IDS` | no, but integrity matters (only the owner changes it) | every console function except `GET /api/console/config`: the caller's `sub` must be in this list, in addition to `profiles.role = 'super_admin'` (owner decision 9, A33) | comma-separated `super_admin` user IDs (UUIDs); set after the account exists (checklist step 21a) | unset (previews are off, so no preview context needs it) | Adopted 2026-12-07. **Fail closed:** if unset or empty, every console function except the public config returns 403 |
 | `NETLIFY_BUILD_HOOK_URL` | **yes** | a manual rebuild, if wanted | optional | unset | Optional |
@@ -106,7 +107,7 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `SUPABASE_ANON_KEY` | Renamed to `SUPABASE_PUBLISHABLE_KEY`. Disable the legacy anon key in Supabase once nothing uses it. |
 | Legacy JWT secret | Never copied out of Supabase (review A22). |
 
-Also check: `CONSOLE_GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on the main site.
+Also check: `GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on the main site.
 
 ## 4. Supabase redirect URLs
 
@@ -175,9 +176,9 @@ Not covered by a platform rule, on purpose:
 
 After each deploy, read the post-processing section of the deploy log to confirm the rules were accepted (on the main site: the `/api/chat` rule). An invalid rule does not fail the deploy.
 
-## 7. Planned netlify.toml and headers changes (not applied)
+## 7. netlify.toml and headers changes (written 2026-12-08, awaiting review, not deployed)
 
-These need Vera's review and the owner's approval before anyone edits `netlify.toml` or `site/_headers`. Nothing here is live.
+These need Vera's review and the owner's approval before they are committed or deployed. Nothing in this section is live.
 
 ### 7.1 Main site: root `netlify.toml`
 
@@ -186,7 +187,9 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
 3. Later, not part of T7: a CSP for `/app/*` with the exact Supabase host, plus the OneSignal, Sentry and PostHog hosts once those are used (`web-security`). Vera reviews it with the `/app/` build.
 4. **Applied 2026-12-07 (R1, Vera's review §18.3):** `/app/auth/callback/*` and `/app/reset/*` get `Referrer-Policy: no-referrer`, because those URLs carry a `code` or `token_hash`. The `/*` rule also sets `Referrer-Policy`, so the two rules overlap. Netlify's docs on how they combine were not checked; the checker `knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py` flags the overlap by design. After deploy, `curl -I` on `/app/reset/` must show the header once. The pages also need `<meta name="referrer" content="no-referrer">` and a `history.replaceState` that drops the code from the URL (mobile-pwa-expert, review §18.3).
 
-### 7.2 Console site: `console-site/netlify.toml` (new file)
+5. **Written 2026-12-08, not reviewed:** `/*` sets `Content-Security-Policy: worker-src /app/sw.js /push/onesignal/OneSignalSDKWorker.js` (T-CSP-W1, A52b: only these two workers may run on any main-site page). `/app/*` sets a full CSP: `default-src 'self'`, `script-src 'self'`, `worker-src` (the same two URLs), `connect-src 'self' https://<project-ref>.supabase.co`, `img-src 'self' data:`, `font-src 'self'`, `manifest-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'self'`. No style or script host is added. Style sources fall under `default-src 'self'`, so inline style attributes in the app would be blocked: Vera decides on that. The OneSignal SDK, Sentry and PostHog hosts are not in the CSP yet and need Vera's review when they are wired. Google sign-in is a top-level redirect, so it needs no CSP host. **Unverified:** whether `/*` and `/app/*` merge or override each other. The checker flags the overlap by design (section 7.3).
+
+### 7.2 Console site: `console-site/netlify.toml` (written 2026-12-08)
 
 ```toml
 # Console site only. Nothing here applies to the main site.
@@ -194,11 +197,13 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
   command = ""
   publish = "console-site"
   functions = "netlify/functions-console"
-  # Skip builds unless files that the console site uses change. Watches package*.json (dependencies) and the root netlify.toml (it applies to this site too). Confirm the ignore semantics (section 2.1) before use. See the T-KILL-2 note below.
-  ignore = "git diff --quiet HEAD^ HEAD -- console-site netlify/functions-console netlify/lib package.json package-lock.json netlify.toml"
+  # No ignore line (removed 2026-12-08). See the T-KILL-2 note below.
 
 [functions]
   node_bundler = "esbuild"
+  # Paths are relative to the base directory (the repository root). Ines decides whether console functions read these locally
+  # (this line) or through the GitHub contents API instead.
+  included_files = [".claude/agents/**", ".claude/skills/**", "knowledge/**", "docs/agent-brains.md"]
 
 [[headers]]
   for = "/*"
@@ -221,7 +226,7 @@ These need Vera's review and the owner's approval before anyone edits `netlify.t
 Notes:
 
 - **Canonical path (owner, 2026-12-07):** `/reset/` is the only console page that takes a token from the URL (the recovery link). Google is off on the console, so there is no `/auth/callback` on the console and this rule no longer names one. **Unverified:** whether `for = "/reset/"` matches the trailing-slash URL that Netlify serves; check with `curl -I https://<console-host>/reset/` at checklist step 18.
-- **T-KILL-2 (qa-engineer, review §17.6): the ignore command can skip a build the owner needs.** `ignore` compares only the last commit (`HEAD^` to `HEAD`). A manual "Trigger deploy" after changing `CONSOLE_ENABLED` has no commit of its own, so the command may skip it. If it does, the kill switch (A21 step 3) does nothing. Before go-live: unset `CONSOLE_ENABLED`, press Trigger deploy, and confirm the build runs and every console function returns 404. If the build is skipped, delete the `ignore` line before relying on the kill switch. Unverified until T-KILL-2 has been run.
+- **T-KILL-2 (qa-engineer, review §17.6): the `ignore` line is not in the file (removed 2026-12-08, so every commit builds).** That keeps the kill switch working, at the cost of one console build per commit on Free. Add `ignore` back only after T-KILL-2 has run. The original risk was: `ignore` compares only the last commit (`HEAD^` to `HEAD`). A manual "Trigger deploy" after changing `CONSOLE_ENABLED` has no commit of its own, so the command may skip it. If it does, the kill switch (A21 step 3) does nothing. Before go-live: unset `CONSOLE_ENABLED`, press Trigger deploy, and confirm the build runs and every console function returns 404. If the build is skipped, delete the `ignore` line before relying on the kill switch. Unverified until T-KILL-2 has been run.
 - **Two matching rules for `Referrer-Policy`:** this rule and the `/*` rule both set the same header on `/reset/`. The docs don't say how they combine (section 2.1), and `knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py` flags this overlap. Vera approved the callback rule (review §17.4): if Netlify merges the two values, browsers apply the last valid one, which is `no-referrer`. She also asked for `<meta name="referrer" content="no-referrer">` on the page itself. After deploy, `curl -I` on `/reset/` shows the value. If `Referrer-Policy` appears twice, stop and report to Vera.
 
 - `connect-src` names the exact production project host only. Never `https:`, `*`, or `*.supabase.co` (review N7, A14). Use the dev host in the dev project's own config, not here.
@@ -275,7 +280,7 @@ Steps marked **owner** are yours. Steps marked with a name are that agent's (rou
 8. Turn **off** Deploy Previews for the console site (Branches and deploy contexts).
 9. Set the console variables from section 3.3, production values only. Leave `CONSOLE_ENABLED` and `CONSOLE_ADMIN_USER_IDS` unset for now (`CONSOLE_ADMIN_USER_IDS` is set in step 21a, once the account exists).
 10. **Owner:** create two Anthropic API keys (one for the main site, one for the console), each with its own monthly spend limit in the Claude Console. Store both in your password manager. Never in the repo or a chat.
-11. **Owner:** create a GitHub fine-grained personal access token: resource owner the repository owner, only `crisomac19/techexperts`, Contents read and write, expiry 90 days or less. Write the expiry date in your calendar. Set it as `CONSOLE_GITHUB_TOKEN` on the console site only.
+11. **Owner:** create a GitHub fine-grained personal access token: resource owner the repository owner, only `crisomac19/techexperts`, Contents read and write, expiry 90 days or less. Write the expiry date in your calendar. Set it as `GITHUB_TOKEN` on the console site only.
 12. Set **Stop auto publishing** per the decision in step 3.
 
 **Google (owner)**
@@ -375,6 +380,13 @@ ANTHROPIC_API_KEY=your-key npx netlify-cli dev
 
 `netlify dev` serves `site/` and the functions together at http://localhost:8888. Use the Local development values for Supabase (the second project), and keep local keys in `.env`, which is gitignored (so are `.env.*` files; `.env.example` is the one committable template). Opening `site/index.html` directly works for the page but not the chat or the auth flows.
 
+### Commands and boot status (checked 2026-12-08)
+
+- **Main site:** `npm run dev:main` (`netlify dev --port 8888` from the repository root, which reads the root `netlify.toml`). **Not proven in this session.** `netlify dev` stopped while setting up its Edge Functions runtime, because it downloads Deno from `dl.deno.land`, which this session cannot reach. With `--offline` it fails the same way. To prove it, run it on a machine that can reach that host, then check: `curl -I http://localhost:8888/` shows the `/*` headers once, `curl -I http://localhost:8888/app/sw.js` shows `Cache-Control: no-cache`, `/console/` and `/api/console/config` return 404, and `curl -I http://localhost:8888/api/chat` returns 405 for GET.
+- **Console site:** no command is proven. `netlify dev` reads only the `netlify.toml` in the directory it runs from, and the console file sets `publish = "console-site"` relative to the repository root. How Netlify resolves the package directory is not verified: docs.netlify.com was unreachable from this session. The first console deploy (checklist step 18) is the proof. `dev:console` is not in `package.json` until a command is proven. Fallback for Theo and Vera: test the console headers with `curl -I` against the deployed console site. Never set the console to `publish = "site"`.
+- **Header checks:** `python3 knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py netlify.toml` and `... --profile console console-site/netlify.toml`. The console file passes. The root file reports one finding by design: `/app/*` sets a CSP that also matches `/*` (the checker allows only the `no-referrer` overlap). The checker does not yet warn on a leftover `<project-ref>`, so the owner must replace it by hand. Request to agent-builder (Otto): add a CSP overlap allowance for `/app/*` and a placeholder warning.
+- **Tests:** `npm test` is unit tests; `npm run test:e2e` runs `tests/e2e` with Playwright 1.63.0, the version of the Chromium already on this machine (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`). No browser install is run by the scripts.
+
 ## 13. Still placeholders on the page
 
 These are visible on purpose and must be replaced before a public launch (see the integrity rules in the product document):
@@ -386,9 +398,9 @@ These are visible on purpose and must be replaced before a public launch (see th
 
 ## Handoff
 
-Status: done (runbook and `.gitignore` only). `netlify.toml` is unchanged; the planned console file is in this document, not applied.
+Status (2026-12-08, card W0-N, Nico): the CSP changes in `netlify.toml` and `console-site/netlify.toml` are written but not reviewed or deployed. The sections below describe the state after the 2026-12-07 task, except where marked 2026-12-08.
 
-Changed: `docs/deployment-netlify.md`, `.gitignore`.
+Changed (2026-12-08): `netlify.toml`, `console-site/netlify.toml` (new), `package.json`, `package-lock.json`, `docs/deployment-netlify.md`. Earlier: `docs/deployment-netlify.md`, `.gitignore`.
 
 Commit note: I did not commit or push. Commit `6a2e78f` ("wip: owner-decision cleanup in progress", 11:56, another session, branch `claude/brave-dijkstra-3reuyq`, already on `origin`) already contains my earlier edits to this file and to `.gitignore`. I did not amend or rewrite it. My later edits (the `/reset/` note and this Handoff) are not committed.
 
