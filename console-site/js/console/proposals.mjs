@@ -261,7 +261,15 @@ function drawReview(ctx, { id, proposal, hash, record }) {
       if (r.status === 410) return closeWith(() => statusPanel("expired"));
       if (r.status === 422) return closeWith(() => panel("error", "Breaks a safety rule", ["This proposal breaks a safety rule, so it can't be committed. Nothing was changed.", r.json?.message ? String(r.json.message) : null].filter(Boolean), [back("Back to Proposals", "#/proposals")]));
       if (r.status === 429) { submit.hidden = true; return say("That's the limit of 10 approvals an hour. Try again later."); }
-      if (r.status === 502) return closeWith(() => panel("error", "GitHub didn't accept the commit", ["GitHub didn't accept the commit. Nothing was changed. The GitHub token on the console site may have expired or lost access."], [back("Back to Proposals", "#/proposals")]));
+      if (r.status === 502) {
+        // 502 github_error leaves the proposal pending (token problem) or failed (GitHub refused the change): read it again.
+        return closeWith(async () => {
+          const s = await ctx.api.proposal(id);
+          if (s.ok && s.json?.status === "failed") return panel("error", "Couldn't commit", [`GitHub refused the change. Nothing was changed. Ask ${persona} to redo it.`], [backToChat()], "warning");
+          return panel("error", "GitHub didn't accept the commit", ["GitHub didn't accept the commit. Nothing was changed. The GitHub token on the console site may have expired or lost access. Once it is fixed, reload this proposal and approve again."], [reloadBtn()]);
+        });
+      }
+      if (r.status === 503 && e === "audit_unavailable") { code.reset(); return say("Couldn't approve. Nothing was committed. Try again in a moment."); }
       if (r.status === 503) { code.reset(); return say(`GitHub asked us to wait. Try again in ${r.retryAfter ?? 30} seconds.`); }
       code.reset();
       return say("Couldn't approve. Nothing was committed. Try again in a moment.");

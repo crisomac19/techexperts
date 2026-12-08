@@ -137,3 +137,63 @@ Not verified:
   - the pre-deploy check for `.netlify/` (P2-11);
   - the CSP host shape check (§5);
   - T-SESS-1, T-MFA-2 and T-TOK-4 on the dev project.
+
+## 8. Re-review of the server fixes (card W3-IF), 2026-12-08
+
+**Result: P2-1 to P2-9 are fixed and approved.**
+
+The veto still stays. What blocks it now is §1 item 5 (the console client review) and §1 item 6 (proof on the dev project), not the server. P2-10 and P2-11 are owned by Iris, Quinn and the orchestrator, and are still open. Neither blocks.
+
+| ID | Fix | Result |
+|---|---|---|
+| P2-1 | `tests` in `NEVER_DIRS`, removed from `WRITE_ROOTS`; `qa-engineer: []` | **Fixed.** Probe: `tests/x.test.mjs` is refused |
+| P2-2 | `isEtag()` before every conditional write, and on the result, in `proposals.mjs:56-63` and `counters.mjs:17-20` | **Fixed.** Stub-store tests pass |
+| P2-3 | Denied: `site/app/{login,signup,forgot}/**`, and by file stem `site/app/js/pages/{login,signup,forgot,reset,callback}.*` | **Fixed.** The three page scripts import only `../core/**`, and `core/**` imports only `core/**` and `../auth/**`, all denied. So the whole import closure of the sign-in pages is never writable. New names such as `login-v2.mjs` or `site/app/login2/` stay writable, but they're harmless: the denied pages never load them |
+| P2-4 | `@anthropic-ai/sdk` pinned to `1.17.0` in `package.json` and the lockfile | **Fixed.** The TODO is gone |
+| P2-5 | An uppercase letter in a folder segment is refused | **Fixed.** `SITE/APP/x.js` and `site/app/Login/index.html` are refused; file names keep their case |
+| P2-6 | `docs/agent-brains.md` and `docs/hearthlist-product-document.md` in `NEVER_FILES`; `site/index.html` and `site/assets` out of `WRITE_ROOTS` | **Fixed** |
+| P2-7 | A required `approve_started` audit entry after the hash and policy checks and before `pending → approving`; on failure, 503 `audit_unavailable` and the proposal stays `pending` (`approval.mjs:101-107`) | **Fixed** |
+| P2-8 | `x/` expiry index; expired state deleted on read; at most 20 keys swept per authenticated request, inside the guard, capped at 2 s, and a sweep failure never fails the request | **Fixed.** Ids in the index are written by the server only, and job keys are v4 UUIDs, so they can't collide with `x/` |
+| P2-9 | Console CSP adds `worker-src 'none'; manifest-src 'none'` | **Fixed** (Nico) |
+
+### Ruling: `account.mjs` and `home.mjs` are not on the sign-in path
+
+Neither has a password field or calls `updateUser`, `signIn` or `signUp`. `home.mjs` only shows a toast after a password change. Both stay writable by `mobile-pwa-expert`.
+
+Residual risk, accepted by design: any same-origin script in `site/app/**` could draw a fake form or script a window it opens. The controls for that are:
+- the owner reads every diff;
+- the CSP blocks third-party scripts and connections;
+- the console account never signs in on the main origin (A13), so a main-site page can't reach a console session.
+
+If a later change adds a password, MFA or email-change field to the Account page, its script joins `SIGNIN_PAGE_STEMS`.
+
+### What I verified
+
+| Command | Result |
+|---|---|
+| `node --test --experimental-test-module-mocks "tests/console/*.test.mjs"` | 84 of 84 pass |
+| `npm test` | 327 tests: 323 pass, 0 fail, 4 skipped (the dev-project tests Quinn owes) |
+| Ines's fuzz (`scratchpad/fuzz.mjs`) | 4,959 checks, 0 problems |
+| My path probes (20 cases) | As in the table above |
+| My 6 mutants against the full suite | 4 caught. The 2 survivors aren't holes. **R-1:** dropping the first etag guard in `transition` leaves the second check on the same line, which still refuses. **R-3:** dropping `tests` from `NEVER_DIRS` leaves `tests/**` refused through `WRITE_ROOTS` and the empty QA area |
+
+### Small follow-up (low, not blocking)
+
+Add a test that `neverReason("tests/x.mjs")` is non-null. Then the deny line keeps holding if someone puts `tests` back into `WRITE_ROOTS` later.
+
+Owner: Ines.
+
+### Still blocking the veto
+
+1. The console client review (`console-site/**`), still to come.
+2. On the dev Supabase project:
+   - T-SESS-1 (a signed-out session fails the liveness RPC on the next request);
+   - T-MFA-2 (a fresh TOTP verify refreshes `amr`);
+   - T-TOK-4 (`getUser` rejects a signed-out session);
+   - the `amr` shape;
+   - a real deploy loading `/api/console/agents` from `included_files`.
+
+   These are Quinn's 4 skipped tests plus the deploy check.
+3. The owner runs migration `20261208120000` on both projects (§4).
+
+When all three are done, I re-run the suite and lift the veto in writing here.

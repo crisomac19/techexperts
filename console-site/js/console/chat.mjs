@@ -90,12 +90,14 @@ function createChat(agent, ctx) {
     const note = h("p.stream-note", spinner(), `${p} is writing…`);
     const m = h("div.msg.msg--agent", h("p.msg__who", p), tools, body, note, extras);
     log.append(m);
-    let text = "", toolItems = [];
+    let text = "", toolItems = [], textAtTool = 0;
     return {
       m, extras,
       get text() { return text; },
       append(t) { const b = atBottom(); text += t; body.textContent = text; follow(b); },
+      dropSinceTool() { text = text.slice(0, textAtTool); body.textContent = text; }, // handoff { aborted }: that round is streamed again
       tool(line) {
+        textAtTool = text.length;
         toolItems.push(line);
         clear(tools);
         if (toolItems.length >= 3) tools.append(disclosure({ id: uid("tools"), label: `Looked at ${plural(toolItems.length, "file")}`, panel: h("div.tool-lines", toolItems) }));
@@ -184,6 +186,7 @@ function createChat(agent, ctx) {
         return failWith("Couldn't get a reply. Nothing was changed. Try again in a moment.");
       }
       if (terminal.type === "handoff") {
+        if (terminal.aborted) msg.dropSinceTool();
         turns.push({ role: "assistant", content: msg.text || "(continuing in the background)" });
         msg.finish();
         return startRun({ resumeFrom: terminal.resumeFrom }, msg);
@@ -264,14 +267,16 @@ function createChat(agent, ctx) {
       if (!r.ok) {
         if (r.denied) return;
         if (r.offline || r.network) continue; // keep the card; try again on the next tick
+        if (r.status === 410) { fail("This run's results are no longer kept.", false); return; }
         fail(`${p}'s run stopped. It couldn't be followed. Nothing was changed.`, false);
         return;
       }
       for (const ev of r.json?.events ?? []) {
         const d = ev.data ?? {};
-        if (ev.type === "start") sawStart = true;
+        sawStart = true; // any event means the guard let the run start
+        if (ev.type === "start") continue;
         else if (ev.type === "text" && typeof d.text === "string") { text += d.text; }
-        else if (ev.type === "progress" && d.step) steps.append(h("li", String(d.step)));
+        else if (ev.type === "progress") { if (d.step && d.step !== "working" && d.step !== "started") steps.append(h("li", String(d.step))); } // "working" is a heartbeat
         else if (ev.type === "tool" || ev.type === "refused") steps.append(h("li", toolLine({ type: ev.type, ...d })));
         else if (ev.type === "proposal") { proposed = true; proposalCard(d, holder); }
         else if (ev.type === "done") {
