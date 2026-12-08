@@ -18,8 +18,9 @@ export function validateConfig(cfg, pageHostname) {
 export async function loadPublicConfig({ fetchImpl = globalThis.fetch, pageHostname = globalThis.location?.hostname, path = "/api/public-config" } = {}) {
   let res;
   try { res = await fetchImpl(path, { method: "GET", cache: "no-store", credentials: "omit", headers: { accept: "application/json" } }); }
-  catch { throw new Error("config_unavailable"); }
-  if (!res.ok) throw new Error("config_unavailable");
+  catch { throw new Error("config_failed"); } // offline or unreachable: worth a retry
+  if (res.status === 404) throw new Error("config_unavailable"); // the route is off (console disabled, wrong host): "this page isn't available"
+  if (!res.ok) throw new Error("config_failed");
   let json;
   try { json = await res.json(); } catch { throw new Error("config_invalid"); }
   return validateConfig(json, pageHostname);

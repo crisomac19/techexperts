@@ -1,6 +1,7 @@
 # 0004 Agent Console v1 runtime: bundled agent files, Blobs compare-and-set, NDJSON chat with resumable runs, sweep instead of a schedule
 
 Status: proposed
+Review state: security-reviewed (v1-review-console §9); awaiting owner acceptance. Only the owner accepts.
 Date: 2026-12-08. Written during review card P7 to record the decisions agent-console-engineer (Ines) and security-expert (Vera) made while the console was built. The details live in [docs/04-agent-console.md](../04-agent-console.md) and [docs/api/console.md](../api/console.md); this ADR records the reasons and costs in one place.
 Deciders: owner (to accept), software-architect (author). Decisions by agent-console-engineer; rulings by security-expert ([v1-review-console.md](../security/v1-review-console.md), P2).
 
@@ -31,6 +32,7 @@ Numbers in brackets point to the decision log (D…) and the security reviews (A
 - Risk (privacy): a handed-off chat is stored for up to 24 h, so "Chats aren't saved" is true only for chats that finish inside one turn. The owner should know this (a decision-log entry is proposed below).
 - Cost: clean-up depends on console traffic. With no visits, expired entries stay until the next authenticated request. That is acceptable for a one-person console; Blobs storage on Free is small but unmeasured.
 - Cost: agents can no longer propose tests, the landing page or the info pages from the console. Those changes go through Claude Code with their owners.
+- Harder (Vera P2-13, P2-14, [v1-review-console.md](../security/v1-review-console.md) §9.2): Approve stays disabled until the owner has opened every changed file and every collapsed or hidden part of the diff, so every changed line has been drawn; and proposals containing bidi controls (U+202A–202E, U+2066–2069) or zero-width characters (such as U+200B) are refused by `policy.mjs` on the server and marked visibly in the diff. Approving a big proposal takes more clicks; that is the point (A41).
 - Risk: `included_files` placement at run time is unverified; the first deploy check must load `/api/console/agents`.
 
 ## Alternatives

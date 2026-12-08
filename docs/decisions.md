@@ -52,7 +52,7 @@ Awaiting owner acceptance (v1 build, 2026-12-08). Each becomes a D entry when th
   - Console chats handed off to a background run are kept for up to 24 hours; only the owner's own console can read them.
   - The console can propose changes only under `site/app/**` and `docs/**` (minus the never-allowed list). Tests, the landing page, the info pages, the sign-in screens, `docs/agent-brains.md` and the product document change only through Claude Code.
   - Agent, skill and knowledge changes reach the console after the console site's next deploy, which every push to `main` triggers.
-- **Deploy previews of `/app/` can't sign in in v1** (Theo P7-1, Vera P2 §5): the committed CSP names only the production Supabase project, so previews fail closed. The alternative, listing the dev project's host in the main site's CSP too, needs Vera's review.
+- **Deploy previews of `/app/` can't sign in in v1** (Theo P7-1, Vera P2 §5): the committed CSP names only the production Supabase project, so previews fail closed. Vera confirmed this for v1 ([v1-review-console](security/v1-review-console.md) §9.5): listing the dev project's host in the main site's CSP would widen it for every user.
 - **Reject has no reason field in v1** (Wren Q5). Say if you want one.
 
 Held for security review:

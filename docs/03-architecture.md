@@ -202,6 +202,8 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 
 Rule: a provider key goes only on the site whose functions call that provider. The console site holds only Supabase public values, its own Claude key, the GitHub token and console flags.
 
+Deploy previews (D19, A14, [ADR 0003](adr/0003-v1-scope-local-mocks.md) §8, Vera v1-review-console §9.5): main-site previews use the dev Supabase project, but the committed `/app/*` CSP names only the production host, so `/app/` sign-in does not work on previews in v1, by decision. Auth is tested locally against the mocks or the dev project.
+
 Local runs (D26, [ADR 0003](adr/0003-v1-scope-local-mocks.md) §4–6): dummy values only for `ANTHROPIC_API_KEY`, `GITHUB_TOKEN` and `SUPABASE_PUBLISHABLE_KEY`, written to the scratch copy's `.env`, never to a committed file; `SUPABASE_URL=http://127.0.0.1:54321`. `SUPABASE_URL` that is not `https:` makes every reader of it answer 500 outside `CONTEXT=dev` (read through `supabaseUrl()`).
 
 Must never be set on either site (review V4):
@@ -380,7 +382,6 @@ Netlify, Supabase and Stripe pages linked inline above. Supabase Auth sources (J
 
 ## Not yet verified
 
-- Main-site deploy previews against the dev Supabase project: the committed CSP names only the production host, so `/app/` sign-in fails on previews until Vera and the owner choose ADR 0003 §8's option (D19, A14).
 - `@netlify/blobs` `onlyIfMatch`/`onlyIfNew` on hosted Blobs, and where `included_files` land at run time (ADR 0004).
 
 - Supabase Storage and bandwidth limits on the Free plan (only database size, MAU, API requests and pausing were checked).

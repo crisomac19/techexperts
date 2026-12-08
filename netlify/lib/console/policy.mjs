@@ -187,6 +187,15 @@ export function isPlainText(text) {
   return text.isWellFormed();
 }
 
+// Vera P2-14: characters that make a diff read differently from what it does (Trojan Source, CVE-2021-42574) or hide text.
+// Bidi embeddings and overrides U+202A-202E, isolates U+2066-2069, marks U+200E, U+200F, U+061C; zero-width U+200B-200D,
+// word joiner and invisible operators U+2060-2064, BOM/ZWNBSP U+FEFF, soft hyphen U+00AD, Mongolian vowel separator U+180E.
+export const HIDDEN_CHARS = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B-\u200D\u2060-\u2064\uFEFF\u00AD\u180E]/;
+// Returns a plain reason (never the text or the character itself), or null.
+export function hiddenCharReason(text, what) {
+  return typeof text === "string" && HIDDEN_CHARS.test(text) ? `the ${what} contains invisible or text-direction characters, which can hide what a change does` : null;
+}
+
 const SW_TOKENS = ["serviceworker", "importscripts", "respondwith"]; // A52b: bare tokens, any form, comments and strings included
 const SITE_FORBIDDEN = [
   { re: /ANTHROPIC_API_KEY/, reason: "front-end files must not mention ANTHROPIC_API_KEY" },
@@ -197,6 +206,8 @@ const SITE_FORBIDDEN = [
 // Content check for one file's new text. Returns null or a plain reason.
 export function contentReason(lowerPath, content) {
   if (!isPlainText(content)) return "only plain UTF-8 text files can be proposed";
+  const hidden = hiddenCharReason(content, "new content");
+  if (hidden) return hidden;
   const secret = findSecret(content);
   if (secret) return `the new content looks like it contains a secret (${secret})`;
   if (under(lowerPath, "site")) {
@@ -212,7 +223,7 @@ export function contentReason(lowerPath, content) {
 export function proposalTextReason({ title, summary } = {}) {
   if (findSecret(title)) return "the title looks like it contains a secret";
   if (findSecret(summary)) return "the summary looks like it contains a secret";
-  return null;
+  return hiddenCharReason(title, "title") ?? hiddenCharReason(summary, "summary");
 }
 
 // Whole-proposal check. files: [{ path, action, content, before? }]. Returns { ok: true } or { ok: false, reason, path? }.

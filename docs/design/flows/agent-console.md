@@ -388,7 +388,22 @@ The proposals list refreshes when she opens the screen and when she taps **Reloa
 | Redacted lines | If the server replaces a line that looks like a secret (04 §7.4), the line reads "[Hidden: this looks like a secret]" with the same marker |
 | Text safety | Everything written with `textContent`. The page's CSS is not console-writable, so a proposal can't hide lines of a later diff (04 §6.3) |
 
-Reading before deciding: the page can't know she read it, so it doesn't gate Approve on scrolling. It does keep her honest. Under the buttons, if any file is still folded: "1 file hasn't been opened: {path}. [Open it]". It is information, not a lock.
+**Approve waits until everything folded is open (Vera P2-13, replaces the earlier "information only" rule).** A folded part is a big-file fold ("Show the changes"), a "Show the rest (N more lines)" button on a new or deleted file, or an unchanged-lines fold. Small files start open and count as opened. Until the count of closed folded parts is 0:
+- **Approve** is `aria-disabled="true"` (still focusable, never `disabled`, so keyboard and screen-reader users find it and the reason). A tap or Enter on it does nothing except move focus to **Open next** below. **Reject** is never gated.
+- The reason sits directly above the buttons, in the caption slot, and is the button's `aria-describedby`:
+  - Many left: `Open all folded parts to approve. {n} left.`
+  - One left: `Open all folded parts to approve. 1 left.`
+  - A text button **Open next** under it opens the next closed part and moves focus to its first line.
+- The count updates as each part opens. Announce politely, once per change: `{n} left.` (`1 left.`). Never announce more often than one change per second.
+- At 0 the reason is replaced by the normal caption, `{N} files go to main when you approve.` (`1 file goes to main when you approve.`), **Open next** goes, Approve loses `aria-disabled`, and the status says once: `Everything is open. You can approve.`
+- Collapsing a part again is not offered, so the count never goes back up. After a reload of the proposal the count starts again.
+- Before the count is known (diff still drawing): `Checking the diff…` with Approve `aria-disabled`.
+
+**Hidden and direction-changing characters (Vera P2-14).** In any line containing a zero-width, control, or direction-changing character (for example U+200B, U+202E, U+2066 to U+2069, U+FEFF), the page shows the character itself as a visible marker, never as nothing:
+- Inline chip, in place of the character, in the diff text: `Hidden character U+202E` (code point in capitals, at least 4 hex digits). It is text with a bordered shape and an icon, never colour alone, and it wraps with the line.
+- The character itself is removed from the rendered text, so it can't reorder the line. The raw text is never altered in the data.
+- Screen reader text: the chip reads as written, `Hidden character U+202E`, in the place it occurs.
+- Per file, under the counts: `{n} lines have hidden characters.` (`1 line has hidden characters.`), shown only when n is above 0. Whether this also blocks Approve is Vera's call; the copy does not say it does.
 
 ### 7.3 The decision area ("beside the diff")
 
@@ -525,7 +540,7 @@ Answered 2026-12-08 in `docs/api/console.md` §13, and they fit this flow: Q1 no
 | Q1 | Can the owner cancel a background run? Today 04 §8 has no cancel, so the control is **Stop watching** with a plain note. If a cancel endpoint is added the label becomes **Stop** | Ines, Vera |
 | Q2 | Persona name and personality come from `docs/agent-brains.md`; 04 §3 says `description` plus the first body paragraph. Which does Ines read? The spec needs one name and one personality line per agent; missing values fall back as in 4.2 | Ines |
 | Q3 | Does the proposals list return approved, rejected and expired items, or only pending? The "Earlier" group assumes the 50 newest of any status | Ines |
-| Q4 | Should an unopened folded file block Approve? I made it information only (7.2). Vera may prefer a gate | Vera |
+| Q4 | Resolved by Vera P2-13: Approve waits until every folded part is open (7.2) | Vera |
 | Q5 | Should Reject take an optional reason sent back to the agent? Not in 04. Left out | Owner, Ines |
 | Q6 | The commit link needs the repo and branch the server used. The page should receive them in the Approve response, not build them from constants. Confirm the response shape | Ines |
 | Q7 | Two things the tone depends on: "Chats aren't saved." is true only if chat history is never stored (Q16 allows only the draft). Confirm | Ines, Vera |
