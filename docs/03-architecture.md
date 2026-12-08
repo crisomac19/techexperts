@@ -119,9 +119,11 @@ site/
   app/                          PWA
     index.html  manifest.webmanifest  sw.js  icons/
     js/core/                    boot code; register-sw.mjs holds the only serviceWorker.register call; whole folder never console-writable (A52, ADR 0003 §7)
-    js/auth/                    sign up, log in, log out, reset, Google, session (supabase-auth-engineer)
+    js/auth/                    sign up, log in, log out, reset, Google, session (supabase-auth-engineer); js/auth/vendor/ holds pinned supabase-js (A52, never console-writable)
+    js/pages/                   one module per screen (home, account, offline, and the sign-in pages login/signup/forgot/reset/callback, which are never console-writable: ADR 0004 §6)
     js/data/                    data access (data-auth-engineer)
-    js/  (router.js, api.js, board.js, job.js, camera.js, push.js, pros.js)
+    js/  (planned after v1: router.js, api.js, board.js, job.js, camera.js, push.js, pros.js)
+    account/ offline/           v1 signed-in Account screen and the offline fallback (D24)
     css/app.css                 design tokens from the product document
     auth/callback/              Google PKCE return and email confirmation (index.html)
     login/ signup/ forgot/ reset/  sign-in screens; reset/ takes the recovery link
@@ -132,11 +134,11 @@ console-site/                   console site only (Option A); served at the root
   login/ forgot/ reset/         sign-in documents (CAPTCHA, if used, only in login/, review A15)
   vendor/                       pinned supabase-js (no CDN, no third-party scripts)
 netlify/
-  functions/                    main-site functions, one file per endpoint (chat.mjs exists); no console code
-  functions-console/            console functions (console-*.mjs), bundled only by the console site
+  functions/                    main-site functions, one file per endpoint; v1: chat.mjs (/api/chat), public-config.mjs (/api/public-config); no console code
+  functions-console/            console functions, bundled only by the console site; v1: config, agents, chat (NDJSON stream), run-background, jobs, proposals, approve, reject (D16, ADR 0004)
   lib/                          shared server code (system-prompt.mjs exists)
     auth/                       guards: requireUser, requireConsoleAdmin, publicRoute, requireMachine; dev-override.mjs: devBaseUrl(), supabaseUrl() (supabase-auth-engineer; D26, ADR 0003 §2)
-    console/                    console helpers, incl. the response-header helper (agent-console-engineer)
+    console/                    console helpers, incl. the response-header helper (agent-console-engineer); settings.mjs is the only reader of GITHUB_TOKEN and ANTHROPIC_API_KEY (D28), claude.mjs the only Anthropic client factory (ADR 0003 §3), policy.mjs the write allow-list (ADR 0004 §6)
 supabase/
   migrations/                   SQL owned by data-auth-engineer
   tests/                        RLS tests
@@ -147,7 +149,7 @@ tests/                          Playwright e2e + axe (see 05)
 docs/adr/                       architecture decision records
 ```
 
-`netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake, and the main `netlify.toml` no longer has a `/console/*` header block (removed by netlify-engineer, review §18 D5): with no console files on the main site, nothing there needs console headers, and `/console/` is a plain 404.
+`netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). Guards come only from `netlify/lib/auth/index.mjs`; the dev overrides and the one `SUPABASE_URL` reader come only from `netlify/lib/auth/dev-override.mjs` (ADR 0003 §2). One Anthropic client construction per site: `netlify/functions/chat.mjs` on the main site, `netlify/lib/console/claude.mjs` on the console site (ADR 0003 §3). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake, and the main `netlify.toml` no longer has a `/console/*` header block (removed by netlify-engineer, review §18 D5): with no console files on the main site, nothing there needs console headers, and `/console/` is a plain 404.
 
 Never console-writable (A52, ADR 0002 Amendment 4): `site/app/sw.js`, every `vendor/` folder under `site/`, and the whole folder `site/app/js/core/**`, which holds the app's only `navigator.serviceWorker.register` call in `site/app/js/core/register-sw.mjs` (decided in [ADR 0003](adr/0003-v1-scope-local-mocks.md) §7, A52b). The console refuses any proposed `site/` file containing `serviceWorker.register` or `importScripts(`. Full list: [04](04-agent-console.md) §7.2–7.3.
 
@@ -182,6 +184,9 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | `CONSOLE_ENABLED` | no | — (unset) | `"true"` | every console function returns 404 without it |
 | `GITHUB_TOKEN` (was `CONSOLE_GITHUB_TOKEN`; renamed by the owner, D28) | yes | — (**never**) | yes, Production context only | Approve (D7, D28). Code reads `GITHUB_TOKEN` only, never both names |
 | `NETLIFY_BUILD_HOOK_URL` | yes | — | optional | console redeploy button (see 04) |
+| `CONSOLE_GITHUB_REPO`, `CONSOLE_GITHUB_BRANCH` | no (integrity matters) | — | optional, Production context only; defaults `crisomac19/techexperts` and `main` | `settings.mjs`: repo reads and the Approve commit (D24, D28; `docs/api/console.md` §11) |
+| `CHAT_ENABLED` | no | optional: only `"false"` turns `/api/chat` off | — | `/api/chat` kill switch (D18; [deployment-netlify.md](deployment-netlify.md) §3.2) |
+| `URL`, `DEPLOY_PRIME_URL`, `CONTEXT` | no; set by Netlify, read-only | provided | provided | guard host and Origin checks, `devBaseUrl()`; `/api/chat` also accepts `DEPLOY_PRIME_URL` as an Origin (D18, ADR 0003 §2) |
 | `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | — (**never**) | **required**, Production context only: comma-separated `super_admin` UUIDs (A33, owner round 2). **Unset or empty fails closed:** no console function except the config route lets anyone through. A change needs a redeploy, so demoting in SQL stays the fastest stop | `requireConsoleAdmin` (after the role) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes, narrow; 32 random bytes (64 hex chars) | yes (ADR 0002 §9 row a, accepted) | — | `/api/hooks/reminders`: verifies the HMAC-SHA256 signature over body + timestamp; the same key sits in Supabase Vault. One secret per purpose |
 | `GOOGLE_MAPS_SERVER_KEY` | yes (API-restricted) | yes | — | places-search, geocoding |
@@ -375,6 +380,9 @@ Netlify, Supabase and Stripe pages linked inline above. Supabase Auth sources (J
 
 ## Not yet verified
 
+- Main-site deploy previews against the dev Supabase project: the committed CSP names only the production host, so `/app/` sign-in fails on previews until Vera and the owner choose ADR 0003 §8's option (D19, A14).
+- `@netlify/blobs` `onlyIfMatch`/`onlyIfNew` on hosted Blobs, and where `included_files` land at run time (ADR 0004).
+
 - Supabase Storage and bandwidth limits on the Free plan (only database size, MAU, API requests and pausing were checked).
 - Netlify plan-specific limits on function invocations and Blobs storage, and whether they (and the 2 rate-limit rules) apply per site or per team now that there are two sites. Check the current plan page before launch.
 - Whether the console site deploys from its package directory `console-site/` with its own `netlify.toml` and no build step, without the root `netlify.toml` overriding it (netlify-engineer, first test deploy).
@@ -383,5 +391,4 @@ Netlify, Supabase and Stripe pages linked inline above. Supabase Auth sources (J
 - Whether a `security definer` function can read `auth.sessions` and delete from `auth.users` on hosted Supabase.
 - The Google sign-in and PKCE round trip in an installed iOS Home Screen app (the console has no Google, so T-OAUTH-3 no longer applies to it).
 - Whether `mfa.verify()` on an `aal2` session refreshes the `totp` timestamp in `amr` (T-MFA-2), and the TOTP recovery path for the `super_admin` account.
-- Whether `CONTEXT` is `dev` inside functions under `netlify dev` (Netlify documents it for builds). If not, `devBaseUrl()` returns `undefined` and local runs fail closed (ADR 0003 Sources; Quinn's first local run).
 - The default Netlify Functions region, and the latency of the per-request role read from there to the Supabase region (the owner confirms both regions match).

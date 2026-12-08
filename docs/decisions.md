@@ -46,6 +46,15 @@ Before G1 (sign-in and console):
 - **Flow details** ([flow spec](design/flows/auth.md) §15): **Q1** Google button above or below the email form (spec: above; revisit after device test T1); **Q5** "Log out everywhere" and "Change password" rows in Profile (later spec).
 - **Auth email sender and help address** (still open after round 2, 2026-12-07): the Resend sending domain, the sender address and the real help address. The owner supplies real addresses; until then every doc keeps the placeholders `[AUTH SENDER]` and `[HELP EMAIL]`. No agent invents an address.
 
+Awaiting owner acceptance (v1 build, 2026-12-08). Each becomes a D entry when the owner accepts it:
+- **[ADR 0003](adr/0003-v1-scope-local-mocks.md), v1 scope and local mocks** (proposed, security-reviewed). Its §8 holds the deploy-preview rule below.
+- **[ADR 0004](adr/0004-console-v1-runtime.md), console v1 runtime** (proposed): agent files from the deploy bundle, Approve with a Blobs compare-and-set, chat streamed with hand-off to a background run, bounded clean-up. Its three owner-facing items:
+  - Console chats handed off to a background run are kept for up to 24 hours; only the owner's own console can read them.
+  - The console can propose changes only under `site/app/**` and `docs/**` (minus the never-allowed list). Tests, the landing page, the info pages, the sign-in screens, `docs/agent-brains.md` and the product document change only through Claude Code.
+  - Agent, skill and knowledge changes reach the console after the console site's next deploy, which every push to `main` triggers.
+- **Deploy previews of `/app/` can't sign in in v1** (Theo P7-1, Vera P2 §5): the committed CSP names only the production Supabase project, so previews fail closed. The alternative, listing the dev project's host in the main site's CSP too, needs Vera's review.
+- **Reject has no reason field in v1** (Wren Q5). Say if you want one.
+
 Held for security review:
 - **ADR 0002 §9 row c, pro photo access** (D15). Vera lifts the hold with one of her three options (§17.4) when photos are designed, before G3.
 

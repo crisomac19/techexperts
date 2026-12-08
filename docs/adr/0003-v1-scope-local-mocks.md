@@ -97,6 +97,13 @@ We will run **one site at a time on `http://localhost:8888`**: the main site, th
 
 We will put the app's only `navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" })` call in **`site/app/js/core/register-sw.mjs`** (Juno's file), and make the **whole folder `site/app/js/core/**` never console-writable**, not just that file. Why a folder: later boot code that must not be swapped (the module that imports this one) can join it without another deny-list change. Why not `js/auth/**`: registering the worker is app boot, not sign-in, and Iris shouldn't own a PWA file. `site/app/sw.js` stays never-writable (A52). The `04` §7.3 content check (refuse `serviceworker`, `importscripts`, `respondwith` under `site/`) applies to console proposals only; Juno writes `sw.js` and `js/core/**` in Claude Code, with Vera's review, so the check needs no exemption.
 
+### 8. Local work and deploy previews against the second Supabase project (D19; added in review P7, open)
+
+The committed CSPs name only the production project (`https://<project-ref>.supabase.co`, A14). D19 sends deploy previews and local work to the dev/preview project, whose host is different, so a main-site deploy preview (Deploy Previews context with the dev project's `SUPABASE_URL`) gets a `public-config` that its own CSP then blocks: sign-in on previews can't work as committed. We will:
+- **Local work against the dev project:** use the runner's scratch-copy swap with a second table row, `https://<project-ref>.supabase.co` → the dev project's `https://…supabase.co` origin, chosen by a runner flag. Nothing changes in committed config.
+- **Main-site deploy previews in v1:** accept that `/app/` sign-in doesn't work on previews (static pages and info pages still preview fine), and test auth locally against the dev project instead. Console deploy previews stay off (A48).
+- The alternative, listing the dev project's host beside the production host in the main site's `/app/*` `connect-src`, makes previews work at the cost of a second Supabase origin on production pages. That trade is Vera's and the owner's call; until they choose it, the narrower CSP stands.
+
 ## Consequences
 
 - Easier: the whole v1 can be proven end to end with no real account, key or token. A mis-set override can at worst break a call; it can't send `ANTHROPIC_API_KEY` or `GITHUB_TOKEN` to a third-party host, because the only hosts it accepts are loopback and only in `dev`. The explicit `apiKey` and `baseURL` close the SDK's env and profile fallbacks.
@@ -123,4 +130,4 @@ We will put the app's only `navigator.serviceWorker.register("/app/sw.js", { sco
 - Netlify, Build environment variables, read-only `CONTEXT`: https://docs.netlify.com/build/configure-builds/environment-variables/ (read 2026-12-08). Local development: https://docs.netlify.com/api-and-cli-guides/cli-guides/local-development/
 - Supabase CLI local ports: https://supabase.com/docs/guides/local-development/cli/getting-started and https://supabase.com/docs/guides/local-development/cli/config (read 2026-12-08).
 - MDN, CSP `host-source` (a host is required; scheme, port and path are optional; a path without a trailing `/` matches exactly): https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy (read 2026-12-08).
-- Unverified: that `CONTEXT` reaches the **function runtime** as `dev` under `netlify dev` (the docs describe builds; `chat.mjs` and `docs/api/auth.md` already rely on it). Quinn's first local run checks it; if it doesn't, the override returns `undefined` and the run fails closed.
+- Verified 2026-12-08 (Quinn, `tests/local/README.md`, netlify-cli 27.23.1): `netlify dev` sets `CONTEXT=dev` in the function runtime by itself (`run.mjs --probe-context`, both sites). The runner still passes it explicitly.

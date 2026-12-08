@@ -2,7 +2,7 @@
 // Every case is a refusal, so none spends the Approve budget. Run with SITE=console.
 import { test, expect } from "@playwright/test";
 import { seed } from "../e2e/helpers/env.mjs";
-import { resetMocks, mint, nowSec, adminToken, consoleHeaders, setRole, killSession, githubRequests, anthropicRequests } from "../e2e/helpers/mock.mjs";
+import { resetMocks, mint, nowSec, adminToken, consoleHeaders, setRole, killSession, expireSession, githubRequests, anthropicRequests } from "../e2e/helpers/mock.mjs";
 
 // "/api/console/run" is excluded below: a Netlify background function answers 202 to everyone before its handler (and guard) runs.
 const ENDPOINTS = [["get", "/api/console/agents"], ["get", "/api/console/proposals"], ["get", "/api/console/proposals/x"], ["post", "/api/console/chat"], ["post", "/api/console/proposals/x/approve"], ["post", "/api/console/proposals/x/reject"], ["get", "/api/console/jobs/x"]];
@@ -63,6 +63,15 @@ test.describe("past the guard, the job route's own answers", () => {
     const id = "00000000-0000-4000-8000-0000000000aa";
     expect((await request.get(`/api/console/jobs/${id}?after=-1`, { headers: h })).status()).toBe(200);
     expect((await request.get(`/api/console/jobs/${id}?after=0`, { headers: h })).status()).toBe(410);
+  });
+});
+
+test.describe("session time-box (P9-1)", () => {
+  test("a session whose not_after has passed is 401, though the token's own exp is still in the future", async ({ request }) => {
+    const m = await aal2();
+    expect((await request.get("/api/console/agents", { headers: consoleHeaders(m.access_token) })).status()).toBe(200); // not_after null: live
+    await expireSession(m.session_id);
+    expect((await request.get("/api/console/agents", { headers: consoleHeaders(m.access_token) })).status()).toBe(401);
   });
 });
 

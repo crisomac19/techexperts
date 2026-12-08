@@ -369,7 +369,7 @@ test("browser access: a preflight is answered 204 with ACAO and the requested he
 });
 
 test("resend: an unconfirmed account gets a new sign-up mail; unknown and confirmed addresses get the same 200 and no mail; control calls are not logged", async () => {
-  await ctl("/__mock/reset");
+  await ctl("/reset");
   const c = client();
   await c.auth.signUp({ email: "late@hearthlist.test", password: "a-long-enough-pass" });
   const answers = [];
@@ -383,4 +383,65 @@ test("resend: an unconfirmed account gets a new sign-up mail; unknown and confir
   assert.equal((await (await fetch(`${mock.url}/__mock/emails?to=nobody@hearthlist.test`)).json()).length, 0);
   const log = await (await fetch(`${mock.url}/__mock/requests`)).json();
   assert.equal(log.filter((r) => r.path.startsWith("/__mock/")).length, 0);
+});
+
+test("P9-1: session_is_live is false once not_after has passed, and true while not_after is null (the Free-plan default)", async () => {
+  await ctl("/reset");
+  const live = async (tok) => (await fetch(`${mock.url}/rest/v1/rpc/session_is_live`, { method: "POST", body: "{}", headers: { apikey: mock.publishableKey, authorization: `Bearer ${tok}`, "content-type": "application/json" } })).json();
+  const m = await mint({ user: "admin", aal: "aal2" });
+  assert.equal(await live(m.access_token), true, "not_after null stays live");
+  assert.equal((await (await ctl(`/sessions/${m.session_id}/expire`)).json()).expired, true);
+  assert.equal(await live(m.access_token), false, "expired session is not live");
+  const gotrue = await fetch(`${mock.url}/auth/v1/user`, { headers: { apikey: mock.publishableKey, authorization: `Bearer ${m.access_token}` } });
+  assert.equal(gotrue.status, 403, "GoTrue also refuses an expired session");
+});
+
+test("P9-2: profiles refuses an unknown filter column (42703) and any operator but eq (400), and still answers eq", async () => {
+  await ctl("/reset");
+  const m = await mint({ user: "user" });
+  const get = (q) => fetch(`${mock.url}/rest/v1/profiles?${q}`, { headers: { apikey: mock.publishableKey, authorization: `Bearer ${m.access_token}` } });
+  const bad = await get("nope=eq.1"); assert.equal(bad.status, 400); assert.equal((await bad.json()).code, "42703");
+  assert.equal((await get("role=neq.user")).status, 400);
+  assert.equal((await get("role=in.(user,super_admin)")).status, 400);
+  assert.equal((await get("role=ilike.*")).status, 400);
+  const ok = await get(`id=eq.${SEED_IDS.user}&select=role`); assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), [{ role: "user" }]);
+});
+
+test("P9-3: Google with a new login_hint creates a confirmed google user and a profile with role user", async () => {
+  await ctl("/reset");
+  const c = client();
+  const { data } = await c.auth.signInWithOAuth({ provider: "google", options: { redirectTo: "http://localhost:8888/app/auth/callback/", skipBrowserRedirect: true, queryParams: { login_hint: "brand-new@hearthlist.test" } } });
+  const r = await fetch(data.url, { redirect: "manual" });
+  assert.equal(r.status, 302);
+  const code = new URL(r.headers.get("location")).searchParams.get("code");
+  const { data: s, error } = await c.auth.exchangeCodeForSession(code);
+  assert.equal(error, null);
+  assert.ok(s.user.email_confirmed_at);
+  assert.deepEqual(s.user.identities.map((i) => i.provider), ["google"]);
+  const rows = await (await fetch(`${mock.url}/rest/v1/profiles?select=role`, { headers: { apikey: mock.publishableKey, authorization: `Bearer ${s.session.access_token}` } })).json();
+  assert.deepEqual(rows, [{ role: "user" }]);
+});
+
+test("P9-4: a new sign-up returns one email identity; a repeat sign-up returns none", async () => {
+  await ctl("/reset");
+  const c = client();
+  const a = await c.auth.signUp({ email: "ident@hearthlist.test", password: "a-long-enough-pass" });
+  assert.deepEqual(a.data.user.identities.map((i) => i.provider), ["email"]);
+  const b = await c.auth.signUp({ email: "ident@hearthlist.test", password: "a-long-enough-pass" });
+  assert.deepEqual(b.data.user.identities, []);
+});
+
+test("P9-5: only the Supabase mock sends CORS headers", async () => {
+  const { startAnthropicMock } = await import("./anthropic.mjs");
+  const { startGithubMock } = await import("./github.mjs").catch(() => ({}));
+  const a = await startAnthropicMock({ port: 0 });
+  try {
+    const r = await fetch(`${a.url}/__mock/requests`, { headers: { origin: "http://localhost:8888" } });
+    assert.equal(r.headers.get("access-control-allow-origin"), null);
+    const pre = await fetch(`${a.url}/v1/messages`, { method: "OPTIONS", headers: { origin: "http://localhost:8888", "access-control-request-method": "POST" } });
+    assert.notEqual(pre.status, 204);
+  } finally { a.close(); }
+  const s = await fetch(`${mock.url}/auth/v1/settings`, { headers: { apikey: mock.publishableKey } });
+  assert.equal(s.headers.get("access-control-allow-origin"), "*");
+  void startGithubMock;
 });

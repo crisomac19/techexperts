@@ -20,7 +20,7 @@ Hearthlist is a pre-launch app that helps couples and households share home main
 Full steps: [`docs/deployment-netlify.md` section 9](docs/deployment-netlify.md) and the in-site guide at `/guide/`. In short:
 
 1. Set the spend limit on the main site's Anthropic key in the Claude Console before the first Git-linked deploy.
-2. Create both sites as above. Turn off Deploy Previews on the console site.
+2. Create both sites as above. Turn off Deploy Previews on the console site. Deploy Previews of the main site cannot sign in for v1: the committed CSP names only the production Supabase project, so sign-in fails closed there (`docs/deployment-netlify.md` section 7.3).
 3. Set the environment variables in the tables below, in the Production context.
 4. Replace the placeholders (see below), commit to `main`, and let Netlify deploy.
 5. Run the Supabase SQL in the section below.

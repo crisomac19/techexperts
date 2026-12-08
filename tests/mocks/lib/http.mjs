@@ -42,13 +42,16 @@ export function bearer(req) {
 }
 
 /** Start a server on 127.0.0.1 only (never 0.0.0.0). port 0 picks a free port. */
-export function listen(handler, port = 0) {
+export function listen(handler, port = 0, { cors = false } = {}) {
   assertDevOnly();
   const server = http.createServer(async (req, res) => {
-    // Real Supabase answers browsers with ACAO *: the app (localhost:8888) calls the mock (127.0.0.1:54321) cross-origin.
-    res.setHeader("access-control-allow-origin", "*");
-    res.setHeader("access-control-expose-headers", "*");
-    if (req.method === "OPTIONS") {
+    // Only the Supabase mock opts in: the browser app (localhost:8888) calls it cross-origin, as it does the real one (which answers ACAO *).
+    // The Anthropic and GitHub mocks are called from functions, never from a browser, so they send no CORS headers.
+    if (cors) {
+      res.setHeader("access-control-allow-origin", "*");
+      res.setHeader("access-control-expose-headers", "*");
+    }
+    if (cors && req.method === "OPTIONS") {
       res.writeHead(204, { "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS", "access-control-allow-headers": String(req.headers["access-control-request-headers"] || "*"), "access-control-max-age": "600" });
       return res.end();
     }

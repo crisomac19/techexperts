@@ -102,7 +102,7 @@ export async function startSupabaseMock(opts = {}) {
     const id = uuid();
     const ts = nowSec();
     const s = {
-      id, user_id: user.id, aal: "aal1", amr: [{ method, timestamp: ts }], created_at: ts, alive: true,
+      id, user_id: user.id, aal: "aal1", amr: [{ method, timestamp: ts }], created_at: ts, alive: true, not_after: null, // not_after: null is the Free-plan default (no session time-box)
       provider: extra.provider ?? "email", ...extra.session,
     };
     sessions.set(id, s);
@@ -143,7 +143,7 @@ export async function startSupabaseMock(opts = {}) {
       created_at: f.created_at, updated_at: f.updated_at,
     }));
     const identities = [];
-    if (u.pwHash || u.email) identities.push({ identity_id: uuid(), id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email } });
+    if (u.pwHash) identities.push({ identity_id: uuid(), id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email } });
     if (u.googleIdentity) identities.push({ identity_id: uuid(), id: u.id, user_id: u.id, provider: "google", identity_data: { email: u.email } });
     return {
       id: u.id, aud: "authenticated", role: "authenticated", email: u.email,
@@ -155,8 +155,8 @@ export async function startSupabaseMock(opts = {}) {
   }
 
   // Identical shape for a new and a known address (T-ENUM-1).
-  function signupJson(u) {
-    return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, phone: "", confirmation_sent_at: iso(), app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.user_metadata ?? {}, identities: [], created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false };
+  function signupJson(u, fresh = false) {
+    return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, phone: "", confirmation_sent_at: iso(), app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.user_metadata ?? {}, identities: fresh ? [{ identity_id: uuid(), id: u.id, user_id: u.id, provider: "email", identity_data: { email: u.email } }] : [], created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false };
   }
 
   function sessionResponse(user, s, o = {}) {
@@ -185,7 +185,7 @@ export async function startSupabaseMock(opts = {}) {
     if (claims.iss !== issuer() || claims.aud !== "authenticated") return err(401, style === "rest" ? "PGRST301" : "bad_jwt", "invalid claim: iss or aud"), null;
     if (requireSession) {
       const s = sessions.get(claims.session_id);
-      if (!s || !s.alive) return authErr(res, 403, "session_not_found", "Session from session_id claim in JWT does not exist"), null;
+      if (!s || !s.alive || (s.not_after && s.not_after <= nowSec())) return authErr(res, 403, "session_not_found", "Session from session_id claim in JWT does not exist"), null;
     }
     return { claims, tok };
   }
@@ -248,8 +248,15 @@ export async function startSupabaseMock(opts = {}) {
         return authErr(res, 400, "validation_failed", "PKCE required: code_challenge with method s256 (implicit flow is not allowed)");
       }
       const hint = String(url.searchParams.get("login_hint") || "user@hearthlist.test").toLowerCase();
-      const u = findByEmail(hint);
-      if (!u) return authErr(res, 400, "validation_failed", "mock: unknown login_hint");
+      let u = findByEmail(hint);
+      if (!u) {
+        // Google sign-in for a new address: Supabase creates a confirmed user with a google identity and the signup trigger adds the profile (role user).
+        if (!/^[^@\s]+@[^@\s]+$/.test(hint)) return authErr(res, 400, "validation_failed", "mock: login_hint is not an email");
+        const id = uuid();
+        u = { id, email: hint, email_confirmed_at: iso(), created_at: iso(), updated_at: iso(), pwHash: null, googleIdentity: true, is_anonymous: false, user_metadata: {} };
+        users.set(id, u);
+        profiles.set(id, { id, role: "user", created_at: iso() });
+      }
       const code = crypto.randomBytes(12).toString("base64url");
       authCodes.set(code, { user_id: u.id, challenge, method: "oauth", expires: nowSec() + 300 });
       dest.searchParams.set("code", code);
@@ -314,7 +321,7 @@ export async function startSupabaseMock(opts = {}) {
       users.set(id, u);
       profiles.set(id, { id, role: "user", created_at: iso() }); // the signup trigger inserts only id (role default)
       queueEmail(email, "signup", body.redirect_to ?? url.searchParams.get("redirect_to"));
-      return sendJson(res, 200, signupJson(u));
+      return sendJson(res, 200, signupJson(u, true)); // a new address carries its one email identity; a repeat sign-up keeps identities: [] (Supabase's own anti-enumeration shape)
     }
 
     if (path === "/resend" && method === "POST") {
@@ -453,8 +460,12 @@ export async function startSupabaseMock(opts = {}) {
       if (req.method !== "GET" && req.method !== "HEAD") return restErr(res, 403, "42501", `permission denied for table profiles (no ${req.method} grant, role is locked)`);
       let rows = [profiles.get(claims.sub)].filter(Boolean); // RLS: own row only, keyed on the bearer's sub
       for (const [col, val] of url.searchParams) {
+        if (["select", "limit", "offset", "order"].includes(col)) continue;
+        // PostgREST: an unknown filter column is 42703; an operator is required (eq here). Only eq is implemented: anything else is refused, not ignored.
+        if (!profileCols.includes(col)) return restErr(res, 400, "42703", `column profiles.${col} does not exist`);
         const f = /^eq\.(.*)$/.exec(val);
-        if (profileCols.includes(col) && f) rows = rows.filter((r) => String(r[col]) === f[1]);
+        if (!f) return restErr(res, 400, "PGRST100", `mock: only the eq operator is implemented (got "${val}")`);
+        rows = rows.filter((r) => String(r[col]) === f[1]);
       }
       const sel = url.searchParams.get("select");
       if (sel && sel !== "*") {
@@ -480,7 +491,7 @@ export async function startSupabaseMock(opts = {}) {
       if (isAnon) return restErr(res, 401, "42501", `permission denied for function ${rpc[1]}`);
       if (rpc[1] === "session_is_live") {
         const s = sessions.get(claims.session_id);
-        return sendJson(res, 200, !!(s && s.alive && s.user_id === claims.sub));
+        return sendJson(res, 200, !!(s && s.alive && s.user_id === claims.sub && (!s.not_after || s.not_after > nowSec())));
       }
       const rows = [...factors.values()]
         .filter((f) => f.user_id === claims.sub)
@@ -526,6 +537,12 @@ export async function startSupabaseMock(opts = {}) {
       return sendJson(res, 200, p);
     }
     if (m && req.method === "DELETE") return sendJson(res, 200, { deleted: profiles.delete(m[1]) });
+    m = /^\/sessions\/([0-9a-f-]{36})\/expire$/.exec(path);
+    if (m && req.method === "POST") { // the session's time-box ran out (Supabase `not_after`): not live, token otherwise still valid
+      const s = sessions.get(m[1]);
+      if (s) s.not_after = nowSec() - 1;
+      return sendJson(res, 200, { expired: !!s });
+    }
     m = /^\/sessions\/([0-9a-f-]{36})\/kill$/.exec(path);
     if (m && req.method === "POST") {
       const s = sessions.get(m[1]);
@@ -560,7 +577,7 @@ export async function startSupabaseMock(opts = {}) {
     if (url.pathname.startsWith("/auth/v1/")) return auth(req, res, url, url.pathname.slice(8));
     if (url.pathname.startsWith("/rest/v1/")) return rest(req, res, url, url.pathname.slice(8));
     return sendJson(res, 404, { message: "mock: unknown path" });
-  }, opts.port ?? 0);
+  }, opts.port ?? 0, { cors: true });
 
   return {
     url: server.url,

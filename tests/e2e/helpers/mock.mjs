@@ -13,6 +13,7 @@ export async function resetMocks() {
 export const emailsFor = (to) => get(MOCK.supabase, `/emails?to=${encodeURIComponent(to)}`);
 export const mint = (body) => post(MOCK.supabase, "/mint", body);
 export const setRole = (id, role) => post(MOCK.supabase, `/profiles/${id}`, { role });
+export const expireSession = (id) => post(MOCK.supabase, `/sessions/${id}/expire`); // not_after in the past (session time-box)
 export const killSession = (id) => post(MOCK.supabase, `/sessions/${id}/kill`);
 export const supabaseRequests = () => get(MOCK.supabase, "/requests");
 export const anthropicRequests = () => get(MOCK.anthropic, "/requests");
