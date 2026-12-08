@@ -57,6 +57,7 @@ export const currentRoute = () => `/${window.location.hash || ""}`;
 
 /** Iris P5b-1: "isn't available" only for a 404 from the config route; any other start failure can be retried. */
 export const START_FAILED = "Couldn't start. Check your connection and try again.";
+export const START_OFFLINE = "You're offline. Connect and try again.";
 export const isUnavailable = (e) => e?.message === "config_unavailable";
 
 /** For pages with a form (C1, C1b): start now, and start again on the next submit if this attempt failed.
@@ -87,11 +88,12 @@ export function showStartFailed() {
     h("div.auth__card",
       h("div.auth__header",
         h("div.brand", logo(), h("span.brand__name", "Hearthlist")),
-        h("h1.auth__title", { tabindex: "-1" }, "Couldn't start"),
-        h("p.auth__lede", { role: "alert" }, START_FAILED)),
+        h("h1.auth__title", { tabindex: "-1" }, "Hearthlist can't start right now"),
+        // Flow 8.x: nothing about the console, an address or a cause (A12). Offline gets its own body.
+        h("p.auth__lede", { role: "alert" }, globalThis.navigator?.onLine === false ? START_OFFLINE : START_FAILED)),
       h("button.btn.btn--primary", { type: "button", onclick: () => window.location.reload() }, "Try again")),
   );
-  document.title = "Couldn't start – Hearthlist Console";
+  document.title = "Couldn't start – Hearthlist";
   focusTitle(null, main);
 }
 

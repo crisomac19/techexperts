@@ -91,9 +91,11 @@ Disclosure: `.disclosure` > `button.disclosure__button[aria-expanded]` (label + 
 | `.new-banner` | The "1 new proposal. Show it" banner. |
 | `.diff-file` > `h3.diff-file__path`, `.diff-file__meta` (`.badge`, counts, chips), `.diff` | One section per file. |
 | `.diff` > `.diff__line` (+ `--add`, `--del`, `--redacted`) > `.diff__ln` (aria-hidden, from 768 px), `.diff__mark` (aria-hidden: `+`, `-` or a space), `.diff__text` | The diff. Every changed line starts with its marker character in a narrow column and carries `<span class="visually-hidden">Added: </span>` or `Removed: ` inside `.diff__text`. Wrapped text hangs under the text. |
+| `p.diff-file__meta` > `svg.icon`, text | Per-file note, e.g. "1 line has hidden characters." Warning icon (1 rem) plus words. |
+| `span.chip.chip--pending.hidden-char` > `svg.icon`, text, inside `.diff__text` | A hidden or direction-changing character shown in place. Inline, so it wraps inside the `pre-wrap` line; icon and words, never colour alone. |
 | `button.diff__fold`, `.diff__fold-note` | "Show 24 unchanged lines" (44 px) and "412 changed lines. Show the changes." |
 | `.unopened`, `.summary-text` | The honest line under the decision area, and the agent's summary (`textContent`). |
-| `.decision.decision--bar` > `.decision__caption`, `dl.decision__summary`, `.decision__actions` (**Reject** `.btn--secondary`, then **Approve** `.btn--primary`) | Phone and tablet: fixed bar, glass, safe-area padded, buttons 12 px apart. From 1024 px: a solid card in the right column with the counts shown. DOM order is Reject then Approve in both layouts. |
+| `.decision.decision--bar` > `.decision__caption`, `dl.decision__summary`, `.decision__actions` (**Reject** `.btn--secondary`, then **Approve** `.btn--primary`), then `button.link.link--block` "Open next" (hidden once every fold is open; centred under the buttons, 44 px) | Phone and tablet: fixed bar, glass, safe-area padded, buttons 12 px apart. From 1024 px: a solid card in the right column with the counts shown. DOM order is Reject then Approve in both layouts. |
 | `.result` + `--success` `--warning` `--error` `--neutral`, `.result__title`, `.result__commit` | The committed, rejected and error panels that replace the bar. "Approved", never "live". |
 
 ### Dialog and sheets (C5, Reject, New chat)
@@ -141,6 +143,8 @@ Console highlights (light / dark, minimum needed 4.5 text, 3 non-text), exact nu
 - Decision bar and sheets on glass over every backdrop: text, secondary-button border (3:1), links, muted text, error, focus ring and field border: pass. Opaque fallback: pass.
 
 Browser (Chromium via the repo's Playwright, test pages `w2/console.html` and `w2/auth.html` built from these classes, in the scratchpad, not committed): light and dark, 320, 390 and 1024 px, reduced motion on, with the dialog open: **0 horizontal overflow, 0 axe violations** (tags `wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa`). The only elements under 44 px are non-interactive `<label>` text above fields. Measured heights: phone decision bar 109 px at 390 px (173 px at 320 px), composer 159 px at 390 px (215 px at 320 px); the `--decision-h` and `--composer-h` defaults reserve a little more than these. I looked at the 390 px screenshots.
+
+**P4 part 2b (the built console client, Quinn's mocks, 11 browser variants x 13 screens, 143 screen states):** 320, 390 and 1280 px, light and dark, reduced motion on and off, plus 320 px at 200% text. 0 horizontal overflow, 0 axe violations (end state, after the sheet animation), no interactive element under 44 px (inline links excepted), a 2 px focus ring on every stop, no focus stop hidden behind the decision bar or composer. Measured: decision bar 161 px at 390 px and 225 px at 320 px (with "Open next"), so `--decision-h` is 10.5rem and 14.5rem (at 360 px and below); composer 171 px at 390 px, 227 px at 320 px, 151 to 207 px on short screens, so `--composer-h` is 11rem, 14.5rem, 9.5rem and 13rem. Sheet: slides up in 250 ms on phones and ends at `transform: none`; from 640 px and under reduced motion it fades (200 ms, 100 ms under reduced motion). Diff text on its tint: add 14.6:1 / 10.0:1 (light / dark), del 14.4:1 / 12.0:1, markers 11.7:1 or better / 7.4:1 or better.
 
 ## 7. Not verified, and decisions for others
 

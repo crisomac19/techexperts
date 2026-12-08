@@ -141,7 +141,7 @@
   --list-pane: 22.5rem;     /* 360 px agents list */
   --decision-col: 20rem;    /* right-hand Approve / Reject column from 1024 px */
   --decision-h: 10.5rem;    /* height reserved for the phone decision bar with its Open next link (measured 161 px at 390 px, 225 px at 320 px) */
-  --composer-h: 10.5rem;    /* height reserved for the chat composer (measured 159 px at 390 px, 215 px at 320 px; Ines may overwrite with a ResizeObserver) */
+  --composer-h: 11rem;      /* height reserved for the chat composer (measured 171 px at 390 px, 227 px at 320 px, 151 to 207 px on short screens; Ines may overwrite with a ResizeObserver) */
   --kb: 0px;                /* on-screen keyboard height, set from visualViewport by Ines */
 
   /* ---------- Elevation (three levels) ---------- */
@@ -541,7 +541,7 @@ button.link { background: none; border: 0; padding: 0; }
 /* =================================================================== A2 CHAT */
 .chat { display: flex; flex-direction: column; gap: var(--space-3); min-height: calc(100dvh - 12rem); }
 .chat__head { display: grid; gap: var(--space-1); }
-.chat__log { flex: 1; display: grid; gap: var(--space-3); align-content: start; scroll-padding-bottom: calc(var(--composer-h) + var(--space-3)); }
+.chat__log { flex: 1; min-height: 6rem; display: grid; gap: var(--space-3); align-content: start; scroll-padding-bottom: calc(var(--composer-h) + var(--space-3)); }
 .msg { display: grid; gap: var(--space-1); max-width: 100%; padding: var(--space-3); border-radius: var(--radius-card); background: var(--chat-agent-bg); box-shadow: var(--shadow-1); }
 .msg__who { font-size: var(--text-small); font-weight: 700; }                        /* visible speaker label ("You", "Wren"): who spoke never rests on alignment or colour */
 .msg__body { white-space: pre-wrap; overflow-wrap: anywhere; }                       /* agent text is plain text; line breaks kept */
@@ -791,7 +791,7 @@ button.link { background: none; border: 0; padding: 0; }
 }
 /* Large text and narrow widths: stack instead of truncate. */
 @media (max-width: 22.5rem) {
-  :root { --decision-h: 14.5rem; --composer-h: 13.5rem; }
+  :root { --decision-h: 14.5rem; --composer-h: 14.5rem; }
   .auth__links { flex-direction: column; align-items: flex-start; }
   .decision__actions { grid-template-columns: 1fr; }
   .sheet__actions--row { grid-template-columns: 1fr; }
@@ -799,6 +799,15 @@ button.link { background: none; border: 0; padding: 0; }
   .msg--agent { margin-right: var(--space-2); }
   .composer__row { flex-direction: column; align-items: stretch; }
   .composer__send { width: 100%; }
+}
+
+/* Short screens (a 568 px phone, a phone on its side): a smaller composer so the chat log keeps room above it. */
+@media (max-height: 40rem) {
+  :root { --composer-h: 9.5rem; }
+  .composer__input { min-height: 3.25rem; max-height: 6rem; }          /* about 1 to 3 lines; still 44 px or more */
+}
+@media (max-height: 40rem) and (max-width: 22.5rem) {
+  :root { --composer-h: 13rem; }                                      /* the stacked Send button adds a row */
 }
 
 /* Reduced motion wins over the wider-screen sheet fade above (it is declared later in the file on purpose). */
