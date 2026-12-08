@@ -17,6 +17,7 @@ const make = (result = { error: null }) => {
   };
 };
 const at = (href) => ({ href });
+const memory = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
 const CB = "https://h.example/app/auth/callback/";
 
 test("the callback lives at /app/auth/callback/ (canonical URL list, trailing slash; also the Google PKCE return and the email confirmation target)", () => {
@@ -25,10 +26,12 @@ test("the callback lives at /app/auth/callback/ (canonical URL list, trailing sl
 
 test("Continue with Google asks for provider google and a callback on our own origin", async () => {
   const { supabase, calls } = make();
-  const r = await startGoogleSignIn({ supabase, origin: "https://hearthlist.example", next: "/app/jobs" });
+  const storage = memory();
+  const r = await startGoogleSignIn({ supabase, storage, origin: "https://hearthlist.example", next: "/app/jobs" });
   assert.equal(r.status, "redirecting");
   assert.equal(calls.oauth[0].provider, "google");
-  assert.equal(calls.oauth[0].options.redirectTo, "https://hearthlist.example/app/auth/callback/?next=%2Fapp%2Fjobs");
+  assert.equal(calls.oauth[0].options.redirectTo, "https://hearthlist.example/app/auth/callback/", "redirectTo has no query string");
+  assert.equal(storage.m.get("hl.auth.next"), "/app/jobs", "next is kept in sessionStorage");
 });
 
 test("sign up passes emailRedirectTo = the exact callback URL, with no query string (the template appends token_hash to {{ .RedirectTo }})", async () => {
@@ -43,11 +46,13 @@ test("there is no /app/auth/confirm and no console callback: the module has one 
   assert.ok(!/auth\/confirm|console\/auth/.test(String(startGoogleSignIn) + String(startSignUp) + CALLBACK_PATH));
 });
 
-test("a Google code is exchanged once, the URL is cleaned, and next is honoured", async () => {
+test("a Google code is exchanged once, the URL is cleaned, and next comes from storage (a ?next= in the URL is ignored)", async () => {
   const { supabase, history, calls } = make();
-  const r = await handleAuthCallback({ supabase, history, location: at(`${CB}?code=abc&next=%2Fapp%2Fjobs`) });
+  const storage = memory({ "hl.auth.next": "/app/jobs" });
+  const r = await handleAuthCallback({ supabase, history, storage, location: at(`${CB}?code=abc&next=%2Fapp%2Fother`) });
   assert.deepEqual(r, { status: "signed_in", next: "/app/jobs" });
   assert.deepEqual(calls.exchange, ["abc"]);
+  assert.equal(storage.m.has("hl.auth.next"), false, "next is used once");
   assert.equal(calls.verify.length, 0);
   assert.equal(calls.replace[0][2], "/app/auth/callback/");
 });

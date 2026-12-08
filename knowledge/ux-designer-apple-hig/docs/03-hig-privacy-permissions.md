@@ -23,4 +23,4 @@ Source (fetched 2026-12-07): Privacy: https://developer.apple.com/design/human-i
 
 - One button per pre-prompt, plus a quiet **Not now** link only if it doesn't look like a choice inside the system dialog. Following the HIG strictly: put Not now in the screen's navigation (Close), not next to the button.
 - Never ask for notifications, location or camera on first launch.
-- Sign-in (updated 2026-12-07, owner decision D10 and review A39): Supabase email and password, plus Continue with Google. Passwords: minimum 12 characters, no composition rules, paste and password managers allowed (this also meets WCAG 3.3.8 Accessible Authentication). Not magic link or passkeys. `super_admin` adds a TOTP code on the console. Flow spec: `docs/design/flows/auth.md`.
+- Sign-in (updated 2026-12-07, D10 in `docs/decisions.md` and review A39): Supabase email and password, plus Continue with Google. Passwords: minimum 12 characters, no composition rules, paste and password managers allowed (this also meets WCAG 3.3.8 Accessible Authentication). Not magic link or passkeys. `super_admin` adds a TOTP code on the console. Flow spec: `docs/design/flows/auth.md`.
