@@ -88,19 +88,19 @@ test("content checks: front-end env reads and Claude calls, binary text, size an
   assert.match(checkProposalFiles([{ path: "docs/a.md", action: "create", content: "x" }, { path: "DOCS/A.md", action: "create", content: "y" }], "orchestrator").reason, /twice/);
   assert.match(checkProposalFiles([{ path: "docs/a.md", action: "delete", content: "x" }], "orchestrator").reason, /no content/);
   assert.match(checkProposalFiles([{ path: "docs/a.md", action: "move", content: "x" }], "orchestrator").reason, /action/);
-  assert.match(checkProposalFiles([{ path: "docs/a.md", action: "update", content: "x", before: "old sk-ant-abc" }], "orchestrator").reason, /current file/);
+  assert.match(checkProposalFiles([{ path: "docs/a.md", action: "update", content: "x", before: "old sk-" + "ant-abc" }], "orchestrator").reason, /current file/);
   assert.deepEqual(checkProposalFiles([{ path: "docs/a.md", action: "update", content: "new", before: "old" }], "orchestrator"), { ok: true });
 });
 
 test("secret patterns from secrets-management are found and redacted; a service_role JWT is caught by its payload", () => {
   const jwt = (payload) => `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.c2lnbmF0dXJlX2hlcmU`;
-  const hits = ["sk-ant-api03-x", "github_pat_11AB", "ghp_abc", "AKIAABCDEFGHIJKLMNOP", "-----BEGIN RSA PRIVATE KEY-----", "sk_live_1", "rk_live_1",
-    "whsec_1", "sb_secret_abc", "sb_publishable_abcdefghijklmnopqrstuvwxyz", jwt({ role: "service_role", iss: "supabase" })];
+  const hits = ["sk-" + "ant-api03-x", "github_" + "pat_11AB", "gh" + "p_abc", "AK" + "IAABCDEFGHIJKLMNOP", "-----BEGIN RSA " + "PRIVATE KEY-----", "sk_" + "live_1", "rk_" + "live_1",
+    "wh" + "sec_1", "sb_" + "secret_abc", "sb_publishable_" + "abcdefghijklmnopqrstuvwxyz", jwt({ role: "service_role", iss: "supabase" })];
   for (const h of hits) {
     assert.ok(findSecret(`x ${h} y`), h);
     assert.ok(!redactSecrets(`x ${h} y`).includes(h), `redact ${h}`);
   }
   assert.equal(findSecret("sb_publishable_ (prefix only, in docs)"), null);
   assert.equal(findSecret(jwt({ role: "authenticated" })), null);
-  assert.match(contentReason("docs/a.md", "key: sb_secret_abc"), /secret/);
+  assert.match(contentReason("docs/a.md", "key: sb_" + "secret_abc"), /secret/);
 });

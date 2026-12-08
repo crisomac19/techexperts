@@ -28,7 +28,7 @@ before(async () => {
   savedEnv = { ...process.env };
   Object.assign(process.env, {
     CONTEXT: "dev", URL: ORIGIN, CONSOLE_ENABLED: "true", SUPABASE_URL: sb.url, SUPABASE_PUBLISHABLE_KEY: sb.publishableKey,
-    CONSOLE_ADMIN_USER_IDS: sb.seed.users.admin.id, ANTHROPIC_API_KEY: "sk-ant-local-dummy", GITHUB_TOKEN: "github_pat_local_dummy",
+    CONSOLE_ADMIN_USER_IDS: sb.seed.users.admin.id, ANTHROPIC_API_KEY: "sk-" + "ant-local-dummy", GITHUB_TOKEN: "github_" + "pat_local_dummy",
     DEV_ANTHROPIC_BASE_URL: claude.url, DEV_GITHUB_API_URL: gh.url,
   });
 });

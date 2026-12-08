@@ -120,7 +120,7 @@ export function githubStub({ files = {}, owner = "crisomac19", repo = "techexper
 
 const agentSource = createAgentSource({ root: ROOT });
 export function makeDeps({ stores = memoryStores(), gh, env = {}, anthropicUrl, nowMs, uuid } = {}) {
-  const fullEnv = { GITHUB_TOKEN: "github_pat_dummy_for_tests", ANTHROPIC_API_KEY: "sk-ant-dummy-for-tests", CONTEXT: "dev",
+  const fullEnv = { GITHUB_TOKEN: "github_" + "pat_dummy_for_tests", ANTHROPIC_API_KEY: "sk-" + "ant-dummy-for-tests", CONTEXT: "dev",
     DEV_GITHUB_API_URL: "http://127.0.0.1:9", ...(anthropicUrl ? { DEV_ANTHROPIC_BASE_URL: anthropicUrl } : {}), ...env };
   let t = nowMs ?? Date.parse("2026-12-08T10:00:00Z");
   return {

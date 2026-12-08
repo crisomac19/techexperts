@@ -64,7 +64,7 @@ test("happy path: one fast-forward commit with the stored content, the trailer, 
   const commitBody = gh.calls.find((c) => c.path === "/git/commits" && c.method === "POST").body;
   assert.deepEqual(commitBody.parents, [before]);
   assert.match(commitBody.message, new RegExp(`^Update the plan\\n\\nProposed by agent orchestrator in the Agent Console; approved by owner\\.\\n\\nConsole-Proposal: ${p.id}\\nConsole-Proposal-SHA256: ${p.sha256}$`));
-  assert.ok(gh.calls.every((c) => c.auth === "Bearer github_pat_dummy_for_tests" && c.version === "2022-11-28"));
+  assert.ok(gh.calls.every((c) => c.auth === "Bearer github_" + "pat_dummy_for_tests" && c.version === "2022-11-28"));
   assert.deepEqual(gh.filesAtHead(), { "docs/plan.md": "new plan\n", "docs/other.md": "other\n", "docs/new.md": "hello\n" });
   const st = await createProposalStore(stores.proposals).status(p.id);
   assert.equal(st.data.status, "approved");

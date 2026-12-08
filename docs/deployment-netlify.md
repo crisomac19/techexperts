@@ -93,6 +93,8 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `ANTHROPIC_API_KEY` | **yes** | console agent calls | **a different key** from the main site, with its own spend limit | unset | Planned |
 | `GITHUB_TOKEN` | **yes** | Approve (commits to `main`). Name per D28 | fine-grained PAT: one repository, Contents read and write, expiry 90 days or less; expiry date recorded | **unset**, so an Approve can never run from a preview | Planned |
 | `CONSOLE_ENABLED` | no | every console function returns 404 unless the value is `"true"` | unset until the owner's go-live step (checklist step 22), then `"true"` | unset | Planned (kill switch, A20) |
+| `CONSOLE_GITHUB_REPO` | no | optional; default `crisomac19/techexperts` (console reads and commits go to this repository) | Production context only | unset | Optional (`docs/api/console.md` §11) |
+| `CONSOLE_GITHUB_BRANCH` | no | optional; default `main` | Production context only | unset | Optional (`docs/api/console.md` §11) |
 | `CONSOLE_ADMIN_USER_IDS` | no, but integrity matters (only the owner changes it) | every console function except `GET /api/console/config`: the caller's `sub` must be in this list, in addition to `profiles.role = 'super_admin'` (owner decision 9, A33) | comma-separated `super_admin` user IDs (UUIDs); set after the account exists (checklist step 21a) | unset (previews are off, so no preview context needs it) | Adopted 2026-12-07. **Fail closed:** if unset or empty, every console function except the public config returns 403 |
 | `NETLIFY_BUILD_HOOK_URL` | **yes** | a manual rebuild, if wanted | optional | unset | Optional |
 | `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |

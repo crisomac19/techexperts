@@ -127,7 +127,7 @@ test("real exports: 404 when disabled, 404 on a foreign host (old permalink), 40
   }
 });
 
-test("config route: exactly { supabaseUrl, publishableKey }; sb_secret_ or a non-publishable key is 500; http only on loopback in dev; GET only", async () => {
+test("config route: exactly { supabaseUrl, publishableKey }; sb_" + "secret_ or a non-publishable key is 500; http only on loopback in dev; GET only", async () => {
   const fn = (await import(pathToFileURL(path.join(FN_DIR, "config.mjs")).href)).default;
   const get = (host = "console.example", method = "GET", headers = {}) => fn(new Request(`https://${host}/api/console/config`, { method, headers }), {});
   await withEnv({ ...BASE, CONSOLE_ENABLED: "true" }, async () => {
@@ -137,11 +137,11 @@ test("config route: exactly { supabaseUrl, publishableKey }; sb_secret_ or a non
     assert.deepEqual(await r.json(), { supabaseUrl: "https://abc.supabase.co", publishableKey: "sb_publishable_test_value" });
     assert.equal((await get("console.example", "POST", { origin: "https://console.example" })).status, 405);
   });
-  for (const env of [{ SUPABASE_PUBLISHABLE_KEY: "sb_secret_abc" }, { SUPABASE_PUBLISHABLE_KEY: "eyJhbGciOi.legacy.key" }, { SUPABASE_PUBLISHABLE_KEY: "" }, { SUPABASE_URL: "http://abc.supabase.co" }, { SUPABASE_URL: "http://127.0.0.1:54321" }]) {
+  for (const env of [{ SUPABASE_PUBLISHABLE_KEY: "sb_" + "secret_abc" }, { SUPABASE_PUBLISHABLE_KEY: "eyJhbGciOi.legacy.key" }, { SUPABASE_PUBLISHABLE_KEY: "" }, { SUPABASE_URL: "http://abc.supabase.co" }, { SUPABASE_URL: "http://127.0.0.1:54321" }]) {
     await withEnv({ ...BASE, CONSOLE_ENABLED: "true", ...env }, async () => {
       const r = await get();
       assert.equal(r.status, 500, JSON.stringify(env));
-      assert.ok(!(await r.text()).includes("sb_secret_"));
+      assert.ok(!(await r.text()).includes("sb_" + "secret_"));
     });
   }
   await withEnv({ ...BASE, CONSOLE_ENABLED: "true", CONTEXT: "dev", URL: "http://localhost:8888", SUPABASE_URL: "http://127.0.0.1:54321" }, async () => {
@@ -213,7 +213,7 @@ test("agents list: 13 agents, persona and personality from docs/agent-brains.md,
 // ---- dev override ignored in production --------------------------------------------------------------------------------
 test("dev overrides are ignored outside CONTEXT=dev: GitHub and Anthropic go to the real hosts with explicit key and logLevel warn", async () => {
   for (const CONTEXT of ["production", "deploy-preview", "branch-deploy", undefined]) {
-    const env = { CONTEXT, GITHUB_TOKEN: "github_pat_dummy", ANTHROPIC_API_KEY: "sk-ant-dummy", DEV_GITHUB_API_URL: "http://127.0.0.1:54332", DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54331", ANTHROPIC_BASE_URL: "http://evil.example" };
+    const env = { CONTEXT, GITHUB_TOKEN: "github_" + "pat_dummy", ANTHROPIC_API_KEY: "sk-" + "ant-dummy", DEV_GITHUB_API_URL: "http://127.0.0.1:54332", DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54331", ANTHROPIC_BASE_URL: "http://evil.example" };
     const { devBaseUrl } = createDevOverride({ env, log: () => {} });
     const g = githubSettings(env, devBaseUrl);
     assert.equal(g.value.api, "https://api.github.com", String(CONTEXT));
@@ -221,7 +221,7 @@ test("dev overrides are ignored outside CONTEXT=dev: GitHub and Anthropic go to 
     assert.equal(a.value.baseURL, "https://api.anthropic.com");
     const client = makeClaudeClient(a.value, { timeout: 1000, maxRetries: 0 });
     assert.equal(client.baseURL, "https://api.anthropic.com");
-    assert.equal(client.apiKey, "sk-ant-dummy");
+    assert.equal(client.apiKey, "sk-" + "ant-dummy");
     assert.equal(client.logLevel, "warn");
     const hosts = [];
     const gh = createGitHub({ ...g.value, fetchImpl: async (u) => { hosts.push(new URL(u).host); return new Response('{"object":{"sha":"' + "a".repeat(40) + '"}}'); } });
@@ -237,7 +237,7 @@ test("dev overrides are ignored outside CONTEXT=dev: GitHub and Anthropic go to 
 
 test("settings: GITHUB_TOKEN only (never CONSOLE_GITHUB_TOKEN); repo and branch default and validate; missing names, never values", () => {
   const d = () => undefined;
-  assert.deepEqual(githubSettings({ CONSOLE_GITHUB_TOKEN: "github_pat_x" }, d), { ok: false, missing: ["GITHUB_TOKEN"] });
+  assert.deepEqual(githubSettings({ CONSOLE_GITHUB_TOKEN: "github_" + "pat_x" }, d), { ok: false, missing: ["GITHUB_TOKEN"] });
   const ok = githubSettings({ GITHUB_TOKEN: "t" }, d).value;
   assert.deepEqual([ok.owner, ok.repo, ok.branch, ok.api], ["crisomac19", "techexperts", "main", "https://api.github.com"]);
   assert.equal(githubSettings({ GITHUB_TOKEN: "t", CONSOLE_GITHUB_REPO: "o/r", CONSOLE_GITHUB_BRANCH: "release/v1" }, d).value.branch, "release/v1");

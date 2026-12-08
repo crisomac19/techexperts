@@ -117,7 +117,7 @@ test("exactly one module under netlify/lib/console reads GITHUB_TOKEN (at most o
 test("nothing on the main site reads GITHUB_TOKEN (netlify/functions, site/, and netlify/lib outside console)", () => {
   const files = [
     ...walk(path.join(ROOT, "netlify/functions"), (n) => /\.(mjs|js)$/.test(n)),
-    ...walk(path.join(ROOT, "site"), (n) => SRC.test(n)),
+    ...walk(path.join(ROOT, "site"), (n) => /\.(mjs|js)$/.test(n)), // code only: guide HTML may name the variable in setup steps (a mention, not a read)
     ...walk(path.join(ROOT, "netlify/lib"), (n) => /\.(mjs|js)$/.test(n)).filter((f) => !rel(f).startsWith("netlify/lib/console/")),
   ];
   assert.deepEqual(files.filter((f) => readsGithubToken(fs.readFileSync(f, "utf8"))).map(rel), []);

@@ -11,9 +11,10 @@
 
 [functions]
   node_bundler = "esbuild"
-  # Console functions may read these from the repository at run time (paths relative to the base directory).
+  # Console functions read these from the deploy bundle (paths relative to the base directory), so an agent, skill, knowledge or CLAUDE.md change reaches the console on a console redeploy.
+  # No ignore line: every push to main builds this site, so those changes always redeploy (docs/api/console.md section 10).
   # Ines decides whether to read them locally or through the GitHub contents API instead (the fallback).
-  included_files = [".claude/agents/**", ".claude/skills/**", "knowledge/**", "docs/agent-brains.md"]
+  included_files = [".claude/agents/**", ".claude/skills/**", "knowledge/**", "docs/agent-brains.md", "CLAUDE.md"]
 
 [[headers]]
   for = "/*"

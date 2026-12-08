@@ -115,7 +115,7 @@ test("propose_change refusals reach the model as is_error and the page as refuse
     [{ title: "x", summary: "", files: [{ path: "site/app/a.js", action: "create", content: "x" }] }, /own area/],
     [{ title: "x", summary: "", files: [{ path: "docs/plan.md", action: "create", content: "x" }] }, /already exists/],
     [{ title: "x", summary: "", files: [{ path: "docs/nope.md", action: "update", content: "x" }] }, /does not exist/],
-    [{ title: "x", summary: "", files: [{ path: "docs/a.md", action: "create", content: "key sk-ant-123" }] }, /secret/],
+    [{ title: "x", summary: "", files: [{ path: "docs/a.md", action: "create", content: "key sk-" + "ant-123" }] }, /secret/],
     [{ title: "two\nlines", summary: "", files: [{ path: "docs/a.md", action: "create", content: "x" }] }, /one line/],
     [{ title: "x", summary: "", files: [{ path: "docs/a.md", action: "create", content: "x", id: "mine" }] }, /exactly path/],
     [{ title: "x", summary: "", id: "00000000-0000-4000-8000-000000000000", files: [] }, /exactly title/],
