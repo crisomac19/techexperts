@@ -3,7 +3,7 @@
 Rules this follows: A10, A12, A13, A32, A33, A53, review Q9 and Q11 (`docs/security/auth-and-console-review.md`), owner decision 7. The account is dedicated: it is used only on `https://<console-host>`, never on the main site, and it is not your household account. There is no sign-up screen on the console; you create the account in the Supabase dashboard.
 
 Before you start:
-- The console site is deployed with `CONSOLE_ENABLED=true`, and `/login/`, `/forgot/`, `/reset/` exist on `<console-host>`.
+- The console site is deployed with `CONSOLE_ENABLED=true`, and `/login/`, `/forgot/`, `/reset/` exist on `<console-host>`. **Order matters (Ines confirmed, 2026-12-08):** every console page, `/login/`, `/forgot/` and `/reset/` included, first loads `GET /api/console/config`, and that route answers 404 until `CONSOLE_ENABLED=true`. Until then each page shows "This page isn't available" and cannot send or open a reset. So the first password reset (Step 2 here, deployment step 22(b)) comes **after** `CONSOLE_ENABLED=true` (deployment step 22(a), only once Vera has lifted the console veto). Step 1 here is deployment step 21, Step 4b is 21a (it can be done before enabling: it only makes the console safer), Step 3 is 22(c) and Step 4 is 23 in `docs/deployment-netlify.md`. Enabling the console before the role and the allow-list exist is safe: every data route answers 403 until both are in place.
 - Production project: signing keys migrated (`signing-keys.md`), SMTP and templates done (`smtp-and-email-templates.md`), redirects set (`supabase-providers-and-redirects.md`), `https://<console-host>/reset/` on the allow-list.
 - Ada's migrations (`profiles`, signup trigger, role lock, `session_is_live`) are applied and reviewed.
 - A browser profile you use only for the console, a password manager entry for it, and two authenticator apps on two devices (for example your phone and a tablet, or two different apps).
@@ -22,7 +22,7 @@ The project still allows sign-up through the API for anyone (it is shared with t
 
 This proves the mailbox and that a reset link lands on the console, not on the main site.
 
-1. Open `https://<console-host>/forgot/` and enter the dedicated address.
+1. Open `https://<console-host>/forgot/` and enter the dedicated address. If the page says "This page isn't available", `CONSOLE_ENABLED=true` is not live yet (see "Before you start"): stop and enable it first. The same screen can also mean the wrong host, so check the address.
 2. Open the email. **Read the link before you click it.** It must start `https://<console-host>/reset/?token_hash=`. If it starts with `<main-host>` or anything else, stop: the template still uses `{{ .SiteURL }}` (`smtp-and-email-templates.md` section C). Do not click it, because that would create the admin's session on the main origin.
 3. Click it. The page checks the link, and since no authenticator exists yet it goes straight to "new password". Set a new long random password and save it in the password manager. The page then ends other sessions and sends you to log in.
 4. Check the main site: open `https://<main-host>/app/` in the same browser. You must be signed out. The dedicated account must have no session there.

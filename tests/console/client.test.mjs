@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
-const R = "/home/user/techexperts";
+const R = new URL("../..", import.meta.url).pathname.replace(/\/$/, ""); // repo root (was an absolute path when moved here)
 const { diffLines, foldUnchanged, fileView, parseCanonical, sha256Hex, splitLines } = await import(`${R}/console-site/js/console/diff.mjs`);
 const { ndjson, splitCodeBlocks, toHistory } = await import(`${R}/console-site/js/console/stream.mjs`);
 const { denial } = await import(`${R}/console-site/js/console/api.mjs`);
