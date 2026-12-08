@@ -45,6 +45,19 @@ function start() {
   const resetGoogle = () => { google.removeAttribute("aria-busy"); google.removeAttribute("aria-disabled"); googleLabel.textContent = "Continue with Google"; };
   window.addEventListener("pageshow", (e) => { if (e.persisted) resetGoogle(); }); // Back from Google must not leave "Opening Google…"
 
+  // "Send it again": the answer is the same whether or not the address has an account.
+  const resendBtn = $("#resend-confirm"), resendStatus = $("#resend-status");
+  resendBtn.addEventListener("click", async () => {
+    if (resendBtn.getAttribute("aria-disabled") === "true") return;
+    resendStatus.textContent = "";
+    if (!validate([emailCheck(email)])) return;
+    if (!isOnline()) { resendStatus.textContent = "You're offline. Connect and try again."; return; }
+    resendBtn.setAttribute("aria-disabled", "true");
+    const r = await auth.resendConfirmation({ email: email.value.trim() });
+    resendBtn.removeAttribute("aria-disabled");
+    setTimeout(() => { resendStatus.textContent = r.status === "failed" ? "Couldn't send. Try again in a moment." : "If that address still needs confirming, we sent a new link."; }, 50);
+  });
+
   google.addEventListener("click", async () => {
     if (isBusy(google)) return;
     if (!isOnline()) { announce("You're offline. Connect and try again."); return; } // the offline banner is already showing
@@ -67,7 +80,8 @@ function start() {
     clearTimeout(slow);
     if (r.status === "signed_in") { location.assign(next); return; }
     setBusy(submit, false);
-    showAlert("That email and password don't match. Check them and try again, or reset your password.", { href: "/app/forgot/", text: "Reset password" });
+    if (r.status === "rate_limited") showAlert(r.message);
+    else showAlert("That email and password don't match. Check them and try again, or reset your password.", { href: "/app/forgot/", text: "Reset password" });
     password.focus();
   });
 }

@@ -1,7 +1,6 @@
 // Console endpoint handlers. Each runs only after the guard passed (requireConsoleAdmin in netlify/functions-console/*).
 // handleX(req, ctx, deps) takes its dependencies explicitly so tests inject stubs; the functions pass liveDeps().
 // ctx.user = { id, role } from the guard. Responses only through respond.mjs (A50).
-import { randomUUID } from "node:crypto";
 import { json, stream, error, methodNotAllowed, badRequest, notFound, serverError, readCappedText } from "./respond.mjs";
 import { publicAgent, buildSystem } from "./agents.mjs";
 import { githubSettings, anthropicSettings } from "./settings.mjs";
@@ -270,4 +269,3 @@ export async function handleReject(req, ctx, deps) {
   return json(r.body, r.status);
 }
 
-export const newUuid = randomUUID;

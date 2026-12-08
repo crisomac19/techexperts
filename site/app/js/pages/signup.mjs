@@ -18,7 +18,7 @@ if (auth) {
 function start(next) {
   const email = $("#email"), password = $("#password"), form = $("#signup-form"), submit = form.querySelector("button[type=submit]");
   const google = $("[data-action='google']"), googleLabel = google.querySelector(".btn-google__label");
-  let held = null; // email and password stay in memory only, for "Resend email"
+  let sentTo = ""; // only the email is kept (for "Resend email"); the password is cleared the moment the form is sent
 
   email.value = takeCarriedEmail();
   [email, password].forEach((i) => i.addEventListener("input", () => clearFieldError(i)));
@@ -38,7 +38,7 @@ function start(next) {
 
   const showSent = () => {
     $("#view-form").hidden = true; $("#view-sent").hidden = false;
-    $("#sent-email").textContent = held.email;
+    $("#sent-email").textContent = sentTo;
     enterScreen("Check your email");
   };
 
@@ -52,21 +52,21 @@ function start(next) {
     auth.rememberNext(next);
     const r = await auth.signUp({ email: email.value.trim(), password: password.value });
     setBusy(submit, false);
-    if (r.status === "check_your_email") { held = { email: email.value.trim(), password: password.value }; password.value = ""; showSent(); return; }
+    if (r.status === "check_your_email") { sentTo = email.value.trim(); password.value = ""; showSent(); return; }
     showAlert("Couldn't create your account. Try again in a moment.");
   });
 
   const resend = $("#resend");
   resend.addEventListener("click", async () => {
-    if (resend.getAttribute("aria-disabled") === "true" || !held) return;
+    if (resend.getAttribute("aria-disabled") === "true" || !sentTo) return;
     if (!isOnline()) { $("#sent-status").textContent = "You're offline. Connect to send it again."; return; }
-    const r = await auth.signUp(held);
-    $("#sent-status").textContent = r.status === "check_your_email" ? "Sent again." : "Couldn't send. Try again in a moment.";
-    if (r.status === "check_your_email") cooldown(resend, "Resend email");
+    const r = await auth.resendConfirmation({ email: sentTo });
+    $("#sent-status").textContent = r.status === "sent" ? "Sent again." : "Couldn't send. Try again in a moment.";
+    if (r.status === "sent") cooldown(resend, "Resend email");
   });
   $("#different-email").addEventListener("click", () => {
-    email.value = held?.email ?? "";
-    held = null;
+    email.value = sentTo;
+    sentTo = "";
     $("#view-sent").hidden = true; $("#view-form").hidden = false;
     enterScreen("Create account");
   });

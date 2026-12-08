@@ -15,7 +15,7 @@ enterScreen(isEmailLink ? "Confirming your email" : "Logging you in");
 const auth = await boot();
 if (auth) {
   const r = await auth.handleCallback();
-  if (r.status === "signed_in") location.replace(r.next);
+  if (r.status === "signed_in") { if (isEmailLink) setFlash("email_confirmed"); location.replace(r.next); }
   else if (r.status === "nothing_to_do") location.replace("/app/login/");
   else if (!isEmailLink) { setFlash(cancelled ? "google_cancelled" : "google_failed"); location.replace("/app/login/"); }
   else {

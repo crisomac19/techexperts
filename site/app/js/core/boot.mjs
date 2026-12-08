@@ -17,5 +17,6 @@ export async function boot() {
   try { auth = await getAuth({ config: await resolveConfig() }); }
   catch (err) { showCantStart(err); return null; }
   auth.registerSignOutCleanup(clearDeviceData);
+  await auth.sweepAbandonedRecovery(); // a recovery session left behind by an abandoned reset is ended on the next page load
   return auth;
 }

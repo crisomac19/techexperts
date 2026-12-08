@@ -4,6 +4,8 @@ import { boot } from "../core/boot.mjs";
 import { h, icon, enterScreen } from "../core/dom.mjs";
 import { watchConnection } from "../core/connection.mjs";
 import { requireSession, watchSession, currentEmail, logOut } from "../core/session.mjs";
+import { takeFlash } from "../core/flash.mjs";
+import { toast } from "../core/toast.mjs";
 import { installKind, installContent, onInstallChange, runInstall } from "../core/install.mjs";
 
 const $ = (s) => document.querySelector(s);
@@ -55,5 +57,7 @@ if (auth && (await requireSession(auth))) {
     }
   });
   onInstallChange(() => { if (sheet.open && installKind() === "installed") sheet.close(); renderDevice(); });
+  const flash = takeFlash();
+  if (flash === "email_confirmed") toast("Your email is confirmed.");
   await render();
 }
