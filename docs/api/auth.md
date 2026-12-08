@@ -38,6 +38,7 @@ const auth = await getAuth();   // main site singleton: GET /api/public-config, 
 | `registerSignOutCleanup(fn)` | void | Juno: clear cached household data and the outbox. Also runs on `SIGNED_OUT` from another tab |
 | `onAuthChange(cb)` | the library's subscription | `cb(event, hasSession)`; keep it quick |
 | `getAccessToken()` | token or `null` | Only for `Authorization: Bearer`. UI-level: the server decides |
+| `hasStoredSession()` | boolean, synchronous | Existence only: compares storage key names with the library's own `storageKey` and never reads the token. `false` when the storage can't list keys. Use it for "was she logged in?" at cold start instead of hard-coding `sb-<project>-auth-token`. UI only |
 | `isSignedIn()` | boolean | UI only |
 | `getEmail()` / `getUserId()` | string, `""` when signed out | From the stored session; display and read filters only, never logged or stored |
 | `getMyRole()` | `"user"`, `"super_admin"` or `null` | A `select` on `profiles` with the caller's own token; to choose what to show, never as access control |

@@ -15,13 +15,8 @@ export async function clearDeviceData() {
   try { sessionStorage.removeItem("hl.carry.email"); } catch { /* blocked */ }
 }
 
-// Existence only, never the content: did this device hold a login before we asked? (supabase-js keeps it under sb-<project>-auth-token.)
-function hadStoredLogin() {
-  try { return Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k)); } catch { return false; }
-}
-
 export async function requireSession(auth) {
-  const had = hadStoredLogin();
+  const had = auth.hasStoredSession(); // asked before isSignedIn(), which may drop a dead session
   if (await auth.isSignedIn()) return true;
   if (had) setFlash("expired"); // a cold start with a dead session (refresh refused): S8, not a plain log in
   location.replace(loginUrl(location.pathname));

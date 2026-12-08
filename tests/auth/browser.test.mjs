@@ -359,3 +359,29 @@ test("signIn: only HTTP 429 is told apart (rate_limited); every other failure is
   const noStatus = fake(); noStatus.auth.signInWithPassword = async () => ({ data: null, error: { message: "Email not confirmed", code: "email_not_confirmed" } });
   assert.deepEqual(await flows.signIn({ supabase: noStatus, email: "a@b.co", password: "pw" }), generic, "unconfirmed looks like any other failure");
 });
+
+test("hasStoredSession: sync, existence only (key names, never getItem), uses the library's own storage key and storage", async () => {
+  const mem = new Map(); let reads = 0;
+  const st = { get length() { return mem.size; }, key: (i) => [...mem.keys()][i] ?? null, getItem: (k) => { reads += 1; return mem.get(k) ?? null; }, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) };
+  for (const storageKey of [undefined, "hl-console"]) {
+    mem.clear();
+    const client = await createAuthClient({ config: { supabaseUrl: "https://abcd.supabase.co", publishableKey: PUB }, storage: st, storageKey });
+    const auth = createAuth({ supabase: client, origin: ORIGIN });
+    assert.equal(auth.hasStoredSession(), false);
+    mem.set("sb-other-auth-token", "x"); mem.set("hl.flash", "x");
+    assert.equal(auth.hasStoredSession(), false, "another key, even one that looks like a login, does not count");
+    mem.set(client.auth.storageKey, "SECRET-TOKEN-VALUE");
+    await new Promise((r) => setTimeout(r, 20)); // let the library's own start-up reads finish first
+    const before = reads;
+    const r = auth.hasStoredSession();
+    assert.equal(r, true); assert.equal(typeof r, "boolean");
+    assert.equal(reads - before, 0, "the value is never read");
+    mem.delete(client.auth.storageKey);
+    assert.equal(auth.hasStoredSession(), false);
+    await client.auth.stopAutoRefresh();
+  }
+  assert.equal(client0().hasStoredSession(), false, "storage without key() and length: false, no throw");
+  function client0() { return createAuth({ supabase: { auth: { storageKey: "k", storage: { getItem: () => "x" }, onAuthStateChange() {} } }, origin: ORIGIN }); }
+  const throwing = createAuth({ supabase: { auth: { storageKey: "k", get storage() { throw new Error("blocked"); }, onAuthStateChange() {} } }, origin: ORIGIN });
+  assert.equal(throwing.hasStoredSession(), false);
+});

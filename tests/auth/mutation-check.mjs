@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const CORE = "netlify/lib/auth/guard-core.mjs", DEV = "netlify/lib/auth/dev-override.mjs", FLOWS = "site/app/js/auth/flows.js";
+const CORE = "netlify/lib/auth/guard-core.mjs", DEV = "netlify/lib/auth/dev-override.mjs", FLOWS = "site/app/js/auth/flows.js", INDEX = "site/app/js/auth/index.js";
 const M = (name, file, find, replace) => ({ name, file, find, replace });
 export const MUTATIONS = [
   M("A54: Sec-Fetch-Site ignored", CORE, "const fetchSiteOk = (req) => {", "const fetchSiteOk = (req) => { return true;"),
@@ -80,6 +80,10 @@ export const MUTATIONS = [
   { ...M("signIn: provider message leaks", FLOWS, 'return error ? { status: "failed", message: GENERIC_SIGN_IN_ERROR } : { status: "signed_in" };\n}\n\n// "Send', 'return error ? { status: "failed", message: error.message } : { status: "signed_in" };\n}\n\n// "Send'), browser: true },
   { ...M("resend: provider error surfaces", FLOWS, 'options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });\n  return error ? { status: "failed" } : { status: "sent" }', 'options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });\n  return error ? { status: "failed", message: error.message } : { status: "sent" }'), browser: true },
   { ...M("resend: no redirect", FLOWS, 'auth.resend({ type: "signup", email: e, options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } })', 'auth.resend({ type: "signup", email: e })'), browser: true },
+  { ...M("hasStoredSession: always true", INDEX, "if (!st || !key || typeof st.key", "return true; if (!st || !key || typeof st.key"), browser: true },
+  { ...M("hasStoredSession: reads the value", INDEX, "if (st.key(i) === key) return true;", "if (st.getItem(key) !== null) return true;"), browser: true },
+  { ...M("hasStoredSession: any sb- key counts", INDEX, "if (st.key(i) === key) return true;", 'if (String(st.key(i)).startsWith("sb-")) return true;'), browser: true },
+  { ...M("hasStoredSession: wrong key name", INDEX, "const st = supabase.auth.storage, key = supabase.auth.storageKey;", 'const st = supabase.auth.storage, key = "sb-auth-token";'), browser: true },
 ];
 const TESTS = ["guard.test.mjs", "guard-extra.test.mjs", "real-supabase-js.test.mjs", "guard-static.test.mjs", "guard-runtime.test.mjs"].map((f) => `tests/auth/${f}`);
 const only = process.argv[2];
