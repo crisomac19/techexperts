@@ -1,6 +1,6 @@
 # 03 · Architecture: static Netlify site + Netlify Functions + Supabase Auth
 
-Research date: December 2026. Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
+Research date: December 2026. Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
 
 ## 1. Decisions
 
@@ -71,7 +71,7 @@ The build plan says keys are "called from an Edge Function" (Supabase Edge Funct
        ├─ publicRoute: GET /api/console/config (Supabase URL + publishable key only)
        ├─ agents, chat (streaming ≤60 s), run (background ≤15 min), jobs, proposals, approve, reject
        ├─ Netlify Blobs (console site): jobs, proposals, counters, audit log (incl. MFA factor changes)
-       └─ ──► Claude API (key B, own spend limit) · GitHub REST (Approve only, CONSOLE_GITHUB_TOKEN)
+       └─ ──► Claude API (key B, own spend limit) · GitHub REST (Approve only, GITHUB_TOKEN, D28)
 
  Inside Supabase (production project; previews and localhost use a second, test-only project):
    Cron (pg_cron) ─► security definer SQL claims due reminders ─► pg_net POST https://<main-host>/api/hooks/reminders
@@ -86,7 +86,7 @@ Credentials on each arrow:
 - Functions to Supabase: publishable key plus the same user JWT. No Supabase secret key exists.
 - Supabase Cron to main-site Functions: an HMAC-SHA256 signature over timestamp plus body, with a 32-byte key held in Vault and in one main-site env var (rejected if older than 5 minutes; idempotent by reminder id; the target URL is fixed to the main host).
 - Stripe to main-site Functions: Stripe's webhook signature.
-- Functions to third parties: each provider's key from that site's env vars. Each site has its own `ANTHROPIC_API_KEY`; only the console site has `CONSOLE_GITHUB_TOKEN`.
+- Functions to third parties: each provider's key from that site's env vars. Each site has its own `ANTHROPIC_API_KEY`; only the console site has `GITHUB_TOKEN` (D28).
 
 ## 3. Netlify facts this design depends on
 
@@ -115,8 +115,10 @@ Consequences:
 ```
 site/
   index.html, assets/…          landing page (exists)
+  how-it-works/ resources/ guide/   v1 info pages, linked from header and footer (D24; mobile-pwa-expert, D27)
   app/                          PWA
     index.html  manifest.webmanifest  sw.js  icons/
+    js/core/                    boot code; register-sw.mjs holds the only serviceWorker.register call; whole folder never console-writable (A52, ADR 0003 §7)
     js/auth/                    sign up, log in, log out, reset, Google, session (supabase-auth-engineer)
     js/data/                    data access (data-auth-engineer)
     js/  (router.js, api.js, board.js, job.js, camera.js, push.js, pros.js)
@@ -133,19 +135,21 @@ netlify/
   functions/                    main-site functions, one file per endpoint (chat.mjs exists); no console code
   functions-console/            console functions (console-*.mjs), bundled only by the console site
   lib/                          shared server code (system-prompt.mjs exists)
-    auth/                       guards: requireUser, requireConsoleAdmin, publicRoute, requireMachine (supabase-auth-engineer)
+    auth/                       guards: requireUser, requireConsoleAdmin, publicRoute, requireMachine; dev-override.mjs: devBaseUrl(), supabaseUrl() (supabase-auth-engineer; D26, ADR 0003 §2)
     console/                    console helpers, incl. the response-header helper (agent-console-engineer)
 supabase/
   migrations/                   SQL owned by data-auth-engineer
   tests/                        RLS tests
 tests/                          Playwright e2e + axe (see 05)
+  mocks/                        local Supabase (127.0.0.1:54321), Anthropic (:54331), GitHub (:54332) mocks; test-only, never imported by site/, console-site/ or netlify/ (D26, D27, ADR 0003 §4)
+  local/                        local runner: scratch copy, CSP placeholder swap, one site at a time on localhost:8888 (D26, D27, ADR 0003 §5–6)
 .claude/agents/                 agent definitions
 docs/adr/                       architecture decision records
 ```
 
 `netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake, and the main `netlify.toml` no longer has a `/console/*` header block (removed by netlify-engineer, review §18 D5): with no console files on the main site, nothing there needs console headers, and `/console/` is a plain 404.
 
-Never console-writable (A52, ADR 0002 Amendment 4): `site/app/sw.js`, every `vendor/` folder under `site/`, and the one file that calls `navigator.serviceWorker.register` (in `site/app/js/auth/**` or a denied `site/app/js/core/**`, mobile-pwa-expert's choice). The console refuses any proposed `site/` file containing `serviceWorker.register` or `importScripts(`. Full list: [04](04-agent-console.md) §7.2–7.3.
+Never console-writable (A52, ADR 0002 Amendment 4): `site/app/sw.js`, every `vendor/` folder under `site/`, and the whole folder `site/app/js/core/**`, which holds the app's only `navigator.serviceWorker.register` call in `site/app/js/core/register-sw.mjs` (decided in [ADR 0003](adr/0003-v1-scope-local-mocks.md) §7, A52b). The console refuses any proposed `site/` file containing `serviceWorker.register` or `importScripts(`. Full list: [04](04-agent-console.md) §7.2–7.3.
 
 ## 5. Public configuration without a build step
 
@@ -176,7 +180,7 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`) | no (public) | yes | yes | public-config / console config, `netlify/lib/auth/`, every function that queries as the user |
 | `ANTHROPIC_API_KEY` | yes | yes: key A, its own spend limit | yes: key B, a **different** key and spend limit | `/api/chat` / console chat and run |
 | `CONSOLE_ENABLED` | no | — (unset) | `"true"` | every console function returns 404 without it |
-| `CONSOLE_GITHUB_TOKEN` | yes | — (**never**) | yes | Approve (D7) |
+| `GITHUB_TOKEN` (was `CONSOLE_GITHUB_TOKEN`; renamed by the owner, D28) | yes | — (**never**) | yes, Production context only | Approve (D7, D28). Code reads `GITHUB_TOKEN` only, never both names |
 | `NETLIFY_BUILD_HOOK_URL` | yes | — | optional | console redeploy button (see 04) |
 | `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | — (**never**) | **required**, Production context only: comma-separated `super_admin` UUIDs (A33, owner round 2). **Unset or empty fails closed:** no console function except the config route lets anyone through. A change needs a redeploy, so demoting in SQL stays the fastest stop | `requireConsoleAdmin` (after the role) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes, narrow; 32 random bytes (64 hex chars) | yes (ADR 0002 §9 row a, accepted) | — | `/api/hooks/reminders`: verifies the HMAC-SHA256 signature over body + timestamp; the same key sits in Supabase Vault. One secret per purpose |
@@ -189,11 +193,15 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | no / yes | optional | — | photo transforms |
 | `NPM_FLAGS` = `--ignore-scripts` | no | yes | yes | blocks install scripts in builds (A48) |
 | `SENTRY_DSN`, `POSTHOG_KEY` | no (public by design) | yes | server-side only if wanted; **no browser scripts** on the console (review A14) | monitoring |
+| `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` | no | — (**never** in Netlify, any context) | — (**never** in Netlify, any context) | local runs only, in the scratch copy's `.env`. Read only through `devBaseUrl()`, which ignores them unless `CONTEXT === "dev"` and the host is `127.0.0.1` or `localhost` (D26, ADR 0003 §2). There is no `DEV_SUPABASE_URL`: local runs set `SUPABASE_URL` itself, accepted as `http:` only under the same two gates |
 
 Rule: a provider key goes only on the site whose functions call that provider. The console site holds only Supabase public values, its own Claude key, the GitHub token and console flags.
 
+Local runs (D26, [ADR 0003](adr/0003-v1-scope-local-mocks.md) §4–6): dummy values only for `ANTHROPIC_API_KEY`, `GITHUB_TOKEN` and `SUPABASE_PUBLISHABLE_KEY`, written to the scratch copy's `.env`, never to a committed file; `SUPABASE_URL=http://127.0.0.1:54321`. `SUPABASE_URL` that is not `https:` makes every reader of it answer 500 outside `CONTEXT=dev` (read through `supabaseUrl()`).
+
 Must never be set on either site (review V4):
 - `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_SECRET_KEY` or any `sb_secret_…` value; the project has no secret keys;
+- `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, `ANTHROPIC_CONFIG_DIR`, or any `DEV_*` variable: the SDK reads the first four on its own if a client is built without explicit options; every client passes `apiKey` and `baseURL` explicitly, so these are a second line of defence (D26, ADR 0003 §3);
 - the legacy JWT secret, or any imported signing key;
 - any secret value in a Deploy Previews or Branch deploys context.
 
@@ -298,7 +306,7 @@ This replaces the earlier `reminders-tick` Netlify scheduled function, which nee
 3. It fetches `GET /api/console/config`, then calls `GET /api/console/agents`. On 200 it shows the UI. On 401/403 it shows the same "not available" screen; 403 `mfa_required` sends the owner to the challenge.
 4. Every `/api/console/*` request runs `requireConsoleAdmin(handler)`: agents, chat, run, jobs, proposals, approve and reject. After 12 hours from sign-in the owner signs in again; after 30 idle minutes the page signs itself out.
 5. Approve (`requireConsoleAdmin(handler, { approve: true })`): the console runs a fresh TOTP challenge, sends the new token and the hash of the proposal it showed, and the function re-checks everything (TOTP ≤ 5 min, `getUser`, hash match) before following [04](04-agent-console.md) §6: allow-list, content checks, one fast-forward commit to `main` (D6).
-6. Emergency, fastest first (A21): set the role back to `user` in SQL (next request refused); revoke `CONSOLE_GITHUB_TOKEN` at GitHub; unset `CONSOLE_ENABLED` and redeploy, then delete or lock old console deploys (their permalinks already get 404 from the host check, A46).
+6. Emergency, fastest first (A21): set the role back to `user` in SQL (next request refused); revoke `GITHUB_TOKEN` at GitHub (D28); unset `CONSOLE_ENABLED` and redeploy, then delete or lock old console deploys (their permalinks already get 404 from the host check, A46).
 
 **Payments (Phase 3, test mode first; still an open owner decision).** Stripe Connect. Connect's platform pricing is either **"Stripe handles pricing"** (no Connect fees for the platform) or **"You handle pricing"**, at **0.25% + 25¢ per payout** ([Stripe Connect pricing](https://stripe.com/connect/pricing)). Card processing fees are separate ([Stripe pricing](https://stripe.com/pricing)). Webhooks (`/api/stripe-webhook`) verify the signature with `STRIPE_WEBHOOK_SECRET`. How the webhook writes to Postgres without the secret key is ADR 0002 §9 row f (a single-purpose RPC with a header secret whose hash is in Vault), deferred until payments are decided.
 
@@ -375,4 +383,5 @@ Netlify, Supabase and Stripe pages linked inline above. Supabase Auth sources (J
 - Whether a `security definer` function can read `auth.sessions` and delete from `auth.users` on hosted Supabase.
 - The Google sign-in and PKCE round trip in an installed iOS Home Screen app (the console has no Google, so T-OAUTH-3 no longer applies to it).
 - Whether `mfa.verify()` on an `aal2` session refreshes the `totp` timestamp in `amr` (T-MFA-2), and the TOTP recovery path for the `super_admin` account.
+- Whether `CONTEXT` is `dev` inside functions under `netlify dev` (Netlify documents it for builds). If not, `devBaseUrl()` returns `undefined` and local runs fail closed (ADR 0003 Sources; Quinn's first local run).
 - The default Netlify Functions region, and the latency of the per-request role read from there to the Supabase region (the owner confirms both regions match).
