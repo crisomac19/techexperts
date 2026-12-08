@@ -4,7 +4,7 @@ import sys
 import tomllib
 import unittest
 
-from check_netlify_toml import check
+from check_netlify_toml import check, placeholder_warnings
 
 HERE = pathlib.Path(__file__).parent
 REPO_ROOT_TOML = HERE.parents[3] / "netlify.toml"
@@ -64,6 +64,33 @@ class CheckNetlifyToml(unittest.TestCase):
         cfg["headers"].append({"for": "/app/login/*", "values": {"Referrer-Policy": "no-referrer"}})
         self.assertTrue(any("/app/login/*: 'referrer-policy' is also set" in e for e in check(cfg)), "no other path gets the exception")
 
+    # --- /app/* CSP overlap (live root file) ---
+    def test_root_app_csp_overlap_is_allowed_only_with_the_exact_value(self):
+        self.assertEqual(check(self.load()), [])  # fixture sets the CSP on /* and /app/*
+        cfg = self.load()
+        self.rule(cfg, "/app/*")["values"]["Content-Security-Policy"] += "; img-src *"
+        self.assertTrue(any("/app/*: 'content-security-policy' is also set" in e for e in check(cfg)))
+        cfg = self.load()
+        cfg["headers"].append({"for": "/app/login/*", "values": {"Content-Security-Policy": "default-src 'self'"}})
+        self.assertTrue(any("/app/login/*: 'content-security-policy' is also set" in e for e in check(cfg)), "no other path gets it")
+
+    # --- placeholder warnings (ADR 0003): a warning, never a failure ---
+    def test_placeholders_warn_but_do_not_fail(self):
+        text = '# <main-host> in a comment is ignored\nx = "https://<project-ref>.supabase.co https://<main-host> https://<console-host>"'
+        warnings = placeholder_warnings(text)
+        self.assertEqual(len(warnings), 3)
+        self.assertTrue(all(w.startswith("WARNING:") for w in warnings))
+        self.assertEqual(placeholder_warnings("# <project-ref> only in a comment\nx = 1"), [])
+        self.assertEqual(placeholder_warnings('x = "https://abcdefghijkl.supabase.co"'), [])
+
+    def test_cli_warns_on_placeholders_and_still_exits_zero(self):
+        run = subprocess.run([sys.executable, str(HERE / "check_netlify_toml.py"), str(HERE / "netlify.toml")], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0)
+        lines = run.stdout.strip().splitlines()
+        self.assertEqual(lines[-1], "OK")
+        self.assertTrue(any("<project-ref>" in l and l.startswith("WARNING") for l in lines))
+        self.assertTrue(any("<main-host>" in l and l.startswith("WARNING") for l in lines))
+
     # --- console profile ---
     def test_console_profile_catches_weak_files(self):
         cfg = self.load("console-netlify.toml")
@@ -91,7 +118,7 @@ class CheckNetlifyToml(unittest.TestCase):
 
     def test_cli_profile_flag(self):
         run = lambda *a: subprocess.run([sys.executable, str(HERE / "check_netlify_toml.py"), *a], capture_output=True, text=True)
-        self.assertEqual(run(str(HERE / "netlify.toml")).stdout.strip(), "OK")
+        self.assertEqual(run(str(HERE / "netlify.toml")).stdout.strip().splitlines()[-1], "OK")
         self.assertEqual(run("--profile", "console", str(HERE / "console-netlify.toml")).stdout.strip(), "OK")
         self.assertEqual(run("--profile", "console", str(HERE / "netlify.toml")).returncode, 1)
 

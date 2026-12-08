@@ -11,6 +11,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT } from "../lib/system-prompt.mjs";
+import { devBaseUrl } from "../lib/auth/dev-override.mjs";
 
 const MODEL = "claude-opus-5-5";
 const MAX_TURNS = 20; // keep in sync with site/assets/js/chat.js
@@ -120,7 +121,11 @@ export default async (req) => {
   const problem = validate(body);
   if (problem) return json(400, { error: problem });
 
-  const client = new Anthropic();
+  // Explicit apiKey and baseURL (ADR 0003 section 3): the SDK's own ANTHROPIC_BASE_URL / AUTH_TOKEN / profile fallbacks never apply.
+  const client = new Anthropic({
+    apiKey: process.env.ANTHROPIC_API_KEY,
+    baseURL: devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com",
+  });
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({

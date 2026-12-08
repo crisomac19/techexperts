@@ -23,8 +23,14 @@ REQUIRED = {
 
 # The only same-header overlaps with "/*" that are allowed, each with its one permitted value (deployment 7.1 item 4, 7.2; Vera 17.4, 18.3).
 # Netlify's docs don't say how two matching rules combine; if two values merge, browsers apply the last valid token, which is no-referrer.
+# The /app/* CSP is the one other overlap: the root netlify.toml repeats the /* worker-src inside the full app CSP so /app/ carries the
+# same worker allow-list whichever rule wins. Only this exact value is accepted, so any edit to it must change this file too (and gets reviewed).
+APP_CSP = ("default-src 'self'; script-src 'self'; worker-src https://<main-host>/app/sw.js https://<main-host>/push/onesignal/OneSignalSDKWorker.js; "
+           "connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; font-src 'self'; manifest-src 'self'; object-src 'none'; "
+           "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 ALLOWED_OVERLAP = {
-    "root": {("/app/auth/callback/*", "referrer-policy"): "no-referrer", ("/app/reset/*", "referrer-policy"): "no-referrer"},
+    "root": {("/app/auth/callback/*", "referrer-policy"): "no-referrer", ("/app/reset/*", "referrer-policy"): "no-referrer",
+             ("/app/*", "content-security-policy"): APP_CSP},
     "console": {("/reset/", "referrer-policy"): "no-referrer"},
 }
 
@@ -47,6 +53,15 @@ def check_csp(csp, where):
     if any(src in ("*", "https:", "http:") or src.startswith("*.") or "://*." in src for src in connect):
         errors.append(f"{where}: connect-src must name exact hosts, never a wildcard or a bare scheme")
     return errors
+
+
+PLACEHOLDERS = ("<project-ref>", "<main-host>", "<console-host>")
+
+
+def placeholder_warnings(text):
+    """Warnings (never failures): committed files keep placeholders until the owner's real values go in (ADR 0003). Comment lines are ignored."""
+    body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    return [f"WARNING: placeholder {p} is still in the file; a production deploy needs the real value in a commit" for p in PLACEHOLDERS if p in body]
 
 
 def check(cfg, profile="root"):
@@ -108,8 +123,10 @@ def main(argv):
         profile = args[i + 1]
         del args[i:i + 2]
     with open(args[0], "rb") as f:
-        problems = check(tomllib.load(f), profile)
-    print("\n".join(problems) or "OK")
+        raw = f.read()
+    problems = check(tomllib.loads(raw.decode()), profile)
+    warnings = placeholder_warnings(raw.decode())
+    print("\n".join(problems + warnings + ([] if problems else ["OK"])))
     return 1 if problems else 0
 
 

@@ -1,0 +1,35 @@
+// GET /api/public-config (AU-11): the Supabase project URL and publishable key for the static app.
+// Both values are public by design. Public route: no token. The URL comes only from supabaseUrl() (ADR 0003 section 2),
+// the key only from SUPABASE_PUBLISHABLE_KEY. No other env var is read here. Never returns anything but these two fields.
+import { publicRoute } from "../lib/auth/index.mjs";
+import { supabaseUrl } from "../lib/auth/dev-override.mjs";
+
+const HEADERS = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+const json = (status, body, extra = {}) => new Response(JSON.stringify(body), { status, headers: { ...HEADERS, ...extra } });
+
+async function handler(req) {
+  if (req.method !== "GET") return json(405, { error: "method_not_allowed" }, { Allow: "GET" });
+
+  const url = supabaseUrl(); // https, or http only under CONTEXT=dev on loopback; else undefined
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!url) {
+    console.error("public-config: SUPABASE_URL is missing or not allowed."); // names only, never values
+    return json(500, { error: "server_error" });
+  }
+  if (typeof key !== "string" || !key.startsWith("sb_publishable_") || key.startsWith("sb_secret_") || key.startsWith("eyJ")) {
+    console.error("public-config: SUPABASE_PUBLISHABLE_KEY is missing or is not a sb_publishable_ key.");
+    return json(500, { error: "server_error" });
+  }
+  return json(200, { supabaseUrl: url, publishableKey: key });
+}
+
+export default publicRoute(handler);
+
+export const config = {
+  path: "/api/public-config",
+  rateLimit: { windowLimit: 60, windowSize: 60, aggregateBy: ["ip", "domain"] },
+};
