@@ -27,7 +27,7 @@ function card(a, { compact, active }) {
         id: pid,
         label: "Show prompt",
         openLabel: "Hide prompt",
-        panel: [
+        panel: () => [
           h("h3", `Instructions for ${persona}`),
           h("p.small.muted", `From .claude/agents/${a.name}.md, as of this deploy. Read-only.`),
           skills.length ? h("p.small", `${persona} also gets these skills and knowledge files when it answers: ${skills.join(", ")}`) : null,

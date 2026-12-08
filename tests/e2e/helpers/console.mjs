@@ -27,6 +27,7 @@ export async function enterCode(page, c = code(), steps) {
 
 /** Full sign-in as a seeded user that already has a verified authenticator (admin, oauthAdmin). */
 export async function consoleLogin(page, who = "admin") {
+  hydrated(page);
   await logInPassword(page, who);
   await enterCode(page);
   await expect(h1(page)).toHaveText(CONSOLE.agentsH1);
@@ -67,4 +68,16 @@ export async function readSetupKey(page) {
   const el = page.getByText(/^\s*(?:[A-Z2-7]{4}\s*){4,16}\s*$/).first();
   await expect(el).toBeVisible();
   return (await el.innerText()).replace(/\s/g, "");
+}
+
+/**
+ * Make page.goto wait for the page's module scripts to finish loading (network idle) before returning.
+ * The app's forms have no method attribute, so a click before the script binds submits the form natively
+ * (GET, credentials in the URL). Real people are slower than the script; tests are not. This also records
+ * that race as a product finding (see the Handoff), it is not hidden by the helper.
+ */
+export function hydrated(page) {
+  const go = page.goto.bind(page);
+  page.goto = async (url, opts) => { const r = await go(url, opts); await page.waitForLoadState("networkidle").catch(() => {}); return r; };
+  return page;
 }

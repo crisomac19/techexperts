@@ -89,11 +89,14 @@ export function logo() {
 
 /** A disclosure: button[aria-expanded] + panel. The label flips Show/Hide when labels.open is given. */
 export function disclosure({ label, openLabel, panel, id }) {
-  const panelEl = h("div.disclosure__panel", { id, hidden: true }, panel);
+  // panel may be a function: it is built on first open (agent prompts are long; nothing is in the page until asked for)
+  const panelEl = h("div.disclosure__panel", { id, hidden: true }, typeof panel === "function" ? null : panel);
+  let build = typeof panel === "function" ? panel : null;
   const text = h("span", label);
   const btn = h("button.disclosure__button", { type: "button", "aria-expanded": "false", "aria-controls": id }, text, icon("chevronDown"));
   btn.addEventListener("click", () => {
     const open = btn.getAttribute("aria-expanded") !== "true";
+    if (open && build) { append(panelEl, [build()]); build = null; }
     btn.setAttribute("aria-expanded", String(open));
     panelEl.hidden = !open;
     if (openLabel) text.textContent = open ? openLabel : label;

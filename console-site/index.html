@@ -43,7 +43,7 @@
         <p class="eyebrow">Step 2 of 2</p>
         <h1 class="auth__title" tabindex="-1">Add Hearthlist to your app</h1>
       </div>
-      <form id="setup-form" class="form" novalidate>
+      <form id="setup-form" class="form" method="post" action="" novalidate>
         <ol class="setup-steps" role="list">
           <li><p>Open your authenticator app and scan this code.</p><div class="qr" id="qr"></div></li>
           <li>
@@ -58,7 +58,7 @@
           <li><p>Enter the 6-digit code your app shows now.</p><div id="setup-code-slot"></div></li>
         </ol>
         <div id="setup2-alert" role="alert"></div>
-        <button type="submit" class="btn btn--primary" id="setup-verify">Verify and turn on</button>
+        <button type="submit" class="btn btn--primary" id="setup-verify" disabled>Verify and turn on</button>
       </form>
       <button type="button" class="link link--block" id="setup-back">Back</button>
     </section>
@@ -81,11 +81,11 @@
         <h1 class="auth__title" tabindex="-1">Enter your code</h1>
         <p class="auth__lede">Open your authenticator app and enter the 6-digit code for Hearthlist.</p>
       </div>
-      <form id="code-form" class="form" novalidate>
+      <form id="code-form" class="form" method="post" action="" novalidate>
         <div id="code-slot"></div>
         <p class="visually-hidden" id="code-status" role="status" aria-live="polite"></p>
         <div id="code-alert" role="alert"></div>
-        <button type="submit" class="btn btn--primary" id="code-submit">Verify</button>
+        <button type="submit" class="btn btn--primary" id="code-submit" disabled>Verify</button>
       </form>
       <div class="auth__links">
         <button type="button" class="link link--block" id="cant-get" aria-expanded="false" aria-controls="cant-note">Can't get a code?</button>

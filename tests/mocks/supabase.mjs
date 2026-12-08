@@ -317,6 +317,14 @@ export async function startSupabaseMock(opts = {}) {
       return sendJson(res, 200, signupJson(u));
     }
 
+    if (path === "/resend" && method === "POST") {
+      const body = await readJson(req);
+      const u = findByEmail(body.email);
+      // Same answer for every address (T-ENUM-1); only an unconfirmed password account is mailed.
+      if (body.type === "signup" && u && !u.email_confirmed_at && u.pwHash) queueEmail(u.email, "signup", body.redirect_to ?? url.searchParams.get("redirect_to") ?? body.options?.emailRedirectTo);
+      return sendJson(res, 200, {});
+    }
+
     if (path === "/recover" && method === "POST") {
       const body = await readJson(req);
       const u = findByEmail(body.email);
@@ -546,7 +554,7 @@ export async function startSupabaseMock(opts = {}) {
 
   server = await listen(async (req, res) => {
     const url = new URL(req.url, "http://127.0.0.1");
-    requestLog.push({ method: req.method, path: url.pathname, hasBearer: !!bearer(req), origin: req.headers.origin ?? null, at: iso() });
+    if (!url.pathname.startsWith("/__mock/")) requestLog.push({ method: req.method, path: url.pathname, hasBearer: !!bearer(req), origin: req.headers.origin ?? null, at: iso() });
     if (requestLog.length > 2000) requestLog.shift();
     if (url.pathname.startsWith("/__mock/")) return control(req, res, url, url.pathname.slice(7));
     if (url.pathname.startsWith("/auth/v1/")) return auth(req, res, url, url.pathname.slice(8));

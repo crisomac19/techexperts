@@ -10,14 +10,17 @@ const $ = (id) => document.getElementById(id);
 const VIEWS = ["view-loading", "view-setup1", "view-setup2", "view-setup3", "view-code"];
 function show(id, title) {
   for (const v of VIEWS) $(v).hidden = v !== id;
+  // One code field on the page at a time (a hidden second field would still answer to the same label).
+  if (id === "view-code") $("code-slot").append(code.field);
+  else if (id === "view-setup2") $("setup-code-slot").append(code.field);
+  else code.field.remove();
+  code.reset();
   if (title) { document.title = `${title} – Hearthlist`; focusTitle(null, $(id)); }
 }
 
 wireOffline($("offline"));
 const code = codeField("code");
-$("code-slot").append(code.field);
-const setupCode = codeField("setup-code");
-$("setup-code-slot").append(setupCode.field);
+const setupCode = code; // C3 step 2 and C4 share the one field
 
 let auth;
 try {

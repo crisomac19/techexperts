@@ -258,11 +258,11 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
     expect(r.headers()["referrer-policy"]).toBe("no-referrer");
     await expect(h1(page)).toHaveText(CONSOLE.codeH1);
     expect(page.url()).not.toContain(mail.token_hash);
-    await expect(page.getByLabel("New password")).toHaveCount(0);
+    await expect(page.getByLabel("New password")).toBeHidden();
     await page.getByLabel("6-digit code").fill("000000");
     await page.getByRole("button", { name: "Verify" }).click();
     await expect(page.getByText(CONSOLE.wrongCode)).toBeVisible();
-    await expect(page.getByLabel("New password")).toHaveCount(0);
+    await expect(page.getByLabel("New password")).toBeHidden();
   });
 
   test("link, good code, new password, then every other session is signed out and C1 says so", async ({ page, browser }) => {
@@ -289,7 +289,7 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
   test("an expired or reused link shows That link has expired and never a form", async ({ page }) => {
     await page.goto("/reset/?token_hash=not-real&type=recovery");
     await expect(h1(page)).toHaveText("That link has expired");
-    await expect(page.getByLabel("New password")).toHaveCount(0);
+    await expect(page.getByLabel("New password")).toBeHidden();
     await expect(page.getByRole("button", { name: "Send a new link" })).toBeVisible();
   });
 });

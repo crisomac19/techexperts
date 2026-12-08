@@ -8,12 +8,19 @@ import { MIN_PASSWORD_LENGTH } from "../auth/index.js";
 
 const $ = (id) => document.getElementById(id);
 wireOffline($("offline"));
-wirePasswordToggle($("toggle-password"), $("password"));
 const code = codeField("code");
 $("code-slot").append(code.field);
 
+// The new-password form is not in the document until a good code (or, with no authenticator, a good link): T-MFA-5.
+function mountForm() {
+  if ($("view-form")) return;
+  $("view-expired").before($("tpl-form").content.cloneNode(true));
+  wirePasswordToggle($("toggle-password"), $("password"));
+    $("reset-form").addEventListener("submit", savePassword);
+}
 function show(id, title) {
-  for (const s of ["view-loading", "view-code", "view-form", "view-expired"]) $(s).hidden = s !== id;
+  if (id === "view-form") mountForm();
+  for (const s of ["view-loading", "view-code", "view-form", "view-expired"]) if ($(s)) $(s).hidden = s !== id;
   document.title = `${title} – Hearthlist`;
   focusTitle(null, $(id));
 }
@@ -42,7 +49,6 @@ try {
 
 $("new-link").addEventListener("click", () => leave("/forgot/"));
 $("code-back").addEventListener("click", () => leave());
-$("leave").addEventListener("click", () => leave());
 $("cant-get").addEventListener("click", (ev) => {
   const note = $("cant-note"), open = note.hidden;
   note.textContent = COPY.cantGetCode;
@@ -68,7 +74,7 @@ $("code-form").addEventListener("submit", async (ev) => {
   finally { busy(btn, false); }
 });
 
-$("reset-form").addEventListener("submit", async (ev) => {
+async function savePassword(ev) {
   ev.preventDefault();
   const btn = $("submit"), pw = $("password");
   if (isBusy(btn)) return;
@@ -89,4 +95,4 @@ $("reset-form").addEventListener("submit", async (ev) => {
     goLogin("reset");
   } catch { alertIn($("form-alert"), "Couldn't save the password. Try again in a moment."); }
   finally { busy(btn, false); }
-});
+}

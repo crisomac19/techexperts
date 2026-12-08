@@ -90,14 +90,20 @@ function createChat(agent, ctx) {
     const note = h("p.stream-note", spinner(), `${p} is writing…`);
     const m = h("div.msg.msg--agent", h("p.msg__who", p), tools, body, note, extras);
     log.append(m);
-    let text = "", toolItems = [], textAtTool = 0;
+    let text = "", toolItems = [], textAtTool = 0, gap = false;
     return {
       m, extras,
       get text() { return text; },
-      append(t) { const b = atBottom(); text += t; body.textContent = text; follow(b); },
+      append(t) {
+        const b = atBottom();
+        if (gap && text && !text.endsWith("\n")) text += "\n\n"; // a new round after a tool call starts a new paragraph
+        gap = false;
+        text += t; body.textContent = text; follow(b);
+      },
       dropSinceTool() { text = text.slice(0, textAtTool); body.textContent = text; }, // handoff { aborted }: that round is streamed again
       tool(line) {
         textAtTool = text.length;
+        gap = true;
         toolItems.push(line);
         clear(tools);
         if (toolItems.length >= 3) tools.append(disclosure({ id: uid("tools"), label: `Looked at ${plural(toolItems.length, "file")}`, panel: h("div.tool-lines", toolItems) }));

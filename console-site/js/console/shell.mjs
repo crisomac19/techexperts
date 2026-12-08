@@ -149,7 +149,7 @@ export async function startConsole({ auth, api, agentsPayload, signOutTo }) {
     main.append(h("section.card.empty",
       h("h1.empty__title", { tabindex: "-1" }, title),
       h("p.empty__text", text),
-      h("a.btn.btn--primary", { href: "#/agents" }, label)));
+      h("button.btn.btn--primary", { type: "button", onclick: () => { window.location.hash = label === "Back to Proposals" ? "#/proposals" : "#/agents"; } }, label)));
     focusTitle(title, main);
   }
   ctx.notFound = notFound;

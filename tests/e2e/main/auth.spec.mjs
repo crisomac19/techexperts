@@ -3,11 +3,12 @@
 import { test, expect } from "@playwright/test";
 import { seed, ORIGIN } from "../helpers/env.mjs";
 import { resetMocks, emailsFor, supabaseRequests, killSession } from "../helpers/mock.mjs";
+import { hydrated } from "../helpers/console.mjs";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
 import { AUTH, SHELL } from "../helpers/copy.mjs";
 import { FAKE_SECRET_KEY, SB_SECRET_PREFIX } from "../helpers/secrets.mjs";
 
-test.beforeEach(async () => { await resetMocks(); });
+test.beforeEach(async ({ page }) => { hydrated(page); await resetMocks(); });
 
 const h1 = (page) => page.getByRole("heading", { level: 1 });
 async function fillLogin(page, email, password) {
@@ -18,6 +19,7 @@ async function logIn(page, who = "user", next) {
   await page.goto(`/app/login/${next ? `?next=${encodeURIComponent(next)}` : ""}`);
   await fillLogin(page, seed().users[who].email, seed().password);
   await page.getByRole("button", { name: "Log in" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/app/login/")); // a valid log in leaves the log in page
 }
 
 test.describe("deny: log in", () => {
@@ -161,7 +163,7 @@ test.describe("sign up", () => {
     await page.getByLabel("Email").fill("new@hearthlist.test");
     await page.getByLabel("Password", { exact: true }).fill("short");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText(AUTH.tooShort, { exact: true })).toBeVisible();
+    await expect(page.locator(".field__error").getByText(AUTH.tooShort, { exact: true })).toBeVisible();
     expect((await emailsFor("new@hearthlist.test")).length).toBe(0);
   });
 
@@ -179,7 +181,7 @@ test.describe("sign up", () => {
     expect((await emailsFor(seed().users.user.email)).length).toBe(0);
   });
 
-  test("an unconfirmed account cannot log in and is offered a resend", async ({ page }) => {
+  test("an unconfirmed account cannot log in, gets the neutral message, and Send it again is there", async ({ page }) => {
     await page.goto("/app/signup/");
     await page.getByLabel("Email").fill("new@hearthlist.test");
     await page.getByLabel("Password", { exact: true }).fill("a-long-enough-pass");
@@ -188,7 +190,9 @@ test.describe("sign up", () => {
     await page.goto("/app/login/");
     await fillLogin(page, "new@hearthlist.test", "a-long-enough-pass");
     await page.getByRole("button", { name: "Log in" }).click();
-    await expect(page.getByText(/Your email isn't confirmed yet/)).toBeVisible();
+    // Anti-enumeration: an unconfirmed account gets the same neutral message as a wrong password, never "not confirmed".
+    await expect(page.getByText(AUTH.wrongCreds)).toBeVisible();
+    await expect(page.getByText(/isn't confirmed|not confirmed|unconfirmed/i)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Send it again" })).toBeVisible();
   });
 
@@ -240,7 +244,7 @@ test.describe("sign up", () => {
     await expect(h1(page)).toHaveText(AUTH.checkEmail);
     const [mail] = await emailsFor("new@hearthlist.test");
     const other = await browser.newContext({ baseURL: ORIGIN, serviceWorkers: "block" }); // "Mail opened Safari": no shared storage
-    const p2 = await other.newPage();
+    const p2 = hydrated(await other.newPage());
     await p2.goto(`/app/auth/callback/?token_hash=${mail.token_hash}&type=email`);
     await expect(p2.getByRole("heading", { level: 1 })).not.toHaveText(AUTH.expiredLink);
     expect(p2.url()).not.toContain(mail.token_hash); // stripped from the address bar
@@ -262,7 +266,7 @@ test.describe("sign up", () => {
     await page.goto(`/app/auth/callback/?token_hash=${mail.token_hash}&type=email`);
     await page.goto(`/app/auth/callback/?token_hash=${mail.token_hash}&type=email`);
     await expect(h1(page)).toHaveText(AUTH.expiredLink);
-    await expect(page.getByRole("button", { name: "Send a new link" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Send a new link" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to log in" })).toBeVisible();
   });
 
@@ -290,8 +294,8 @@ test.describe("forgot and reset (token_hash link)", () => {
   test("a reset link with a bad token shows That link has expired and never the new-password form", async ({ page }) => {
     await page.goto("/app/reset/?token_hash=not-a-real-token&type=recovery");
     await expect(h1(page)).toHaveText(AUTH.expiredLink);
-    await expect(page.getByLabel("New password")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Send a new link" })).toBeVisible();
+    await expect(page.getByLabel("New password")).toBeHidden(); // the form may exist hidden; it is never shown
+    await expect(page.getByRole("link", { name: "Send a new link" })).toBeVisible();
   });
 
   test("a signup token cannot be used as a recovery link", async ({ page }) => {
@@ -324,7 +328,7 @@ test.describe("forgot and reset (token_hash link)", () => {
     await page.goto(`/app/reset/?token_hash=${mail.token_hash}&type=recovery`);
     await page.getByLabel("New password").fill("short");
     await page.getByRole("button", { name: "Save password" }).click();
-    await expect(page.getByText(AUTH.tooShort, { exact: true })).toBeVisible();
+    await expect(page.locator(".field__error").getByText(AUTH.tooShort, { exact: true })).toBeVisible();
     await page.getByLabel("New password").fill("a-brand-new-password-1");
     await page.getByRole("button", { name: "Save password" }).click();
     await expect(page.getByText(/Password updated\./)).toBeVisible(); // the password_updated flash on Home
@@ -332,7 +336,7 @@ test.describe("forgot and reset (token_hash link)", () => {
     await expect(page.getByText(/Password updated\./)).toHaveCount(0); // once only
     // the old password no longer works; the new one does
     const ctx = await page.context().browser().newContext({ baseURL: ORIGIN, serviceWorkers: "block" });
-    const p2 = await ctx.newPage();
+    const p2 = hydrated(await ctx.newPage());
     await p2.goto("/app/login/");
     await fillLogin(p2, seed().users.user.email, seed().password);
     await p2.getByRole("button", { name: "Log in" }).click();
@@ -401,7 +405,7 @@ test.describe("Google through the mock's PKCE", () => {
     await page.goto("/app/login/");
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await expect(h1(page)).toHaveText(SHELL.homeH1);
-    await page.getByRole("link", { name: "Account" }).click();
+    await page.getByRole("link", { name: "Account", exact: true }).click();
     await expect(page.getByRole("link", { name: /console|agents|admin/i })).toHaveCount(0);
   });
 });
@@ -422,7 +426,7 @@ test.describe("home, account and sign out", () => {
 
   test("Account shows the signed-in email, Log out, and no role, admin badge or console link", async ({ page }) => {
     await logIn(page, "user");
-    await page.getByRole("link", { name: "Account" }).click();
+    await page.getByRole("link", { name: "Account", exact: true }).click();
     await expect(h1(page)).toHaveText(SHELL.accountH1);
     await expect(h1(page)).toBeFocused();
     await expect(page.getByText(seed().users.user.email)).toBeVisible();
@@ -434,7 +438,7 @@ test.describe("home, account and sign out", () => {
 
   test("Log out ends the session: S4 says You're logged out, and /app/ then asks for log in again", async ({ page }) => {
     await logIn(page, "user");
-    await page.getByRole("link", { name: "Account" }).click();
+    await page.getByRole("link", { name: "Account", exact: true }).click();
     await page.getByRole("button", { name: "Log out" }).click();
     await expect(h1(page)).toHaveText(AUTH.loginH1);
     await expect(page.getByText(AUTH.loggedOut)).toBeVisible();
@@ -460,8 +464,9 @@ test.describe("home, account and sign out", () => {
     await killSession(sessionId);
     await page.reload();
     await expect(page.getByText("You've been logged out. Log in to pick up where you left off.")).toBeVisible();
-    await expect(page.getByLabel("Email")).toHaveValue(seed().users.user.email);
-    await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
+    // auth.md S8: the email is not prefilled (nothing safe to keep from a dead session) and focus is on Email.
+    await expect(page.getByLabel("Email")).toHaveValue("");
+    await expect(page.getByLabel("Email")).toBeFocused();
   });
 
   test("signed in people who open /app/login/ or /app/signup/ go straight to Home", async ({ page }) => {
@@ -486,7 +491,7 @@ test.describe("every auth and shell page passes axe", () => {
     await logIn(page, "user");
     await expect(h1(page)).toHaveText(SHELL.homeH1);
     await expectNoAxeViolations(page, "/app/");
-    await page.getByRole("link", { name: "Account" }).click();
+    await page.getByRole("link", { name: "Account", exact: true }).click();
     await expect(h1(page)).toHaveText(SHELL.accountH1);
     await expectNoAxeViolations(page, "/app/account/");
   });

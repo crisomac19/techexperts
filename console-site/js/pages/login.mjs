@@ -64,7 +64,7 @@ form.addEventListener("submit", async (ev) => {
     const r = await auth.signIn({ email: e, password: password.value });
     if (r.status === "signed_in") {
       ss.set(EMAIL_KEY, e);
-      location.replace(next);
+      location.assign(next); // keep C1 in history, so Back after a later log out lands on C1, not on a blank page
       return;
     }
     alertIn(alert, r.status === "rate_limited" ? COPY.tooMany : COPY.wrongCreds);

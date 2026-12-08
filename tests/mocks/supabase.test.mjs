@@ -367,3 +367,20 @@ test("browser access: a preflight is answered 204 with ACAO and the requested he
   const r = await fetch(`${mock.url}/auth/v1/settings`, { headers: { apikey: mock.publishableKey } });
   assert.equal(r.headers.get("access-control-allow-origin"), "*");
 });
+
+test("resend: an unconfirmed account gets a new sign-up mail; unknown and confirmed addresses get the same 200 and no mail; control calls are not logged", async () => {
+  await ctl("/__mock/reset");
+  const c = client();
+  await c.auth.signUp({ email: "late@hearthlist.test", password: "a-long-enough-pass" });
+  const answers = [];
+  for (const email of ["late@hearthlist.test", "nobody@hearthlist.test", "user@hearthlist.test"]) {
+    const { error } = await c.auth.resend({ type: "signup", email });
+    answers.push(error?.message ?? "ok");
+  }
+  assert.deepEqual(answers, ["ok", "ok", "ok"]);
+  const mails = await (await fetch(`${mock.url}/__mock/emails?to=late@hearthlist.test`)).json();
+  assert.equal(mails.length, 2);
+  assert.equal((await (await fetch(`${mock.url}/__mock/emails?to=nobody@hearthlist.test`)).json()).length, 0);
+  const log = await (await fetch(`${mock.url}/__mock/requests`)).json();
+  assert.equal(log.filter((r) => r.path.startsWith("/__mock/")).length, 0);
+});

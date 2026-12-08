@@ -19,7 +19,7 @@
       <div class="brand"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="logo__house" d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path class="logo__flame" d="M16 26c-3 0-5-2-5-4.6 0-2.6 2.6-4 3.4-6.4.6 1.8 1.6 2.4 2.4 3 .3-1 .4-2 .2-3 2.3 1.6 4 3.8 4 6.4 0 2.6-2 4.6-5 4.6z"/></svg><span class="brand__name">Hearthlist</span></div>
       <h1 class="auth__title" tabindex="-1">Log in</h1>
     </div>
-    <form id="login-form" class="form" novalidate>
+    <form id="login-form" class="form" method="post" action="" novalidate>
       <div class="field" id="email-field">
         <label class="field__label" for="email">Email</label>
         <div class="field__control"><input class="field__input" id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" aria-describedby="email-error"></div>
@@ -33,7 +33,7 @@
       <div class="auth__links"><a class="link link--block" id="forgot-link" href="/forgot/">Forgot password?</a></div>
       <p class="visually-hidden" id="form-status" role="status" aria-live="polite"></p>
       <div id="form-alert" role="alert"></div>
-      <button type="submit" class="btn btn--primary" id="submit">Log in</button>
+      <button type="submit" class="btn btn--primary" id="submit" disabled>Log in</button>
     </form>
   </div>
   <p class="auth__help">Locked out? See the owner runbook. [OWNER RUNBOOK LINK]</p>
