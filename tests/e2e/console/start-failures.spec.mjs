@@ -11,10 +11,10 @@ for (const [name, how] of [["offline", (r) => r.abort("internetdisconnected")], 
       await expect(page.getByText("This page isn't available")).toHaveCount(0);
     }
     await page.goto("/reset/?token_hash=abc&type=recovery");
-    await expect(page.getByRole("heading", { name: "Couldn't start" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hearthlist can't start right now" })).toBeVisible();
     await expect(page.getByText(MSG)).toBeVisible();
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Couldn't start" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hearthlist can't start right now" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await expectNoAxeViolations(page, "start failed");
     await page.unroute("**/api/console/config");

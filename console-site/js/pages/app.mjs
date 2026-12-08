@@ -1,6 +1,6 @@
 // The console page at the root of <console-host> (auth.md 11.2). An empty shell until GET /api/console/agents answers 200 (A12, A14):
 // before that it shows only the loading card, C3 (set up two-step verification), C4 (enter your code) or S9.
-import { startAuth, showS9, showStartFailed, isUnavailable, goLogin, currentRoute, primaryMethod, ss, EMAIL_KEY, clearDrafts } from "../console/session.mjs";
+import { startAuth, showS9, showStartFailed, isUnavailable, START_FAILED, START_OFFLINE, goLogin, currentRoute, primaryMethod, ss, EMAIL_KEY, clearDrafts } from "../console/session.mjs";
 import { COPY, alertIn, busy, isBusy, wireOffline, codeField, readCode } from "../console/forms.mjs";
 import { h, clear, focusTitle } from "../console/dom.mjs";
 import { createApi, DENIED } from "../console/api.mjs";
@@ -67,10 +67,10 @@ async function enter() {
   const card = document.querySelector(".auth__card");
   clear(card);
   card.append(
-    h("div.auth__header", h("h1.auth__title", { tabindex: "-1" }, "Couldn't start")),
+    h("div.auth__header", h("h1.auth__title", { tabindex: "-1" }, "Hearthlist can't start right now")),
     // A 5xx comes from the handler, so the guard already let a super_admin through: Wren's A1 error copy is safe here.
     // No answer at all (offline, network) says nothing about agents.
-    h("p", { role: "alert" }, r.offline || r.network ? COPY.offlineBanner : r.status >= 500 ? "Couldn't load the agents. Try again in a moment." : "Something isn't ready yet. Try again in a moment."),
+    h("p", { role: "alert" }, r.offline ? START_OFFLINE : r.network ? START_FAILED : r.status >= 500 ? "Couldn't load the agents. Try again in a moment." : "Something isn't ready yet. Try again in a moment."),
     h("button.btn.btn--primary", { type: "button", onclick: () => window.location.reload() }, "Try again"),
   );
   document.title = "Couldn't start – Hearthlist";

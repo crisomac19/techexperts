@@ -131,6 +131,9 @@ test("P2-13: Approve is aria-disabled (focusable), never disabled, and Reject is
   const src = fs.readFileSync(`${R}/console-site/js/console/proposals.mjs`, "utf8");
   assert.match(src, /const approveBtn = h\("button\.btn\.btn--primary", \{ type: "button", "aria-disabled": "true", "aria-describedby": captionId \}, "Approve"\)/);
   assert.doesNotMatch(src, /approveBtn\.disabled|rejectBtn\.(disabled|setAttribute\("aria-disabled")/);
+  // belt and braces: an added line with a hidden character keeps Approve gated whatever the fold count
+  assert.match(src, /const hiddenAdded = views\.some\(\(v\) => v\.lines\.some\(\(l\) => l\.op === "\+" && hasHidden\(l\.text\)\)\);/);
+  assert.match(src, /if \(left > 0 \|\| hiddenAdded\) approveBtn\.setAttribute\("aria-disabled", "true"\)/);
 });
 test("P2-14: bidi controls, zero-width, controls and tags become visible tokens; the text keeps everything else", () => {
   const listed = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];

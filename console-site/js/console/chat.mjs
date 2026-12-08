@@ -1,7 +1,7 @@
 // A2 Chat with one agent (agent-console.md section 5). Reads the NDJSON stream of POST /api/console/chat and, after a
 // `handoff`, follows the background run by polling GET /api/console/jobs/:id every 3 s (docs/api/console.md sections 3 and 4).
 // Chats live in this page's memory only ("Chats aren't saved"); the unsent draft is kept in this tab's sessionStorage (Q16).
-import { h, clear, icon, spinner, disclosure, focusTitle, uid, plural, clock } from "./dom.mjs";
+import { h, clear, icon, spinner, disclosure, focusTitle, uid, plural, clock, trackHeight } from "./dom.mjs";
 import { ndjson, splitCodeBlocks, toHistory, TERMINAL } from "./stream.mjs";
 import { ss, DRAFT_PREFIX, JOB_PREFIX } from "./session.mjs";
 import { personaOf } from "./agents.mjs";
@@ -48,6 +48,7 @@ function createChat(agent, ctx) {
       newChat),
     log, jump, status, composer);
 
+  trackHeight(composer, "--composer-h", { reattaches: true }); // this chat view is cached and shown again later
   box.value = ss.get(draftKey) ?? "";
   const grow = () => { box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight + 2, 156)}px`; };
   box.addEventListener("input", () => { ss.set(draftKey, box.value); setError(""); grow(); });

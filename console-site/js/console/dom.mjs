@@ -127,3 +127,21 @@ export function timeText(iso) {
 }
 export const clock = (d = new Date()) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace("AM", "a.m.").replace("PM", "p.m.");
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Keep a CSS length variable on <html> equal to an element's measured height (Sable P4 2b: the stylesheet's
+ * --decision-h and --composer-h stay as fallbacks). While `applies(el)` is false or the element is off the page,
+ * the variable is removed so the stylesheet value is used again. CSSOM only, so the CSP needs no 'unsafe-inline'.
+ * `reattaches`: keep watching after the element leaves the page (a cached chat comes back); otherwise stop then.
+ */
+export function trackHeight(el, name, { applies = () => true, reattaches = false } = {}) {
+  if (typeof ResizeObserver !== "function") return null;
+  const root = document.documentElement.style;
+  const ro = new ResizeObserver(() => {
+    if (!el.isConnected) { root.removeProperty(name); if (!reattaches) ro.disconnect(); return; }
+    const px = Math.ceil(el.getBoundingClientRect().height);
+    if (px > 0 && applies(el)) root.setProperty(name, `${px}px`); else root.removeProperty(name);
+  });
+  ro.observe(el);
+  return ro;
+}

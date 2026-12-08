@@ -2,8 +2,8 @@
 // (agent-console.md sections 6 and 7, auth.md 11.7; docs/api/console.md sections 5 to 8).
 // P2 parses the stored canonical text, draws the diff from that parsed object only, and hashes the same string. It never
 // re-fetches between drawing and hashing; Approve sends that hash.
-import { h, clear, icon, spinner, disclosure, focusTitle, uid, plural, timeText, vh } from "./dom.mjs";
-import { parseCanonical, fileView, foldUnchanged, sha256Hex, NEW_FILE_SHOWN, foldCount, createGate, gateCaption, splitHidden, hiddenLineCount } from "./diff.mjs";
+import { h, clear, icon, spinner, disclosure, focusTitle, uid, plural, timeText, vh, trackHeight } from "./dom.mjs";
+import { parseCanonical, fileView, foldUnchanged, sha256Hex, NEW_FILE_SHOWN, foldCount, createGate, gateCaption, splitHidden, hiddenLineCount, hasHidden } from "./diff.mjs";
 import { agentByName, personaOf } from "./agents.mjs";
 import { sheet } from "./sheet.mjs";
 import { codeField, readCode, busy, isBusy } from "./forms.mjs";
@@ -101,6 +101,9 @@ export async function renderReview(ctx, id) {
   drawReview(ctx, { id, proposal, hash, record: r.json });
 }
 
+// Placeholder until Wren words it (only reachable if the server's own refusal is bypassed).
+const HIDDEN_BLOCK = (persona) => `This proposal adds hidden characters, so it can't be approved. Ask ${persona} to send it again without them.`;
+
 function drawReview(ctx, { id, proposal, hash, record }) {
   const { main } = ctx;
   const persona = personaFor(ctx, proposal.agent);
@@ -112,6 +115,9 @@ function drawReview(ctx, { id, proposal, hash, record }) {
 
   // Approve waits until every folded part is open (Vera P2-13, flow 7.2). Reject is never gated.
   const gate = createGate(views.reduce((n, v) => n + foldCount(v), 0));
+  // Belt and braces (Vera P2-14): an added line with a hidden character keeps Approve gated for good. The server
+  // refuses such proposals already, so this only shows if that check is ever bypassed.
+  const hiddenAdded = views.some((v) => v.lines.some((l) => l.op === "+" && hasHidden(l.text)));
   const captionId = uid("decision-caption");
   const caption = h("p.decision__caption", { id: captionId }, gateCaption(null, nFiles)); // "Checking the diff…" until drawn
   const rejectBtn = h("button.btn.btn--secondary", { type: "button" }, "Reject");
@@ -143,6 +149,8 @@ function drawReview(ctx, { id, proposal, hash, record }) {
     h("aside.review__aside", { "aria-label": "Decision" }, decision));
   main.append(review, statusLive);
   updateGate(true); // the diff is drawn: the count is known
+  // The phone and tablet bar is fixed: its real height becomes --decision-h (the stylesheet value is the fallback).
+  trackHeight(decision, "--decision-h", { applies: (el) => getComputedStyle(el).position === "fixed" });
   focusTitle(`Proposal: ${proposal.title.slice(0, 60)}`, main);
 
   // Polite "{n} left." at most once a second; the last value wins. "Everything is open" is said once.
@@ -154,9 +162,10 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   }
   function updateGate(initial = false) {
     const left = gate.left();
-    caption.textContent = gateCaption(left, nFiles);
+    caption.textContent = hiddenAdded ? HIDDEN_BLOCK(persona) : gateCaption(left, nFiles);
     openNextBtn.hidden = left === 0;
-    if (left > 0) approveBtn.setAttribute("aria-disabled", "true"); else approveBtn.removeAttribute("aria-disabled");
+    if (left > 0 || hiddenAdded) approveBtn.setAttribute("aria-disabled", "true"); else approveBtn.removeAttribute("aria-disabled");
+    if (hiddenAdded) return;
     if (initial) return;
     if (left > 0) sayLeft(`${left} left.`);
     else if (!doneSaid) { doneSaid = true; sayLeft("Everything is open. You can approve."); }
@@ -219,7 +228,7 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   // ---------- Approve: C5 ----------
   approveBtn.addEventListener("click", () => {
     // aria-disabled, not disabled, so it stays focusable with its reason; a tap or Enter while gated goes to Open next
-    if (approveBtn.getAttribute("aria-disabled") === "true") { if (!openNextBtn.hidden) openNextBtn.focus(); return; }
+    if (approveBtn.getAttribute("aria-disabled") === "true") { if (!openNextBtn.hidden) openNextBtn.focus(); else announce(caption.textContent); return; }
     openApprove();
   });
   function openApprove() {
