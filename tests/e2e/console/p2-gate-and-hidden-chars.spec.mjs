@@ -82,8 +82,15 @@ test("P2-14: hidden characters show as chips in the diff (canonical text altered
   // belt and braces: added hidden characters keep Approve gated, with the reason as its description
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   await expect(approve).toHaveAttribute("aria-disabled", "true");
-  await expect(page.locator(`#${await approve.getAttribute("aria-describedby")}`)).toHaveText(/adds hidden characters, so it can't be approved/);
-  await approve.click({ force: true });
+  const GATE = "This proposal adds hidden characters, so Approve is off. They are marked \"Hidden character\" in the diff. Ask Wren to send a new one without them.";
+  await expect(page.locator(`#${await approve.getAttribute("aria-describedby")}`)).toHaveText(GATE);
+  await expect(page.getByRole("button", { name: "Open next" })).toBeHidden(); // nothing to open while the gate shows
+  await expect(page.getByRole("button", { name: "Reject" })).not.toHaveAttribute("aria-disabled", "true"); // Reject stays enabled
+  await approve.click({ force: true }); // tapping announces the string politely and focuses the first chip
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: GATE })).toBeAttached({ timeout: 3000 });
+  await expect(page.locator(":focus")).toContainText("Hidden character");
+  await approve.focus(); await page.keyboard.press("Enter"); // the keyboard does the same
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expectNoAxeViolations(page, "P2 hidden");
 });
