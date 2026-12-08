@@ -120,7 +120,7 @@ function drawReview(ctx, { id, proposal, hash, record }) {
     h("div.decision__actions", rejectBtn, approveBtn),
     unopened);
   // A link, not a button, so "Approve" alone names one button on the page. It never changes the hash route.
-  const jump = h("a.link.link--block", { href: `#/proposals/${encodeURIComponent(id)}`, onclick: (e) => { e.preventDefault(); rejectBtn.focus(); } }, "Jump to Approve and Reject");
+  const jump = h("a.skip-link", { href: `#/proposals/${encodeURIComponent(id)}`, onclick: (e) => { e.preventDefault(); rejectBtn.focus(); } }, "Jump to Approve and Reject");
 
   const filesEl = h("div", views.map((v) => fileSection(v, () => { opened.add(v.path); updateUnopened(); })));
   const review = h("div.review",

@@ -16,8 +16,12 @@ export async function startConsole({ auth, api, agentsPayload, signOutTo }) {
   if (email) ss.set(EMAIL_KEY, email);
 
   // ---------- chrome ----------
-  const count = h("span.c-nav__count", { hidden: true });
-  const countWrap = h("span", { hidden: true }, vh(" ("), count, vh(")"));
+  const count = h("span.c-nav__count", { hidden: true, "aria-hidden": "true" });
+  // Name from content, "Proposals (2)": one visually hidden text node "(2)" for assistive tech, and the
+  // visible badge hidden from it. (Separate hidden "(" and ")" elements came out as "Proposals ( 2 )",
+  // and an aria-label would not match the visible text.)
+  const countSr = vh("");
+  const countWrap = h("span", { hidden: true }, countSr, count);
   const navAgents = h("a", { href: "#/agents" }, "Agents");
   const navProposals = h("a", { href: "#/proposals" }, "Proposals", countWrap);
   const logout = h("button.btn.btn--quiet.btn--auto", { type: "button" }, "Log out");
@@ -47,6 +51,7 @@ export async function startConsole({ auth, api, agentsPayload, signOutTo }) {
     pending = n;
     count.textContent = String(n);
     count.hidden = countWrap.hidden = !(n > 0);
+    countSr.textContent = `(${n})`;
   };
   async function refreshCount() {
     const r = await api.proposals();

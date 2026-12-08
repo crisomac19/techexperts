@@ -61,6 +61,7 @@ These stay in the committed files until the real values exist (guide Step 6c):
 
 - `<main-host>` and `<project-ref>` in the root `netlify.toml`. Write the host only, for example `your-site-name.netlify.app`; the file already has `https://`.
 - `<project-ref>` in `console-site/netlify.toml`: the part of the production Supabase URL before `.supabase.co`.
+- `<main-host>` in `console-site/index.html` (meta `hl-main-origin`) and `console-site/404.html` (the link back to the main site).
 
 Replace them in a commit, then check that no `<main-host>` or `<project-ref>` is left. `<console-host>` appears only in comments.
 

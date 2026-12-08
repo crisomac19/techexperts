@@ -36,6 +36,16 @@ export function createAuth({ supabase, origin = globalThis.location?.origin, loc
     // For display and for filtering reads by id (UI only; the server decides). Never log or store them.
     getEmail: async () => (await supabase.auth.getSession()).data.session?.user?.email ?? "",
     getUserId: async () => (await supabase.auth.getSession()).data.session?.user?.id ?? "",
+    // Sync, existence only: is there a stored login for this client? Compares key NAMES with the library's own storage key; never reads the token.
+    // False when the storage can't list its keys (the library's in-memory fallback). UI only: the server decides.
+    hasStoredSession: () => {
+      try {
+        const st = supabase.auth.storage, key = supabase.auth.storageKey;
+        if (!st || !key || typeof st.key !== "function" || !Number.isInteger(st.length)) return false;
+        for (let i = 0; i < st.length; i += 1) if (st.key(i) === key) return true;
+        return false;
+      } catch { return false; }
+    },
     isSignedIn: async () => Boolean((await supabase.auth.getSession()).data.session), // UI only
     // The caller's own role, read with their own token. For choosing what to show; a hidden button is not access control.
     getMyRole: async () => {
