@@ -55,7 +55,7 @@ export function announce(text) {
 // Each screen: set the title and move focus to the h1 (flow spec: no autofocus on inputs, it opens the keyboard).
 export function enterScreen(title, { focus = true } = {}) {
   document.title = `${title} – Hearthlist`;
-  const h1 = document.querySelector("h1");
+  const h1 = [...document.querySelectorAll("h1")].find((el) => !el.closest("[hidden]")); // a screen can hold several states; only one is shown
   if (focus && h1) { h1.setAttribute("tabindex", "-1"); h1.focus({ preventScroll: true }); }
 }
 

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>You're offline – Hearthlist</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1E33" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hearthlist">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/app/css/tokens.css">
+<link rel="stylesheet" href="/app/css/app.css">
+<script type="module" src="/app/js/pages/offline.mjs"></script>
+</head>
+<body class="app-shell">
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" class="auth screen">
+  <div class="auth__card">
+    <section class="stack">
+      <div class="auth__header">
+        <div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div>
+        <h1 class="auth__title" tabindex="-1">You're offline</h1>
+        <p class="auth__lede">Hearthlist needs a connection for this page. Connect and try again.</p>
+      </div>
+      <button type="button" class="btn btn--primary" data-action="reload">Try again</button>
+      <a class="link link--block" href="/app/">Go to Home</a>
+    </section>
+  </div>
+  <p class="auth__help">Need help? Email [HELP EMAIL]</p>
+</main>
+</body>
+</html>

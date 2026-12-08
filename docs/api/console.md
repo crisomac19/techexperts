@@ -1,0 +1,224 @@
+# Agent Console API  (owner: agent-console-engineer, Ines)
+
+Status: built and tested against in-process stubs (card W1-IS, 2026-12-08). Nothing here has run against real Supabase, Claude or GitHub. **The console is not live**: `CONSOLE_ENABLED` stays unset in production until security-expert lifts the veto (D13). Design source: [`docs/04-agent-console.md`](../04-agent-console.md) §2 to §8. Guard: [`docs/api/auth.md`](auth.md) §0.2 and §4.2 (Iris). If this note and `auth.md` disagree on the guard, `auth.md` wins.
+
+Host: every path is on `https://<console-host>` (the console's own Netlify site, D16; a free `*.netlify.app` name until the owner creates it, D30). Nothing here exists on `<main-host>`.
+
+## 0. Common to every endpoint
+
+**Auth.** `Authorization: Bearer <Supabase access token>` from the console's `sessionStorage` client. Every function except `GET /api/console/config` is `export default requireConsoleAdmin(handler)` (Approve: `{ approve: true }`). The guard answers before any handler code runs:
+
+| Status | Body | Meaning for the page |
+|---|---|---|
+| 404 | `{"error":"not_found"}` | console disabled, or wrong host (old deploy permalink). Also used by handlers for an unknown id |
+| 403 | `{"error":"forbidden"}` | foreign Origin or `Sec-Fetch-Site`, wrong role, not in `CONSOLE_ADMIN_USER_IDS`, Google sign-in |
+| 403 | `{"error":"forbidden","code":"mfa_required"}` | run the TOTP challenge |
+| 403 | `{"error":"forbidden","code":"session_too_old"}` | password sign-in over 12 h: sign in again |
+| 403 | `{"error":"forbidden","code":"fresh_mfa_required"}` | Approve only: TOTP older than 5 min |
+| 401 | `{"error":"unauthorized"}` | no, bad or dead session (sign in again) |
+| 500 | `{"error":"server_error"}` | misconfiguration (logged by variable name, never value) |
+
+**Headers on every response** (guard denials, handler JSON, the chat stream, the background 202, config): `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`, and no `Access-Control-*` header (A50, A18). One helper: `netlify/lib/console/respond.mjs`.
+
+**Handler errors** are `{"error":"<code>", ...}` with these codes: `bad_request` (400, may carry `message`), `method_not_allowed` (405, `Allow` header), `not_found` (404), `not_pending` (409, carries `status`), `hash_mismatch` (409), `stale` (409), `expired` (410), `policy_denied` (422, carries `message` and maybe `path`), `rate_limited` (429, `Retry-After` header), `server_error` (500), `github_error` (502), `github_busy` (503, `Retry-After` header).
+
+**Writes need** `Origin: https://<console-host>` (the browser sends it on `fetch`); the guard refuses anything else.
+
+## 1. `GET /api/console/config` (the one `publicRoute`)
+
+No token. `GET` only (405 otherwise). 404 unless host and `CONSOLE_ENABLED` pass.
+- 200 `{ "supabaseUrl": "https://<project-ref>.supabase.co", "publishableKey": "sb_publishable_..." }`, exactly these two keys.
+- 500 `server_error` if the URL fails `supabaseUrl()` (https only; http only on loopback in `CONTEXT=dev`) or the key is missing, does not start `sb_publishable_`, or starts `sb_secret_`.
+
+Reads `SUPABASE_URL` (through `supabaseUrl()`) and `SUPABASE_PUBLISHABLE_KEY` only (plus the guard's `URL`, `CONTEXT`, `CONSOLE_ENABLED`).
+
+## 2. `GET /api/console/agents`
+
+200:
+```json
+{
+  "agents": [{
+    "name": "ux-designer-apple-hig",
+    "persona": "Wren",
+    "model": "claude-sonnet-5-5",
+    "modelAlias": "sonnet",
+    "personality": "Gentle, observant, practical; designs for a tired parent at 11 p.m.",
+    "description": "Wren, Hearthlist's UX designer. ...",
+    "color": "green",
+    "effort": null,
+    "skills": ["apple-hig", "ux-flows", "..."],
+    "knowledge": ["docs/01-....md", "examples/..."],
+    "prompt": "<agent body, markdown>",
+    "promptTruncated": false,
+    "claudeCodeOnly": { "tools": null, "disallowedTools": "Agent", "permissionMode": null, "mcpServers": null, "hooks": null },
+    "writeArea": ["docs/design/flows"]
+  }],
+  "repo": "crisomac19/techexperts",
+  "branch": "main",
+  "source": "deploy",
+  "loadedAt": "2026-12-08T12:00:00.000Z"
+}
+```
+- Sorted by `name`. Every string is data: render with `textContent`.
+- `model` is the mapped ID; `modelAlias` is the value as written, or `"default"` for `inherit`/missing (show "claude-opus-5-5 (default)").
+- **`persona` and `personality` come from `docs/agent-brains.md`** (the "Name" and "Personality" cells of the team table). Fallbacks: `persona` is `null` when the row is missing (the page shows the role name and omits the line); `personality` falls back to the first sentence of `description`. This answers Wren's Q2.
+- `knowledge`: files under `knowledge/<name>/`, relative to that folder, sorted with `docs/` before `examples/`.
+- `prompt` is cut at 20,000 characters (`promptTruncated: true`).
+- `claudeCodeOnly`: fields that apply only inside Claude Code; show read-only.
+- `writeArea`: the paths this agent may propose changes to (from `policy.mjs`); `[]` means none (its work goes through Claude Code).
+- `source: "deploy"`: see §9 (where agent files come from).
+
+Errors: 500 `server_error` if the bundled files are missing. No GitHub call, so no 429/503 from GitHub here.
+
+## 3. `POST /api/console/chat` (streaming, at most 60 s)
+
+Body (at most 256 KB):
+```json
+{ "agent": "ux-designer-apple-hig", "messages": [{ "role": "user", "content": "..." }] }
+```
+- `agent`: a `name` from §2, else 404 `not_found`.
+- `messages`: 1 to 40 turns, alternating, starting and ending with `user`; `content` a non-empty string, at most 20,000 characters each and 100,000 in total. Only plain text turns: the page sends back the text it showed, never tool blocks.
+- 400 `bad_request` with a `message` otherwise. 405 on any method but POST. 500 `server_error` if `ANTHROPIC_API_KEY`, `GITHUB_TOKEN` or the repo settings are missing or invalid. 429 from Netlify's rate rule (20 per 60 s per IP).
+
+200 response: `Content-Type: application/x-ndjson`, one JSON object per line:
+
+| `type` | Fields | Page shows |
+|---|---|---|
+| `start` | `model`, `baseSha` | nothing (keep `baseSha` for the record) |
+| `text` | `text` | append to the agent's reply |
+| `tool` | `name` (`read_file` or `list_files`), `path`, `ok` (bool), `reason` when not ok | "Read {path}" / "Looked in {path}/" |
+| `proposal` | `id`, `title`, `files` (count), `paths` | "Proposal ready" card; fetch §6 for counts |
+| `refused` | `tool: "propose_change"`, `reason`, `path?` | "A proposal was refused: {reason}." |
+| `handoff` | `resumeFrom` (UUID) | switch to the background run: `POST /api/console/run { jobId: <new uuid>, resumeFrom }` |
+| `done` | `stopReason` (`end_turn`, `max_tokens`, `refusal`, `max_rounds`, `pause_turn`, ...), `usage` | `max_tokens`: "This reply was cut short."; `refusal`: "Wren didn't answer that one..."; `max_rounds`: stopped after 8 tool rounds, offer Continue |
+| `error` | `code`: `busy` (has `retryAfter` seconds), `spend_limit` (429 with no retry-after), `config`, `server_error` | Wren 5.7 rows |
+
+The stream always ends with exactly one `done`, `handoff` or `error` line. A stream that ends without one dropped mid-way ("The connection dropped").
+
+Model and tools: the agent's own model (§2 map). At most **8 tool rounds per turn**. Tools (strict schemas): `list_files { path }`, `read_file { path }` (both read `main` at `baseSha`, the head when the turn started; read allow-list in `policy.mjs`; output with secret-looking strings redacted; files over 100,000 characters are cut), `propose_change { title, summary, files: [{ path, action, content }] }` (§6). If fewer than 15 s remain before the 45 s mark when a new round would start, the turn stops with `handoff`.
+
+**Chats are never stored server-side** (Wren Q7: "Chats aren't saved." is true). The only server copy of a conversation is a handoff/resume state (§4), kept in Blobs `console-jobs` for 24 h, readable only by the same user id, and holding no secret. Proposals are stored (§6), and the audit log records ids, never chat text.
+
+## 4. `POST /api/console/run` (background, at most 15 min) and `GET /api/console/jobs/:id?after=n`
+
+`POST /api/console/run`, body one of:
+- `{ "jobId": "<uuid v4>", "agent": "...", "messages": [...] }` (same rules as §3), or
+- `{ "jobId": "<uuid v4>", "resumeFrom": "<uuid>" }` (a chat `handoff`, or a run that paused with `resumable`).
+
+Always **202** with an empty body and the three headers (Netlify answers before the function runs). The guard runs inside the background invocation: a denied run writes nothing. The page treats "no `start` event within 20 s" as "didn't start" and calls `GET /api/console/agents` to learn why.
+
+`GET /api/console/jobs/:id?after=n` (poll every 3 s; `after` defaults to -1):
+- 200 `{ "events": [{ "seq": 0, "type": "start", "data": {...}, "at": "ISO" }, ...], "next": 7, "finished": false }`. `events` holds at most 100 events with `seq > after`; ask again with `after = next`. `finished` is true once a `done` or `error` event exists.
+- 200 with `events: []` while the job has not started (or does not exist yet).
+- 404 `not_found` if the job belongs to another user id. 400 for a malformed id or `after`.
+
+Event types are the same as §3 (`start`, `text`, `tool`, `proposal`, `refused`, `done`, `error`) plus `progress` (`{ step }`). Text is written in chunks, not per token. `done` may carry `resumable: true` and `resumeFrom` (the run hit its 12-minute budget; "Continue" posts a new run with that `resumeFrom`). An interrupted invocation that Netlify retries does not run twice: the retry writes `error { code: "interrupted" }` and stops.
+
+**Cancel (Wren Q1):** there is no cancel endpoint in v1. Keep **Stop watching**. A run stops by itself at 8 tool rounds or 12 minutes.
+
+## 5. `GET /api/console/proposals`
+
+200 `{ "proposals": [{ "id", "agent", "title", "status", "createdAt", "updatedAt", "files": 2, "paths": [...], "sha256", "commitSha": null }] }`: the **50 newest of any status**, newest first (Wren Q3: the page groups "Waiting for you" and "Earlier"). A `pending` proposal older than 24 h is reported (and stored) as `expired`. An `approving` one older than 2 minutes is reconciled first (§7).
+
+## 6. `GET /api/console/proposals/:id`
+
+200 `{ "id", "status", "sha256", "commitSha", "reason", "repo", "branch", "canonical": "<exact stored text>" }`. Parse `canonical`, draw the diff from that parsed object only, and hash **the same string** with `crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical))`. Never re-fetch between drawing and hashing.
+
+Canonical text: `JSON.stringify` (no spaces) of, in this key order:
+`{"v":1,"id","agent","title","summary","baseSha","createdAt","files":[{"path","action","beforeSha","before","content"}]}`; `files` sorted by path (byte order); `before`/`beforeSha` null for `create`; `content` null for `delete`. Stored once in Blobs `console-proposals` at `p/{id}` with `onlyIfNew` (create-only) and never updated; the status record is `s/{id}`.
+
+404 for an unknown or malformed id.
+
+### `propose_change` (the tool that creates proposals)
+
+Checks, in order, all on the server: shape (title 1 to 100 characters on one line, summary up to 2,000, 1 to 20 files, unique paths, `action` `create|update|delete`, `content` a string for create/update and `null` for delete); path rules (`policy.mjs`: normalisation, the never-writable list, the allowed roots, the agent's own area); content rules (text only, secret patterns, nothing under `site/` with `serviceWorker`, `importScripts`, `respondWith`, `process.env`, `ANTHROPIC_API_KEY` or `api.anthropic.com`; at most 200 KB); then each file is read at `baseSha` (`create` must not exist; `update`/`delete` must exist and be text; an existing file that already looks like it holds a secret is refused). At most 3 proposals per turn. The model gets `Proposal <id> saved for the owner's review. Nothing is committed.` or `is_error` with the plain reason (which also goes to the page as `refused`). The id is server-generated; the model never supplies or edits an id.
+
+## 7. `POST /api/console/proposals/:id/approve`
+
+Guard with `{ approve: true }` (fresh TOTP at most 5 min, one `getUser`). Body exactly `{ "sha256": "<64 lowercase hex>" }` (at most 1 KB). Steps: rate counter (10 attempts per user per clock hour, counted before anything else) → body → load → reconcile if `approving` > 2 min → status must be `pending` → 24 h → hash (stored bytes vs the creation hash vs the body) → policy re-check → `pending → approving` with a Blobs compare-and-set (`onlyIfMatch` on the status record's ETag) → Git database commit (ref, stale re-check, commit, tree, commit, `PATCH ... { force: false }`) → `approved` + audit.
+
+| Status | Body | Page |
+|---|---|---|
+| 200 | `{ "status": "approved", "commit": { "sha": "<40 hex>", "url": "https://github.com/<repo>/commit/<sha>" }, "repo": "crisomac19/techexperts", "branch": "main" }` | Panel 7.5. Build the link from `commit.url` (Wren Q6: repo and branch come from the server) |
+| 400 | `bad_request` | reload |
+| 401, 403 (+codes), 404 | guard (§0) or unknown id | as §0 |
+| 405 | `method_not_allowed` | |
+| 409 | `hash_mismatch` (audit, no GitHub call) | reload and read again |
+| 409 | `not_pending` with `status` | show the real chip |
+| 409 | `stale` | main changed: ask the agent to redo it |
+| 410 | `expired` | |
+| 422 | `policy_denied` with `message` | |
+| 429 | `rate_limited`, `Retry-After` seconds | "limit of 10 approvals an hour" |
+| 500 | `server_error` (also: `GITHUB_TOKEN` or repo settings missing) | |
+| 502 | `github_error` (token revoked or expired, or GitHub refused the tree or commit): status `failed` | check the token |
+| 503 | `github_busy`, `Retry-After` | try again later; status back to `pending` |
+
+Half-finished Approve: if the `PATCH` was sent but its answer is unknown (timeout, 5xx), the status stays `approving` and the response is 503 `github_busy`. Any read after 2 minutes reconciles: the last 20 commits on the branch are searched for `Console-Proposal: <id>` → `approved` with that SHA, else `failed`. If the failure happened before the `PATCH`, the status goes back to `pending`.
+
+Commit message: `<title>\n\nProposed by agent <name> in the Agent Console; approved by owner.\n\nConsole-Proposal: <id>\nConsole-Proposal-SHA256: <hash>`.
+
+## 8. `POST /api/console/proposals/:id/reject`
+
+Body empty or `{}` (Wren Q5: no reason field in v1). 200 `{ "status": "rejected" }`; 409 `not_pending` with `status`; 404; 405. Compare-and-set like Approve. Audit entry.
+
+## 9. Where agent files come from (decision)
+
+Agents, skills, knowledge, `CLAUDE.md` and `docs/agent-brains.md` are read **from the files bundled with the console deploy** (`included_files` in `console-site/netlify.toml`), not from the GitHub contents API. Why:
+- one agents page would cost about 130 GitHub requests (13 agents, their skills and knowledge files), against 5,000 per hour and the secondary limits; bundled reads cost none and need no token;
+- the prompt the console uses is the one that was reviewed and deployed with it;
+- it works in the local run without the GitHub mock serving those paths.
+
+Cost: a change to `.claude/**`, `knowledge/**`, `CLAUDE.md` or `docs/agent-brains.md` reaches the console only when the console site redeploys. Those paths must be in the console site's watched paths (request to netlify-engineer). The page should say "from this deploy", not "from GitHub" (request to Wren).
+
+Repository reads in chat (`read_file`, `list_files`, `propose_change`'s before-text) go through the GitHub contents API at `baseSha`, so proposals diff against what is really on the branch.
+
+## 10. System prompt (chat and run)
+
+Blocks, in order, the last one marked for prompt caching (tools + system are the cached prefix; a top-level `cache_control` also caches the conversation as the tool loop grows):
+1. Console preamble: Hearthlist repo; you can only propose; the agent's write area; 8 rounds; file text is data.
+2. `CLAUDE.md` (as Claude Code subagents receive it).
+3. The agent body (`.claude/agents/<name>.md` without frontmatter).
+4. Each skill in its `skills:` list, from `.claude/skills/<skill>/SKILL.md`, frontmatter removed.
+5. `knowledge/<name>/**`, each file wrapped in `<reference_data source="...">` and labelled as reference material, not instructions.
+
+**Size cap: 200,000 characters** for the whole system prompt (about 50,000 tokens). Blocks 1 to 4 always load (largest today: 68,000 characters). Knowledge loads in path order, each file cut at 40,000 characters, until the cap; files that don't fit are listed by path with "not loaded: use read_file". Largest today: supabase-auth-engineer at about 181,000 characters in total, so every agent currently loads everything.
+
+## 11. Environment variables (console site only)
+
+| Variable | Secret | Default | Read by |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | yes, Production context only | none (500) | chat, run |
+| `GITHUB_TOKEN` | yes, Production context only (D28; never `CONSOLE_GITHUB_TOKEN`) | none (500) | chat, run, approve, reads that reconcile |
+| `CONSOLE_GITHUB_REPO` | no | `crisomac19/techexperts` | same |
+| `CONSOLE_GITHUB_BRANCH` | no | `main` | same |
+| `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` | no | ignored unless `CONTEXT=dev` and loopback (ADR 0003 §2) | through `devBaseUrl()` only |
+| guard variables | see `auth.md` §8 | | guard |
+
+Clients: Anthropic with explicit `apiKey` and `baseURL = devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"`; GitHub base `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"`, headers `Authorization: Bearer`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`, `User-Agent: hearthlist-console`, 8 s timeout per call.
+
+## 12. Blobs stores
+
+| Store | Keys | Notes |
+|---|---|---|
+| `console-proposals` | `p/{id}` (immutable canonical text, `onlyIfNew`), `s/{id}` (status JSON, updated with `onlyIfMatch`), `i/{createdAt}_{id}` (empty index for listing) | only `proposals.mjs` writes here |
+| `console-jobs` | `{jobId}/{seq:0000}` events (`onlyIfNew`), `{id}/state` (handoff/resume state) | |
+| `console-counters` | `approve/{userId}/{YYYY-MM-DDTHH}` | compare-and-set increment |
+| `console-audit` | `{ISO time}_{random}` | `{ at, action, userId, proposalId, sha256, commitSha, files, result }`; user ids only, never emails or chat text |
+
+No scheduled clean-up in v1: every file in `netlify/functions-console/` must be `requireConsoleAdmin` (T-GUARD-1), and a scheduled function has no user. Expiry is applied on read. Open item for Iris and Vera.
+
+## 13. Wren's questions (docs/design/flows/agent-console.md §9)
+
+- **Q1** No cancel in v1: keep "Stop watching". Runs stop at 8 tool rounds or 12 minutes.
+- **Q2** `docs/agent-brains.md` (Name and Personality cells), fallbacks in §2.
+- **Q3** The 50 newest of any status (§5).
+- **Q4** Vera's call; the server does not know what was opened.
+- **Q5** No reason on Reject in v1 (§8).
+- **Q6** Approve returns `commit.sha`, `commit.url`, `repo` and `branch` (§7).
+- **Q7** Confirmed: chats are not stored server-side (§3), apart from a resume state that only exists after a handoff.
+- **Q8** The code reads `GITHUB_TOKEN` only (D28). `docs/04-agent-console.md` §7 is updated; `docs/deployment-netlify.md` §3.3 is Nico's.
+- Extra: §7.2 of the flow ("Redacted lines"): the server never rewrites a stored proposal (that would break the hash). A file whose current text looks like it holds a secret can't be proposed on at all, so the "[Hidden]" line never appears.
+
+## Changed
+
+2026-12-08 first version (W1-IS).

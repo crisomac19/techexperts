@@ -21,7 +21,8 @@ export const githubCommits = () => get(MOCK.github, "/commits");
 export const githubRequests = () => get(MOCK.github, "/requests");
 export const moveMain = (p, content) => post(MOCK.github, "/move-main", { path: p, content });
 
-export const code = (secret = seed().totpSecret) => totp(secret);
+/** A TOTP code for the seed secret; `steps` shifts by whole 30 s steps (the mock accepts one step of skew). */
+export const code = (secret = seed().totpSecret, steps = 0) => totp(secret, Date.now() + steps * 30_000);
 export const nowSec = () => Math.floor(Date.now() / 1000);
 
 /** Password sign-in over HTTP (no browser). Returns {access_token, refresh_token, user}. */

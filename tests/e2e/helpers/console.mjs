@@ -1,0 +1,63 @@
+// Driving the console UI with role and label selectors (docs/design/flows/agent-console.md, auth.md section 11).
+import { expect } from "@playwright/test";
+import { seed } from "./env.mjs";
+import { code } from "./mock.mjs";
+import { CONSOLE } from "./copy.mjs";
+
+export const h1 = (page) => page.getByRole("heading", { level: 1 });
+
+export async function fillCredentials(page, who) {
+  await page.getByLabel("Email").fill(seed().users[who].email);
+  await page.getByLabel("Password", { exact: true }).fill(seed().password);
+}
+
+/** Password step only. */
+export async function logInPassword(page, who, startPath = "/login/") {
+  await page.goto(startPath);
+  await fillCredentials(page, who);
+  await page.getByRole("button", { name: "Log in" }).click();
+}
+
+/** C4: enter a 6-digit code and Verify. */
+export async function enterCode(page, c = code(), steps) {
+  await expect(h1(page)).toHaveText(CONSOLE.codeH1);
+  await page.getByLabel("6-digit code").fill(c);
+  await page.getByRole("button", { name: "Verify" }).click();
+}
+
+/** Full sign-in as a seeded user that already has a verified authenticator (admin, oauthAdmin). */
+export async function consoleLogin(page, who = "admin") {
+  await logInPassword(page, who);
+  await enterCode(page);
+  await expect(h1(page)).toHaveText(CONSOLE.agentsH1);
+}
+
+export async function openChat(page, persona) {
+  await page.getByRole("button", { name: `Chat with ${persona}` }).click().catch(async () => page.getByRole("link", { name: `Chat with ${persona}` }).click());
+  await expect(h1(page)).toHaveText(`Chat with ${persona}`);
+}
+
+export async function send(page, persona, text) {
+  await page.getByLabel(`Message to ${persona}`).fill(text);
+  await page.getByRole("button", { name: "Send" }).click();
+}
+
+/** Ask an agent for a change; returns the proposal id from the address after Review proposal. */
+export async function askForProposal(page, persona = "Wren", text = "Please add a note to the docs") {
+  await openChat(page, persona);
+  await send(page, persona, text);
+  const card = page.getByText("Proposal ready");
+  await expect(card).toBeVisible();
+  await page.getByRole("button", { name: "Review proposal" }).click().catch(async () => page.getByRole("link", { name: "Review proposal" }).click());
+  await expect(page).toHaveURL(/#\/proposals\/[0-9a-f-]{36}/);
+  return /#\/proposals\/([0-9a-f-]{36})/.exec(page.url())[1];
+}
+
+export async function approveWithCode(page, c) {
+  await page.getByRole("button", { name: "Approve" }).click();
+  const dialog = page.getByRole("dialog", { name: CONSOLE.approveDialog });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("6-digit code").fill(c);
+  await dialog.getByRole("button", { name: "Approve" }).click();
+  return dialog;
+}

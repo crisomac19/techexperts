@@ -1,0 +1,55 @@
+// A1 Account (flow spec app-shell.md section 7) and the install sheet I2. Shows the email, the install help, the info links and Log out.
+// No role, no "admin" badge, no link to anything else (A13).
+import { boot } from "../core/boot.mjs";
+import { h, icon, enterScreen } from "../core/dom.mjs";
+import { watchConnection } from "../core/connection.mjs";
+import { requireSession, watchSession, currentEmail, logOut } from "../core/session.mjs";
+import { installKind, installContent, onInstallChange, runInstall } from "../core/install.mjs";
+
+const $ = (s) => document.querySelector(s);
+const auth = await boot();
+if (auth && (await requireSession(auth))) {
+  watchSession(auth);
+  watchConnection({ offlineText: "You're offline. Everything here still works." });
+  const view = (id) => { for (const v of ["loading", "error", "content"]) $(`#account-${v}`).hidden = v !== id; };
+  const sheet = $("#install-sheet");
+
+  function renderDevice() {
+    const list = $("#device-list");
+    if (installKind() === "installed") { list.replaceChildren(h("li", {}, h("span", { class: "list__row", text: "Installed on this device." }))); return; }
+    const row = h("button", { type: "button", class: "list__row list__row--action", "data-action": "open-install" }, h("span", { text: "Install Hearthlist" }), icon("chevron-right"));
+    list.replaceChildren(h("li", {}, row));
+  }
+
+  function fillSheet() {
+    const kind = installKind();
+    const { title, nodes } = installContent(kind, { onInstall: async (btn) => { btn.setAttribute("aria-busy", "true"); await runInstall(); sheet.close(); } });
+    $("#install-sheet-title").textContent = title;
+    $("#install-sheet-body").replaceChildren(...nodes);
+  }
+
+  async function render() {
+    try {
+      const email = await currentEmail(auth);
+      $("#account-email").textContent = email;
+    } catch { view("error"); return; }
+    renderDevice();
+    view("content");
+    enterScreen("Account");
+    // "Version" comes from the shell cache name the service worker made (hl-shell-<version>); left out when there is none.
+    try {
+      const name = (await caches.keys()).find((k) => k.startsWith("hl-shell-"));
+      if (name) $("#version").textContent = `Version ${name.slice("hl-shell-".length)}`;
+    } catch { /* no cache API */ }
+  }
+
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t.closest("[data-action='retry']")) { view("loading"); render(); }
+    else if (t.closest("[data-action='logout']")) logOut(auth);
+    else if (t.closest("[data-action='open-install']")) { fillSheet(); sheet.showModal(); $("#install-sheet-title").focus(); }
+    else if (t.closest("[data-action='close-sheet']") || t === sheet) sheet.close(); // t === sheet: a tap on the backdrop
+  });
+  onInstallChange(() => { if (sheet.open && installKind() === "installed") sheet.close(); renderDevice(); });
+  await render();
+}

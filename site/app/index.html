@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home – Hearthlist</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1E33" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hearthlist">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/app/css/tokens.css">
+<link rel="stylesheet" href="/app/css/app.css">
+<script type="module" src="/app/js/pages/home.mjs"></script>
+</head>
+<body class="app-shell app-shell--tabbed">
+<a class="skip-link" href="#main">Skip to content</a>
+<div data-scroll-sentinel aria-hidden="true"></div>
+<header class="navbar"><div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div></header>
+<main id="main" class="page screen">
+  <h1 class="page__title" tabindex="-1">Home</h1>
+  <div id="home-loading" aria-busy="true"><span class="skeleton skeleton--card"></span></div>
+  <div id="home-error" hidden>
+    <section class="card" aria-labelledby="home-error-title" role="alert">
+      <h2 class="card__title" id="home-error-title">Couldn't load your account.</h2>
+      <p>Try again.</p>
+      <button type="button" class="btn btn--secondary" data-action="retry">Try again</button>
+    </section>
+  </div>
+  <div id="home-content" class="stack" hidden>
+    <section class="card" aria-labelledby="greeting-title">
+      <h2 class="card__title" id="greeting-title" tabindex="-1">You're in.</h2>
+      <p>Your account is ready. The shared job list for your home isn't built yet.</p>
+    </section>
+    <div id="install-slot"></div>
+    <section aria-labelledby="today-title">
+      <h2 class="section-title" id="today-title">What's here today</h2>
+      <ul class="list"><li><span class="list__row">Your account</span></li><li><span class="list__row">This home screen</span></li></ul>
+    </section>
+    <section aria-labelledby="later-title">
+      <h2 class="section-title" id="later-title">Not here yet</h2>
+      <p>A shared job list, reminders and quotes from local pros. None of these work yet.</p>
+    </section>
+    <a class="btn btn--quiet" href="/how-it-works/">Inside Hearthlist</a>
+  </div>
+</main>
+<nav class="tabbar" aria-label="Main">
+  <a class="tabbar__item" href="/app/" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg><span class="tabbar__label">Home</span></a>
+  <a class="tabbar__item" href="/app/account/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z"/></svg><span class="tabbar__label">Account</span></a>
+</nav>
+<div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

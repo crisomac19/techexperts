@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Set a new password – Hearthlist</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1E33" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hearthlist">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/app/css/tokens.css">
+<link rel="stylesheet" href="/app/css/app.css">
+<script type="module" src="/app/js/pages/reset.mjs"></script>
+</head>
+<body class="app-shell">
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" class="auth screen">
+  <div class="auth__card">
+    <section id="view-loading" class="stack" aria-busy="true">
+      <div class="auth__header">
+        <div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div>
+        <h1 class="auth__title" tabindex="-1">Set a new password</h1>
+      </div>
+      <div class="banner banner--info" role="status"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/></svg><div class="banner__body"><span>Checking your link…</span></div></div>
+      <span class="skeleton skeleton--line"></span><span class="skeleton skeleton--button"></span>
+    </section>
+    <section id="view-form" class="stack" hidden>
+      <div class="auth__header">
+        <div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div>
+        <h1 class="auth__title" tabindex="-1">Set a new password</h1>
+      </div>
+      <form id="reset-form" class="form" novalidate>
+        <div class="field">
+          <label class="field__label" for="password">New password</label>
+          <div class="field__control"><input class="field__input field__input--has-toggle" id="password" name="password" type="password" autocomplete="new-password" enterkeyhint="go" aria-describedby="password-hint"><button type="button" class="field__toggle" data-action="toggle-password" aria-pressed="false" aria-label="Show password">Show</button></div>
+          <p class="field__hint" id="password-hint">Use at least 12 characters.</p>
+          <p class="field__error" id="password-error"></p>
+        </div>
+        <p class="form-status visually-hidden" role="status" aria-live="polite"></p>
+        <div id="form-alert" role="alert"></div>
+        <button type="submit" class="btn btn--primary">Save password</button>
+      </form>
+      <a class="link link--block" id="leave-link" href="/app/login/">Back to log in</a>
+    </section>
+    <section id="view-expired" class="stack" hidden>
+      <div class="auth__header">
+        <div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div>
+        <span class="status-icon status-icon--warning" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg></span>
+        <h1 class="auth__title" tabindex="-1">That link has expired</h1>
+        <p class="auth__lede">Links work once, for a short while.</p>
+      </div>
+      <a class="btn btn--primary" href="/app/forgot/">Send a new link</a>
+      <a class="link link--block" href="/app/login/">Back to log in</a>
+    </section>
+  </div>
+  <p class="auth__help">Need help? Email [HELP EMAIL]</p>
+</main>
+<div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -125,6 +125,7 @@ export default async (req) => {
   const client = new Anthropic({
     apiKey: process.env.ANTHROPIC_API_KEY,
     baseURL: devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com",
+    logLevel: "warn", // the SDK reads ANTHROPIC_LOG from env; "debug" could put request details in function logs (review P1-8)
   });
   const encoder = new TextEncoder();
 

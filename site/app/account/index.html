@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Account – Hearthlist</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1E33" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hearthlist">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/app/css/tokens.css">
+<link rel="stylesheet" href="/app/css/app.css">
+<script type="module" src="/app/js/pages/account.mjs"></script>
+</head>
+<body class="app-shell app-shell--tabbed">
+<a class="skip-link" href="#main">Skip to content</a>
+<div data-scroll-sentinel aria-hidden="true"></div>
+<header class="navbar"><div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div></header>
+<main id="main" class="page screen">
+  <h1 class="page__title" tabindex="-1">Account</h1>
+  <div id="account-loading" aria-busy="true"><span class="skeleton skeleton--card"></span></div>
+  <div id="account-error" hidden>
+    <section class="card" aria-labelledby="account-error-title" role="alert">
+      <h2 class="card__title" id="account-error-title">Couldn't load your account.</h2>
+      <p>Try again.</p>
+      <button type="button" class="btn btn--secondary" data-action="retry">Try again</button>
+    </section>
+  </div>
+  <div id="account-content" class="stack" hidden>
+    <section aria-labelledby="you-title">
+      <h2 class="section-title" id="you-title">You</h2>
+      <div class="card"><p class="field__label">Email</p><p class="auth__email" id="account-email"></p></div>
+    </section>
+    <section aria-labelledby="device-title">
+      <h2 class="section-title" id="device-title">This device</h2>
+      <ul class="list" id="device-list"></ul>
+    </section>
+    <section aria-labelledby="learn-title">
+      <h2 class="section-title" id="learn-title">Learn more</h2>
+      <ul class="list">
+        <li><a class="list__row list__row--action" href="/how-it-works/" aria-label="Inside Hearthlist, opens in your browser"><span>Inside Hearthlist</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg></a></li>
+        <li><a class="list__row list__row--action" href="/resources/" aria-label="Resources, opens in your browser"><span>Resources</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg></a></li>
+        <li><a class="list__row list__row--action" href="/guide/" aria-label="Setup guide, opens in your browser"><span>Setup guide</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg></a></li>
+      </ul>
+    </section>
+    <ul class="list"><li><button type="button" class="list__row list__row--action" data-action="logout">Log out</button></li></ul>
+    <div class="stack">
+      <p class="page__lede">Need help? Email [HELP EMAIL]</p>
+      <p class="page__lede">[TERMS LINK] · [PRIVACY LINK]</p>
+      <p class="page__lede" id="version"></p>
+    </div>
+  </div>
+</main>
+<nav class="tabbar" aria-label="Main">
+  <a class="tabbar__item" href="/app/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"/></svg><span class="tabbar__label">Home</span></a>
+  <a class="tabbar__item" href="/app/account/" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z"/></svg><span class="tabbar__label">Account</span></a>
+</nav>
+<div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+<dialog class="sheet" id="install-sheet" aria-labelledby="install-sheet-title">
+  <div class="sheet__handle" aria-hidden="true"></div>
+  <h2 class="sheet__title" id="install-sheet-title" tabindex="-1"></h2>
+  <div class="sheet__body stack" id="install-sheet-body"></div>
+  <div class="sheet__actions"><button type="button" class="btn btn--secondary" data-action="close-sheet">Done</button></div>
+</dialog>
+</body>
+</html>

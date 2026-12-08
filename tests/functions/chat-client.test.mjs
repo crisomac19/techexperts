@@ -45,7 +45,7 @@ test("T-CHAT-1: foreign Origin -> 403, no client built; rate-limit rule present"
 
 test("client gets the explicit key and the production base URL", async () => {
   await run({ Origin: SITE });
-  assert.deepEqual(ctor, [{ apiKey: KEY, baseURL: "https://api.anthropic.com" }]);
+  assert.deepEqual(ctor, [{ apiKey: KEY, baseURL: "https://api.anthropic.com", logLevel: "warn" }]);
 });
 
 test("DEV_ANTHROPIC_BASE_URL is ignored when CONTEXT is not dev", async () => {
@@ -73,7 +73,7 @@ test("the SDK's own ANTHROPIC_BASE_URL and ANTHROPIC_AUTH_TOKEN are never passed
   process.env.ANTHROPIC_BASE_URL = "https://evil.example";
   process.env.ANTHROPIC_AUTH_TOKEN = "other";
   await run({ Origin: SITE });
-  assert.deepEqual(Object.keys(ctor[0]).sort(), ["apiKey", "baseURL"]);
+  assert.deepEqual(Object.keys(ctor[0]).sort(), ["apiKey", "baseURL", "logLevel"]);
   assert.equal(ctor[0].baseURL, "https://api.anthropic.com");
 });
 
@@ -82,4 +82,10 @@ test("missing ANTHROPIC_API_KEY -> 500 before any client is built", async () => 
   const res = await handler(post({ Origin: SITE }));
   assert.equal(res.status, 500);
   assert.equal(ctor.length, 0);
+});
+
+test("P1-8: logLevel is warn even when ANTHROPIC_LOG=debug is set", async () => {
+  process.env.ANTHROPIC_LOG = "debug";
+  try { await run({ Origin: SITE }); } finally { delete process.env.ANTHROPIC_LOG; }
+  assert.equal(ctor[0].logLevel, "warn");
 });
