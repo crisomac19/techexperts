@@ -32,15 +32,15 @@ Reviewers: <security-expert / qa-engineer / designers>
 | `docs/` plans, decision log | orchestrator |
 | `.claude/agents/**`, `.claude/skills/**` | agent-builder (owner approves) |
 | `docs/adr/**`, architecture notes | software-architect |
-| `netlify/functions/*` (main site), `netlify/lib/*` (except `netlify/lib/console/**` and `netlify/lib/auth/**`) | api-integration-expert |
-| `site/app/**` (except `css/`, `js/data/`, `js/auth/**`) | mobile-pwa-expert |
+| `netlify/functions/*` (main site), `netlify/lib/*` (except `netlify/lib/console/**` and `netlify/lib/auth/**`), `tests/functions/**`, `docs/api/public-config.md` | api-integration-expert |
+| `site/app/**` (except `css/`, `js/data/`, `js/auth/**`); the static pages under `site/` outside `site/app/` (`index.html`, `how-it-works/`, `resources/`, `guide/`, `assets/`) | mobile-pwa-expert |
 | `site/app/css/**`, `docs/design/**` visual specs | ui-designer-apple-liquid-glass (Sable) |
 | `docs/design/flows/**`, UX copy | ux-designer-apple-hig (Wren) |
-| `console-site/**`, `netlify/functions-console/**`, `netlify/lib/console/**` (imports `netlify/lib/auth/**` read-only; Option A layout, the console is its own Netlify site) | agent-console-engineer |
-| `supabase/**` (schema, RLS, `profiles` and its role lock, signup trigger, `security definer` RPCs incl. session liveness), `site/app/js/data/**` | data-auth-engineer |
+| `console-site/**` (except `console-site/netlify.toml`), `netlify/functions-console/**`, `netlify/lib/console/**` (imports `netlify/lib/auth/**` read-only; Option A layout, the console is its own Netlify site), `tests/console/**`, `docs/api/console.md` | agent-console-engineer |
+| `supabase/**` incl. `supabase/migrations/**` (schema, RLS, `profiles` and its role lock, signup trigger, `security definer` RPCs incl. session liveness), `site/app/js/data/**` | data-auth-engineer |
 | `site/app/js/auth/**`, `netlify/lib/auth/**` (the guards), `docs/auth/**`, `docs/api/auth.md`, `tests/auth/**` | supabase-auth-engineer (Iris) |
-| `tests/**` (except `tests/auth/**`), `supabase/tests/**` | qa-engineer |
-| `netlify.toml`, `site/_headers`, `docs/deployment-netlify.md` | netlify-engineer |
+| `tests/**` (except `tests/auth/**`, `tests/console/**`, `tests/functions/**`), `tests/mocks/**`, `tests/local/**`, `tests/playwright.config.mjs`, `supabase/tests/**`; reviews every author-written test folder | qa-engineer |
+| `netlify.toml`, `console-site/netlify.toml`, `site/_headers`, `docs/deployment-netlify.md`, `package.json`, `package-lock.json`, `README.md` | netlify-engineer |
 | security reviews in `docs/security/**` | security-expert |
 
 ## Phase gates (docs/03-architecture.md §10)

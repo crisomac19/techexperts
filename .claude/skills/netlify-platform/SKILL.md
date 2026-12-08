@@ -15,6 +15,9 @@ Runbook: `docs/deployment-netlify.md`. Decisions: Netlify **Free plan**; deploys
 - Security headers for `/*`; immutable cache for fonts.
 - To add: `/app/sw.js` → `Cache-Control: no-cache`; `/app/manifest.webmanifest` → `Content-Type: application/manifest+json`; the console is its own site (Option A): `console-site/netlify.toml` with `publish = "console-site"`, `functions = "netlify/functions-console"`, `X-Robots-Tag: noindex`, `Cache-Control: no-store`; the main `netlify.toml` has no `/console/*` rule (`https://<main-host>/console/` is 404).
 
+## Placeholders and the checker
+Committed `netlify.toml` files keep `<project-ref>`, `<main-host>` and `<console-host>` until real values go in by a commit before the first production deploy (ADR 0003). `knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py` warns (never fails) on leftovers and accepts the exact `/app/*` CSP overlap with `/*`; run it on `netlify.toml` and with `--profile console` on `console-site/netlify.toml`.
+
 ## Deploys
 - The site must be **Git-linked** (Import from GitHub, branch `main`): pushes to `main`, including Approve commits, build and deploy. A build hook (POST to its URL) can trigger the same build.
 - Drag-and-drop doesn't deploy functions. CLI: `npx netlify-cli deploy` (preview), `--prod` (production).

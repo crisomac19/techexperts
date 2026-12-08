@@ -7,7 +7,7 @@ export const config = {
   method: "POST",
 };
 
-const REQUIRED_ENV = ["ANTHROPIC_API_KEY", "CONSOLE_GITHUB_TOKEN", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"]; // no password or session secret, no Supabase secret key
+const REQUIRED_ENV = ["ANTHROPIC_API_KEY", "GITHUB_TOKEN", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY"]; // no password or session secret, no Supabase secret key
 const json = (status, body) =>
   new Response(JSON.stringify(body), {
     status,

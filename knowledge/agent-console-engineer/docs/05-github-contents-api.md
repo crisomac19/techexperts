@@ -32,3 +32,6 @@ Sources (fetched 2026-12-07, from GitHub's OpenAPI description `github/rest-api-
 
 - Reads for the agent use the contents API: list the allowed directories, then read files with `ref=<commit sha>`.
 - Single-file Approves could use PUT with `sha`. The console uses the trees flow for every proposal, so one code path covers one file and many.
+
+## Hearthlist base URL and token (ADR 0003, D28)
+GitHub calls use `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"` and the token `GITHUB_TOKEN` only (never `CONSOLE_GITHUB_TOKEN`, never both). Local GitHub mock: `http://127.0.0.1:54332`. `site/app/js/core/**` is never console-writable.

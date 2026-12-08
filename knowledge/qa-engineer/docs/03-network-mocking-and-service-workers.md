@@ -27,3 +27,6 @@ Two kinds of tests, kept apart:
 
 - Mock `https://*.supabase.co/rest/v1/*` with fixture JSON built from the seed data. Never call the real project in e2e (test mode only, no real messages).
 - Example: `examples/01-e2e-phone-axe/` covers app logic with mocks; `mobile-pwa-expert/examples/02-offline-shell` covers the PWA side.
+
+## Hearthlist local mocks (ADR 0003 §4-6)
+Supabase `http://127.0.0.1:54321`, Anthropic `:54331`, GitHub `:54332` (54322 and 54323 clash with the Supabase CLI). Dummy keys only. One site at a time on `localhost:8888` from a scratch copy that swaps the `<project-ref>` and host placeholders in config; never commit `localhost`.

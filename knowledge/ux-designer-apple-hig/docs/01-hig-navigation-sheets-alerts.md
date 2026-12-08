@@ -14,6 +14,8 @@ Sources (fetched 2026-12-07):
 - **Don't disable or hide tab buttons**, even when their content is unavailable. Explain the empty state inside the tab instead.
 - Include labels. Use a badge only for critical information.
 
+**Hearthlist v1 (D24):** the app ships **Home and Account only**, so the tab bar has two tabs and no overflow. Don't add Jobs or Pros tabs, or placeholders for them, until those features exist; Home says plainly what exists today (`docs/design/flows/app-shell.md`).
+
 **Sheets**
 - Show only one sheet at a time from the main interface. **Keep sheet interactions brief and occasional**: a sheet is a temporary interruption for an important task, not a way to navigate content.
 - **Pair Done with Cancel** (or Back). Don't show Cancel, Done and Back all at once.

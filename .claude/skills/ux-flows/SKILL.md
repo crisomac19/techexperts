@@ -11,6 +11,7 @@ metadata:
 Jessica: tired parent at 11 p.m., one hand, phone. Her partner Ryan travels. She wants the list out of her head and no more nagging. Every flow: fewer steps, plain words, no blame.
 
 ## Core journeys
+**v1 ships Home and Account only** (D24; spec `docs/design/flows/app-shell.md`): a two-tab bar, Home and Account, no job, household or pro screens, and no promise on screen that they exist. The journeys below are the target for later phases; design v1 screens to say plainly what exists today.
 1. **First run**: sign up → name household → invite partner → add first job (photo optional) → install + turn on reminders (iOS card).
 2. **Add a job**: + → photo or title → room/category (suggested) → assign/claim → due date (optional) → done in ≤ 3 taps after the photo.
 3. **Get reminded**: notification → opens the job → done / snooze / "get a pro".

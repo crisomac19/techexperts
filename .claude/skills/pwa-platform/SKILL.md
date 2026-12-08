@@ -20,6 +20,7 @@ Chromium install needs: HTTPS, name/short_name, 192 + 512 icons, start_url, disp
 | `/api/*`, Supabase | network only; offline banner on failure |
 | Job list | network first; fall back to IndexedDB copy |
 | Signed photo URLs | don't cache beyond expiry; never in a shared cache |
+Registration: the app's only `navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" })` call lives in `site/app/js/core/register-sw.mjs`, and `site/app/js/core/**` is never console-writable (ADR 0003 §7). Worker sources in the CSP are full URLs (a path-only source is blocked by Chromium).
 Update flow: new worker waits; show "Update available → Reload"; then `skipWaiting()`. Serve `sw.js` with `Cache-Control: no-cache`.
 
 ## Offline outbox

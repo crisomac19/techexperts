@@ -9,8 +9,10 @@ metadata:
 
 Design: `docs/04-agent-console.md` §6–7. Decisions: **fine-grained personal access token**; **Approve commits straight to `main`**.
 
-## Token (`CONSOLE_GITHUB_TOKEN`)
-Fine-grained PAT, resource owner = the repo owner, **Only select repositories → `crisomac19/techexperts`**, Repository permissions: **Contents: Read and write** (Metadata read-only is included). No Workflows, Pull requests, Administration, Secrets or Actions. Expiry ≤ 90 days; rotate. Env var `CONSOLE_GITHUB_TOKEN` on the console site only, secret, **Production-context value only** (A48).
+## Token (`GITHUB_TOKEN`)
+Fine-grained PAT, resource owner = the repo owner, **Only select repositories → `crisomac19/techexperts`**, Repository permissions: **Contents: Read and write** (Metadata read-only is included). No Workflows, Pull requests, Administration, Secrets or Actions. Expiry ≤ 90 days; rotate. Env var `GITHUB_TOKEN` on the console site only, secret, **Production-context value only** (A48). Code reads `GITHUB_TOKEN` only, never both names. (D28 replaced the old name `CONSOLE_GITHUB_TOKEN`.)
+
+**Base URL:** `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"` (ADR 0003 §2-3). The override works only under `CONTEXT=dev` for `127.0.0.1` or `localhost`; the local GitHub mock is `http://127.0.0.1:54332` with a dummy token.
 
 ## Headers
 `Authorization: Bearer <token>`, `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28` (GitHub's default, supported until 2028-03-10; `2026-03-10` is newer and also supported; read its breaking-changes list and re-run the commit-flow tests before moving; source: docs.github.com/en/rest/about-the-rest-api/api-versions, checked 2026-12-07).

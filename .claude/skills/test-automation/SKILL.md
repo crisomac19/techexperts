@@ -19,6 +19,9 @@ Plan: `docs/05-testing-and-accessibility.md`.
 | Accessibility | `@axe-core/playwright` inside e2e | `tests/e2e/**` |
 | Performance | Lighthouse | release check |
 
+## Local mocks (ADR 0003 §4-6; Quinn: `tests/mocks/**`, `tests/local/**`)
+Supabase `http://127.0.0.1:54321` (ES256 tokens, `iss = <url>/auth/v1`), Anthropic `:54331`, GitHub `:54332`, all bound to `127.0.0.1` (54322 and 54323 clash with the Supabase CLI). Dummy keys only. One site at a time on `localhost:8888`, from a scratch copy whose config swaps the `<project-ref>` and host placeholders; never commit `localhost` into config. A test fails if a client is built with `new Anthropic()` or if anything under `site/`, `console-site/` or `netlify/` imports from `tests/`.
+
 ## Playwright notes
 - Projects: an iPhone and an Android device descriptor + desktop Chromium.
 - Service workers: Chromium only; `context.waitForEvent('serviceworker')`; `serviceWorkers: 'block'` when a test must hit the network.

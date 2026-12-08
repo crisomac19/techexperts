@@ -14,6 +14,7 @@ It keeps the CLAUDE.md hosting rules: publish `site`, functions in `netlify/func
 - no env vars in the TOML (functions can't read them, and they'd be committed);
 - no headers Netlify ignores (`Set-Cookie`, `Location`, ...);
 - required headers per path (root profile: no longer `/console/*`; it must be absent, D5; the two `no-referrer` rules are required, R1);
+- placeholders: leftover `<project-ref>`, `<main-host>` or `<console-host>` print a `WARNING:` line but never fail the run (committed files keep them until the real values go in, ADR 0003);
 - a header set on `/*` is not set again on a more specific path: Netlify's headers docs don't say how two matching rules for the same header combine;
 - console profile: the CSP must have `default-src 'self'`, `script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'none'`, `form-action 'self'`, no `unsafe-inline` or `unsafe-eval`, and `connect-src` with exact hosts only.
 
@@ -30,10 +31,12 @@ Run the tests:
 cd knowledge/netlify-engineer/examples/01-headers-config-check && python3 -m unittest -v
 ```
 
-Verified 2026-12-07 with Python 3: 12 of 12 tests pass (one skips if the repo's root file is absent), and the live root `netlify.toml` prints `OK` after Nico removed `/console/*` and added the two `no-referrer` rules. The console profile is tested on `console-netlify.toml` (the sample of `docs/deployment-netlify.md` section 7.2); `console-site/netlify.toml` does not exist yet, so run the console profile on it when it does. Mutation checks, each caught by a test: allow any overlap, drop the `/console/*` refusal, stop requiring the `/app/reset/*` rule, drop `object-src` from the console CSP check.
+Verified 2026-12-08 with Python 3: 15 of 15 tests pass; the live root `netlify.toml` prints `OK` plus placeholder warnings (it failed on the `/app/*` CSP before this change), and `console-site/netlify.toml --profile console` prints `OK` plus one warning. Earlier, 2026-12-07: 12 of 12 tests passed (one skips if the repo's root file is absent), and the live root `netlify.toml` prints `OK` after Nico removed `/console/*` and added the two `no-referrer` rules. The console profile is tested on `console-netlify.toml` (the sample of `docs/deployment-netlify.md` section 7.2); `console-site/netlify.toml` now exists and passes the console profile (2026-12-08). Mutation checks, each caught by a test: allow any overlap, drop the `/console/*` refusal, stop requiring the `/app/reset/*` rule, drop `object-src` from the console CSP check.
 
 Camera: `/*` sends `Permissions-Policy: camera=()`. The app takes photos with `<input type="file" accept="image/*" capture>`, which opens the phone's camera as a file picker. We expect that Permissions-Policy (which governs in-page APIs such as `getUserMedia`) doesn't block it, but this is **not verified**: QA checks it on a real iPhone and Android before G2. If it is blocked, move `Permissions-Policy` from `/*` to the landing-page paths only, rather than overriding it under `/app/*`.
 
 HSTS is left out of the target: Netlify serves HTTPS, and `includeSubDomains` on the owner's custom domain is a decision for the owner and the security expert.
 
-The `no-referrer` overlap is the one place the checker accepts the same header on `/*` and a longer path. Netlify's docs don't say how the two combine; the rule is allowed only with the value `no-referrer` on exactly those paths (deployment section 7.1 item 4; if two values merge, browsers keep the last valid token). After a deploy, `curl -I` on `/app/reset/` must show the header once.
+Overlaps the checker accepts (root profile): the two `no-referrer` rules, and the `/app/*` Content-Security-Policy, only with the exact value in the live root `netlify.toml` (it repeats the `/*` worker-src so `/app/` carries the allow-list whichever rule wins). Change that CSP and `APP_CSP` in the checker together.
+
+The `no-referrer` overlap is the other place the checker accepts the same header on `/*` and a longer path. Netlify's docs don't say how the two combine; the rule is allowed only with the value `no-referrer` on exactly those paths (deployment section 7.1 item 4; if two values merge, browsers keep the last valid token). After a deploy, `curl -I` on `/app/reset/` must show the header once.

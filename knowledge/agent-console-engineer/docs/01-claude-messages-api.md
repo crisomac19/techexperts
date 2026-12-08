@@ -64,3 +64,7 @@ Sources (fetched 2026-12-07):
 - Model: `claude-opus-5-5` (the CLAUDE.md rule), set in one constant.
 - Every run is a background function (see `netlify-engineer` knowledge). Budget for `max_tokens`, `maxRetries: 2` and an overall wall-clock deadline below 15 minutes.
 - Show the owner `stop_reason` and `usage` on each run, so cost is visible.
+
+## Hearthlist client construction (ADR 0003 §3, D26)
+- Build every client with an explicit `apiKey: process.env.ANTHROPIC_API_KEY` and `baseURL: devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"` (never `undefined` or empty). Without them the SDK falls back to `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and profile files.
+- `devBaseUrl` (in `netlify/lib/auth/dev-override.mjs`) accepts only `DEV_ANTHROPIC_BASE_URL` and `DEV_GITHUB_API_URL`, and only under `CONTEXT=dev` for `127.0.0.1` or `localhost`. Local mocks: Anthropic `:54331`, GitHub `:54332`.

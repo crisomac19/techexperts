@@ -6,7 +6,7 @@
 |---|---|---|
 | public | `publicRoute(h)` | No token. `Sec-Fetch-Site` and `Origin` (A54). Reads no env var. With `{ console: true }` (the config route): the same 404 gate as the console, first |
 | user | `requireUser(h)` | Role `user` or `super_admin` |
-| super_admin | `requireConsoleAdmin(h, { approve })` (same guard as `requireRole("super_admin", h)`) | 404 gate first (host is this site's own, `CONSOLE_ENABLED === "true"`), cross-site checks, token, `aal2` **before** the role (A49), role `super_admin`, then the caller's `sub` in `CONSOLE_ADMIN_USER_IDS` (A33, fail closed), no `amr` entry may be `oauth` and one must be `password` (A53), the newest password entry under 12 h old, and the session-liveness RPC on every request. `{ approve: true }` adds a `totp` entry at most 5 min old and one `getUser()` |
+| super_admin | `requireConsoleAdmin(h, { approve })` | 404 gate first (host is this site's own, `CONSOLE_ENABLED === "true"`), cross-site checks, token, `aal2` **before** the role (A49), role `super_admin`, then the caller's `sub` in `CONSOLE_ADMIN_USER_IDS` (A33, fail closed), no `amr` entry may be `oauth` and one must be `password` (A53), the newest password entry under 12 h old, and the session-liveness RPC on every request. `{ approve: true }` adds a `totp` entry at most 5 min old and one `getUser()` |
 | machine | `requireMachine(h)` | HMAC-SHA256 over `timestamp.body` with `SUPABASE_HOOK_SECRET` (exactly 64 hex characters, else 500, A51a; the HMAC key is the 32 decoded bytes, `Buffer.from(secret, "hex")`, with Vera's test vector in the tests), at most 5 min skew, constant-time compare. Not a user token |
 
 For user and super_admin routes, in order (console routes only: step 0 first, and step 5's `aal2` check sits between steps 3 and 4):
@@ -23,6 +23,8 @@ For user and super_admin routes, in order (console routes only: step 0 first, an
 Two checks over the console files, which together are T-GUARD-1:
 - `check-wrappers.mjs`, static, a **tripwire** (fast, reads source): every file in `netlify/functions-console/` must export, as its single default export, `requireConsoleAdmin(...)` (the Approve file with a literal `{ approve: true }`), except `config.mjs`, which must be `publicRoute(...)`. T-GUARD-2 additions: no local declaration of a wrapper name, and an optional `guardSpecifier` pins the import path. It is still fooled by a string that eats the real export (review G1 input a).
 - `check-runtime.mjs`, **T-GUARD-1b**, the proof: imports every `.mjs` file and asserts `guardInfo(mod.default)` has the right kind (`console`; `public` with `console: true` for the config file; `approve: true` for `approve.mjs`). The test writes the three G1 inputs to a temp folder as failing fixtures.
+
+The shipped guard (`netlify/lib/auth/`) reads the Supabase URL through `supabaseUrl()` and the dev overrides through `devBaseUrl(name)` in `dev-override.mjs` (ADR 0003 §2); this example just reads `SUPABASE_URL`. Use only the three wrappers and `publicRoute` above in functions.
 
 User routes read only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`; console routes add `URL`, `CONTEXT` and `CONSOLE_ENABLED` for the gate, and `CONSOLE_ADMIN_USER_IDS` after the role check. The guard refuses a key that starts `sb_secret_`.
 

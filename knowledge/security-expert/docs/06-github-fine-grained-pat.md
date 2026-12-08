@@ -20,5 +20,8 @@ Related: endpoint permission requirements are listed on each REST reference page
   - Metadata: Read (automatic);
   - **nothing else**: no Pull requests, no Workflows, no Administration, no Actions.
 - Without Workflows permission the console can't change `.github/workflows/*`. That's a deliberate second wall behind the path allow-list.
-- Expiration: 90 days. Store it as `CONSOLE_GITHUB_TOKEN` in the console site's Netlify env vars only, with a Production-context value only (A48). Note the expiry in the owner's calendar.
+- Expiration: 90 days. Store it as `GITHUB_TOKEN` (D28; it was `CONSOLE_GITHUB_TOKEN` before 2026-12-08) in the console site's Netlify env vars only, with a Production-context value only (A48). Note the expiry in the owner's calendar.
 - If it leaks: revoke it in GitHub settings, create a new one, update the Netlify env var, then redeploy (env var changes apply on the next deploy).
+
+## ADR 0003 checks for review
+Dev overrides are exactly `DEV_ANTHROPIC_BASE_URL` and `DEV_GITHUB_API_URL`, read only through `devBaseUrl()` (`CONTEXT=dev` and a loopback host); the Supabase URL only through `supabaseUrl()` (no `DEV_SUPABASE_URL`); every Anthropic client sets explicit `apiKey` and `baseURL`; `site/app/js/core/**` (home of `register-sw.mjs`) is never console-writable; mocks use dummy keys on 127.0.0.1 ports 54321, 54331 and 54332.

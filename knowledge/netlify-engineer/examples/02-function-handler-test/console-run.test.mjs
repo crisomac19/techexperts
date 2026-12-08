@@ -3,7 +3,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import guarded, { handler, config, deps } from "./console-run.mjs";
 
-const ENV = { ANTHROPIC_API_KEY: "x", CONSOLE_GITHUB_TOKEN: "y", SUPABASE_URL: "https://abc.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_dummy", URL: "https://hearthlist.example" };
+const ENV = { ANTHROPIC_API_KEY: "x", GITHUB_TOKEN: "y", SUPABASE_URL: "https://abc.supabase.co", SUPABASE_PUBLISHABLE_KEY: "sb_publishable_dummy", URL: "https://hearthlist.example" };
 const post = (body) => new Request("https://hearthlist.example/api/console/run", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body) });
 let started;
 beforeEach(() => {
@@ -27,12 +27,12 @@ test("valid request starts the background worker and returns 202 + runId", async
 });
 
 test("missing env var fails closed and logs only the name", async (t) => {
-  delete deps.env.CONSOLE_GITHUB_TOKEN;
+  delete deps.env.GITHUB_TOKEN;
   const logs = [];
   t.mock.method(console, "error", (m) => logs.push(m));
   const res = await handler(post({ task: "x" }), {});
   assert.equal(res.status, 500);
-  assert.deepEqual(logs, ["console-run: missing env vars: CONSOLE_GITHUB_TOKEN"]);
+  assert.deepEqual(logs, ["console-run: missing env vars: GITHUB_TOKEN"]);
   assert.equal(started.length, 0);
 });
 

@@ -26,7 +26,7 @@ createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
 ```
 - Only the project URL and the **publishable** key (`sb_publishable_...`). Never a secret key, legacy `service_role` or `eyJ...` key, in `site/` or anywhere.
 - PKCE on purpose (supabase-js defaults to implicit, which puts tokens in the URL fragment; forbidden, V5). `detectSessionInUrl: false`: the callback page is the only code that exchanges `?code=` or verifies `?token_hash=`.
-- **Console origin:** its own Netlify site, its own client with `storage: window.sessionStorage` and its own `storageKey`, no third-party scripts, a dedicated `super_admin` account that never signs in on the main origin (A12 to A14). The app has no link to it. Google sign-in is **off** on the console (owner decision 7): no callback, no Google authorized origin. CAPTCHA, if used, loads only on `/login/`; MFA and everything after run on `/` (A15).
+- **Console origin:** its own Netlify site, its own client with `storage: window.sessionStorage` and its own `storageKey`, no third-party scripts, a dedicated `super_admin` account that never signs in on the main origin (A12 to A14). The app has no link to it. Google sign-in is **off** on the console (D20, D25): no callback, no Google authorized origin. CAPTCHA, if used, loads only on `/login/`; MFA and everything after run on `/` (A15).
 - Leave `autoRefreshToken` and `persistSession` at defaults (the console client sets `storage` only). No own refresh timer; no tokens in cookies, IndexedDB or the service-worker cache.
 
 ## Flows

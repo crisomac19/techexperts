@@ -40,3 +40,6 @@ Sources (fetched 2026-12-07):
 - Bump `CACHE_VERSION` on every release and delete old caches in `activate`.
 - The update flow: a new worker waits, the page shows "Update ready". On tap, post `{type: 'SKIP_WAITING'}` and reload. Don't `skipWaiting()` unconditionally while a user is mid-form.
 - Example: `examples/02-offline-shell/` shows a cache-first shell plus a Playwright test that proves the app loads offline.
+
+## Hearthlist registration file (ADR 0003 §7)
+The app's only `navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" })` call lives in `site/app/js/core/register-sw.mjs`. The whole `site/app/js/core/**` folder is never console-writable. Worker sources in the CSP are full URLs.

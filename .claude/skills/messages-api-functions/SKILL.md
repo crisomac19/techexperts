@@ -13,6 +13,16 @@ Reference implementation: `netlify/functions/chat.mjs`. Official docs: platform.
 - Server-side only (Netlify Functions). Key in `ANTHROPIC_API_KEY` (production-context value only; a different key and spend limit per site). Never in the browser or the repo.
 - Official SDK `@anthropic-ai/sdk`.
 
+## Client (ADR 0003 §3): explicit `apiKey` and `baseURL`, always
+```js
+import { devBaseUrl } from "../lib/auth/dev-override.mjs"; // path as seen from the function
+const client = new Anthropic({
+  apiKey: process.env.ANTHROPIC_API_KEY,                                        // checked set first (500 "not configured")
+  baseURL: devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com", // never undefined, never ""
+});
+```
+`new Anthropic()` with no options is a review failure: the SDK would fall back to `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and profile files, so a stray env var could redirect production or send the key to another host. The override works only under `CONTEXT=dev` and for `127.0.0.1` or `localhost`. Local mock: `http://127.0.0.1:54331` with a dummy key.
+
 ## Models
 Default `claude-opus-5-5`. Agent aliases map: `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`, `fable` → `claude-fable-5-2`, `inherit`/missing → `claude-opus-5-5`.
 

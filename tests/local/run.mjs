@@ -158,6 +158,8 @@ async function main() {
     HOME: path.join(SCRATCH, "home"), DO_NOT_TRACK: "1", NETLIFY_DISABLE_UPDATE_CHECK: "1", CI: "",
     // Network plumbing only (proxy and CA settings), so netlify dev can fetch its edge-functions runtime on a proxied machine.
     ...Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(https?_proxy|no_proxy|node_extra_ca_certs|ssl_cert_file|curl_ca_bundle|node_use_env_proxy|deno_(cert|tls_ca_store))$/i.test(k))),
+    // Node's fetch ignores proxy variables unless told to use them; the edge-functions download needs it behind a proxy.
+    ...(process.env.HTTPS_PROXY || process.env.https_proxy ? { NODE_USE_ENV_PROXY: "1" } : {}),
     ...(flag("--probe-context") ? {} : { CONTEXT: "dev" }),
     URL: SITE_ORIGIN,
     SUPABASE_URL: MOCK_SUPABASE,
@@ -204,6 +206,7 @@ async function main() {
   const res = await waitFor(`http://127.0.0.1:${SITE_PORT}/`, 120_000);
   if (!res) fail(`netlify dev did not answer on ${SITE_PORT} within 120 s; see ${LOG}`);
   console.log(`GET / -> ${res.status}`);
+  await res.arrayBuffer().catch(() => {}); // drain, so closing the server later does not trip undici
   if (flag("--check")) {
     process.exitCode = res.status === 200 ? 0 : 5;
     return;
