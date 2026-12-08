@@ -206,3 +206,14 @@ test("P1-2: a user with no profile row gets 403 on a requireUser route and the h
     const x = mini({ profile }); assert.equal((await x.call(x.g.requireUser(x.ok))).status, 403, JSON.stringify(profile));
   }
 });
+
+test("PUBLISHABLE_KEY_RE: index.mjs exports the very regex the guard enforces, and it accepts only sb_publishable_ keys", async () => {
+  const idx = await import("../../netlify/lib/auth/index.mjs");
+  const core = await import("../../netlify/lib/auth/guard-core.mjs");
+  assert.ok(idx.PUBLISHABLE_KEY_RE instanceof RegExp);
+  assert.equal(idx.PUBLISHABLE_KEY_RE, core.PUBLISHABLE_KEY_RE, "same object, not a copy");
+  assert.equal(idx.PUBLISHABLE_KEY_RE.source, "^sb_publishable_[A-Za-z0-9_-]+$");
+  assert.equal(idx.PUBLISHABLE_KEY_RE.global, false, "no sticky lastIndex state");
+  for (const ok of ["sb_publishable_abc-DEF_123"]) assert.ok(idx.PUBLISHABLE_KEY_RE.test(ok));
+  for (const bad of ["", "sb_publishable_", "sb_publishable_a b", ["sb", "secret"].join("_") + "_x", "eyJhbGciOi.e30.x", " sb_publishable_x", "sb_publishable_x\n"]) assert.ok(!idx.PUBLISHABLE_KEY_RE.test(bad), JSON.stringify(bad));
+});
