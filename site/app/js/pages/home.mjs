@@ -2,7 +2,7 @@
 import { boot } from "../core/boot.mjs";
 import { h, enterScreen, isOnline } from "../core/dom.mjs";
 import { watchConnection } from "../core/connection.mjs";
-import { requireSession, watchSession } from "../core/session.mjs";
+import { requireSession, watchSession, currentUserId } from "../core/session.mjs";
 import { takeFlash } from "../core/flash.mjs";
 import { toast } from "../core/toast.mjs";
 import { installKind, installContent, onInstallChange, runInstall, rememberDismissed, wasDismissedRecently } from "../core/install.mjs";
@@ -22,7 +22,7 @@ if (auth && (await requireSession(auth))) {
     enterScreen("Home");
     // Does the account have its profile row? Read with her own session; the role is never shown. Skipped offline.
     if (isOnline()) {
-      try { if (!(await getOwnProfile(auth.supabase))) throw new Error("no_profile"); }
+      try { if (!(await getOwnProfile(auth.supabase, await currentUserId(auth)))) throw new Error("no_profile"); }
       catch { view("error"); enterScreen("Home"); }
     }
   }

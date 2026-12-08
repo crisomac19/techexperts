@@ -41,3 +41,11 @@ export async function currentEmail(auth) {
   const { data } = await auth.supabase.auth.getSession();
   return data.session?.user?.email ?? "";
 }
+
+// The signed-in user's id, for reads that filter by it (getOwnProfile). Needs getUserId() from the auth module (asked of Iris);
+// until then read the stored session once. Never displayed or logged.
+export async function currentUserId(auth) {
+  if (typeof auth.getUserId === "function") return auth.getUserId();
+  const { data } = await auth.supabase.auth.getSession();
+  return data.session?.user?.id ?? "";
+}

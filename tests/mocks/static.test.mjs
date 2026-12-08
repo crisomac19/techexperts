@@ -65,19 +65,65 @@ export function anthropicCalls(text) {
   }
   return calls;
 }
-const incomplete = (args) => !/\bapiKey\b/.test(args) || !/\bbaseURL\b/.test(args);
+const incomplete = (args) => !/\bapiKey\b/.test(args) || !/\bbaseURL\b/.test(args) || !/\blogLevel\b/.test(args);
 
-test("every new Anthropic( under netlify/, site/ and console-site/ sets both apiKey and baseURL", () => {
+test("every new Anthropic( under netlify/, site/ and console-site/ sets apiKey, baseURL and logLevel (ADR 0003 section 3, review P1-8)", () => {
   const bad = [];
   for (const f of shipped().filter((p) => /\.(mjs|js|cjs|ts)$/.test(p))) {
     const text = fs.readFileSync(f, "utf8");
     for (const args of anthropicCalls(text)) if (incomplete(args)) bad.push(`${rel(f)}: new Anthropic(${args.trim().slice(0, 60)})`);
   }
-  assert.deepEqual(bad, [], "build the client with an explicit apiKey and baseURL (ADR 0003 section 3)");
+  assert.deepEqual(bad, [], "build the client with an explicit apiKey, baseURL and logLevel (ADR 0003 section 3; the SDK reads ANTHROPIC_LOG from env)");
 });
 test("the Anthropic scanner can fail", () => {
   assert.equal(anthropicCalls("const c = new Anthropic();").map(incomplete)[0], true);
   assert.equal(anthropicCalls("new Anthropic({ apiKey: k })").map(incomplete)[0], true);
   assert.equal(anthropicCalls("new Anthropic({ baseURL: u })").map(incomplete)[0], true);
-  assert.equal(anthropicCalls("new Anthropic({ apiKey: process.env.K, baseURL: devBaseUrl('X') ?? 'https://api.anthropic.com' })").map(incomplete)[0], false);
+  assert.equal(anthropicCalls("new Anthropic({ apiKey: k, baseURL: u })").map(incomplete)[0], true, "logLevel is required too");
+  assert.equal(anthropicCalls("new Anthropic({ apiKey: process.env.K, baseURL: devBaseUrl('X') ?? 'https://api.anthropic.com', logLevel: 'warn' })").map(incomplete)[0], false);
+});
+
+// ---- 4. no included_files entry may pull tests/ into a function bundle (review P1-11) ----
+export function includedFiles(toml) {
+  const out = [];
+  const re = /included_files\s*=\s*\[([\s\S]*?)\]/g;
+  let m;
+  while ((m = re.exec(toml))) out.push(...[...m[1].matchAll(/["']([^"']+)["']/g)].map((x) => x[1]));
+  return out;
+}
+const touchesTests = (g) => /(^|\/)(tests?|mocks)(\/|\*|$)/.test(g.replace(/^\.?\//, "")) || g === "**" || g === "**/*" || g === "*";
+
+test("no netlify.toml included_files entry names tests/ or tests/mocks (or the whole repo)", () => {
+  const bad = walk(ROOT, (n) => n.endsWith(".toml")).flatMap((f) => includedFiles(fs.readFileSync(f, "utf8")).filter(touchesTests).map((g) => `${rel(f)}: ${g}`));
+  assert.deepEqual(bad, []);
+});
+test("the included_files scanner can fail", () => {
+  assert.deepEqual(includedFiles('[functions]\n included_files = ["tests/**", "knowledge/**"]').filter(touchesTests), ["tests/**"]);
+  assert.deepEqual(includedFiles('included_files = ["**"]').filter(touchesTests), ["**"]);
+  assert.deepEqual(includedFiles('included_files = [".claude/agents/**", "docs/agent-brains.md"]').filter(touchesTests), []);
+});
+
+// ---- 5. GITHUB_TOKEN: one console module reads it, nothing on the main site does ----
+const stripComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+export const readsGithubToken = (t) => /GITHUB_TOKEN/.test(stripComments(t));
+
+test("exactly one module under netlify/lib/console reads GITHUB_TOKEN (at most one while the console is unbuilt)", () => {
+  const readers = walk(path.join(ROOT, "netlify/lib/console"), (n) => /\.(mjs|js)$/.test(n)).filter((f) => readsGithubToken(fs.readFileSync(f, "utf8"))).map(rel);
+  assert.ok(readers.length <= 1, `GITHUB_TOKEN is read in more than one module: ${readers.join(", ")}`);
+  const consoleBuilt = walk(path.join(ROOT, "netlify/functions-console"), (n) => /\.mjs$/.test(n)).length > 0;
+  if (consoleBuilt) assert.equal(readers.length, 1, "the console exists but no module under netlify/lib/console reads GITHUB_TOKEN");
+});
+
+test("nothing on the main site reads GITHUB_TOKEN (netlify/functions, site/, and netlify/lib outside console)", () => {
+  const files = [
+    ...walk(path.join(ROOT, "netlify/functions"), (n) => /\.(mjs|js)$/.test(n)),
+    ...walk(path.join(ROOT, "site"), (n) => SRC.test(n)),
+    ...walk(path.join(ROOT, "netlify/lib"), (n) => /\.(mjs|js)$/.test(n)).filter((f) => !rel(f).startsWith("netlify/lib/console/")),
+  ];
+  assert.deepEqual(files.filter((f) => readsGithubToken(fs.readFileSync(f, "utf8"))).map(rel), []);
+});
+test("the GITHUB_TOKEN scanner can fail", () => {
+  assert.equal(readsGithubToken("const t = process.env.GITHUB_TOKEN;"), true);
+  assert.equal(readsGithubToken("const { GITHUB_TOKEN } = env;"), true);
+  assert.equal(readsGithubToken("// D28: GITHUB_TOKEN only\nconst x = 1;"), false);
 });
