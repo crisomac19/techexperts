@@ -1,7 +1,7 @@
 // GET /api/public-config (AU-11): the Supabase project URL and publishable key for the static app.
 // Both values are public by design. Public route: no token. The URL comes only from supabaseUrl() (ADR 0003 section 2),
 // the key only from SUPABASE_PUBLISHABLE_KEY. No other env var is read here. Never returns anything but these two fields.
-import { publicRoute } from "../lib/auth/index.mjs";
+import { publicRoute, PUBLISHABLE_KEY_RE } from "../lib/auth/index.mjs";
 import { supabaseUrl } from "../lib/auth/dev-override.mjs";
 
 const HEADERS = {
@@ -20,7 +20,7 @@ async function handler(req) {
     console.error("public-config: SUPABASE_URL is missing or not allowed."); // names only, never values
     return json(500, { error: "server_error" });
   }
-  if (typeof key !== "string" || !key.startsWith("sb_publishable_") || key.startsWith("sb_secret_") || key.startsWith("eyJ")) {
+  if (typeof key !== "string" || !PUBLISHABLE_KEY_RE.test(key)) { // one key-shape rule, shared with the guard; rejects sb_secret_ and eyJ too
     console.error("public-config: SUPABASE_PUBLISHABLE_KEY is missing or is not a sb_publishable_ key.");
     return json(500, { error: "server_error" });
   }
