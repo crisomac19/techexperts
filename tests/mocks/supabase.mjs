@@ -325,7 +325,8 @@ export async function startSupabaseMock(opts = {}) {
 
     if (path === "/verify" && method === "POST") {
       const body = await readJson(req);
-      const rec = emails.find((e) => !e.used && e.type === body.type && (body.token_hash ? e.token_hash === body.token_hash : e.token === body.token && e.to === String(body.email || "").toLowerCase()));
+      const typeOk = (t) => t === body.type || (body.type === "email" && t === "signup"); // type "email" also confirms a sign-up
+      const rec = emails.find((e) => !e.used && typeOk(e.type) && (body.token_hash ? e.token_hash === body.token_hash : e.token === body.token && e.to === String(body.email || "").toLowerCase()));
       if (!rec) return authErr(res, 403, "otp_expired", "Email link is invalid or has expired");
       rec.used = true;
       const u = findByEmail(rec.to);

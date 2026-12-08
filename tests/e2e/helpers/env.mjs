@@ -1,0 +1,24 @@
+// Shared constants for the browser specs. The runner (tests/local/run.mjs) owns the mocks and netlify dev;
+// specs only talk to them over HTTP, so nothing here starts a server.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export const SITE = process.env.SITE === "console" ? "console" : "main";
+export const ORIGIN = "http://localhost:8888";
+export const MOCK = Object.freeze({
+  supabase: "http://127.0.0.1:54321",
+  anthropic: "http://127.0.0.1:54331",
+  github: "http://127.0.0.1:54332",
+});
+export const SCRATCH = path.resolve(process.env.QA_SCRATCH ?? path.join(os.tmpdir(), "hearthlist-qa"));
+
+let cached;
+/** Seed info written by the runner (includes this run's random password). Read lazily so listing tests works without a run. */
+export function seed(site = SITE) {
+  if (cached) return cached;
+  const file = path.join(SCRATCH, `seed-${site}.json`);
+  if (!fs.existsSync(file)) throw new Error(`seed file missing: ${file} (start the site with: node tests/local/run.mjs ${site})`);
+  cached = JSON.parse(fs.readFileSync(file, "utf8"));
+  return cached;
+}

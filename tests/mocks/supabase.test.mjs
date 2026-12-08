@@ -298,6 +298,15 @@ test("sign-up: weak passwords are refused; the same answer for a new and a known
   assert.equal(prof.data.role, "user");
 });
 
+test("verifyOtp with type email also confirms a sign-up link (the callback page uses type=email)", async () => {
+  const c = client();
+  await c.auth.signUp({ email: "email-type@hearthlist.test", password: "a-long-enough-pass" });
+  const m = await (await ctl("/emails?to=email-type@hearthlist.test", "GET")).json();
+  assert.equal((await c.auth.verifyOtp({ token_hash: m[0].token_hash, type: "email" })).error, null);
+  const m2 = await (await ctl("/emails?to=email-type@hearthlist.test", "GET")).json();
+  assert.equal(m2[0].used, true);
+});
+
 test("recovery: recover answers the same for unknown emails; a token_hash verifies once and a new password works", async () => {
   const c = client();
   assert.deepEqual((await c.auth.resetPasswordForEmail("nobody@hearthlist.test")).error, null);
