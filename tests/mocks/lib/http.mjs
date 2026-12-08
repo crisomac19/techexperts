@@ -1,5 +1,6 @@
 // Tiny helpers shared by the mock servers. Plain node:http, no dependencies.
 import http from "node:http";
+import { assertDevOnly } from "./tripwire.mjs";
 
 export async function readBody(req, limit = 5 * 1024 * 1024) {
   const chunks = [];
@@ -42,6 +43,7 @@ export function bearer(req) {
 
 /** Start a server on 127.0.0.1 only (never 0.0.0.0). port 0 picks a free port. */
 export function listen(handler, port = 0) {
+  assertDevOnly();
   const server = http.createServer(async (req, res) => {
     try {
       await handler(req, res);

@@ -49,6 +49,7 @@ const PLACEHOLDER = /<project-ref>|<[a-z-]+-host>/;
 function fail(msg, code = 1) { console.error(`run.mjs: ${msg}`); process.exitCode = code; throw Object.assign(new Error(msg), { handled: true }); }
 
 // ---------- helpers ----------
+const withLoopback = (v) => [...new Set([...(v ? v.split(",").map((x) => x.trim()).filter(Boolean) : []), "127.0.0.1", "localhost", "::1"])].join(",");
 const inside = (child, parent) => { const r = path.relative(parent, child); return r !== "" && !r.startsWith("..") && !path.isAbsolute(r); };
 
 function portFree(port) {
@@ -139,7 +140,11 @@ let mocks, child, started = false;
 async function cleanup() {
   if (child && child.exitCode === null) { try { process.kill(-child.pid, "SIGTERM"); } catch { /* gone */ } await new Promise((r) => setTimeout(r, 800)); try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } }
   if (mocks) await mocks.close().catch(() => {});
-  if (started && !flag("--keep")) fs.rmSync(COPY, { recursive: true, force: true });
+  if (started && !flag("--keep")) {
+    fs.rmSync(COPY, { recursive: true, force: true });
+    fs.rmSync(path.join(SCRATCH, `seed-${site}.json`), { force: true }); // holds the run's password (review P1-10)
+    fs.rmSync(LOG, { force: true });
+  }
 }
 
 async function main() {
@@ -161,6 +166,9 @@ async function main() {
     // Node's fetch ignores proxy variables unless told to use them; the edge-functions download needs it behind a proxy.
     ...(process.env.HTTPS_PROXY || process.env.https_proxy ? { NODE_USE_ENV_PROXY: "1" } : {}),
     ...(flag("--probe-context") ? {} : { CONTEXT: "dev" }),
+    // Loopback must never go through a proxy (review P1-9), whatever the caller's NO_PROXY says.
+    NO_PROXY: withLoopback(process.env.NO_PROXY ?? process.env.no_proxy),
+    no_proxy: withLoopback(process.env.NO_PROXY ?? process.env.no_proxy),
     URL: SITE_ORIGIN,
     SUPABASE_URL: MOCK_SUPABASE,
     SUPABASE_PUBLISHABLE_KEY: mocks.supabase.publishableKey,

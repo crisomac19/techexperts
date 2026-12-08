@@ -6,6 +6,7 @@
 // answers 401 to anything that looks like a secret or service_role key.
 
 import crypto from "node:crypto";
+import "./lib/tripwire.mjs";
 import { listen, readJson, sendJson, bearer } from "./lib/http.mjs";
 import { makeKeyPair, sign, verify } from "./lib/jwt.mjs";
 import { verifyTotp } from "./lib/totp.mjs";

@@ -9,6 +9,7 @@
 // Token values are never stored.
 
 import crypto from "node:crypto";
+import "./lib/tripwire.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { listen, readJson, sendJson } from "./lib/http.mjs";

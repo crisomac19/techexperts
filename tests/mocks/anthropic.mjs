@@ -8,6 +8,7 @@
 // uses its own model and prompt. Rules can be queued with POST /__mock/script (see README).
 
 import crypto from "node:crypto";
+import "./lib/tripwire.mjs";
 import { listen, readJson, sendJson } from "./lib/http.mjs";
 
 export const DEFAULT_PROPOSAL = Object.freeze({
