@@ -48,7 +48,11 @@ if (auth && (await requireSession(auth))) {
     if (t.closest("[data-action='retry']")) { view("loading"); render(); }
     else if (t.closest("[data-action='logout']")) logOut(auth);
     else if (t.closest("[data-action='open-install']")) { fillSheet(); sheet.showModal(); $("#install-sheet-title").focus(); }
-    else if (t.closest("[data-action='close-sheet']") || t === sheet) sheet.close(); // t === sheet: a tap on the backdrop
+    else if (t.closest("[data-action='close-sheet']")) sheet.close();
+    else if (t === sheet) { // a tap on the backdrop (outside the sheet's own box) closes it
+      const r = sheet.getBoundingClientRect();
+      if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) sheet.close();
+    }
   });
   onInstallChange(() => { if (sheet.open && installKind() === "installed") sheet.close(); renderDevice(); });
   await render();

@@ -247,3 +247,46 @@ test("browser folder: no profiles writes, no cookie or localStorage, no console 
       [/console\.\w+/, "console output"], [/innerHTML|outerHTML|insertAdjacentHTML|document\.write/, "HTML injection"], [/user_metadata|app_metadata/, "role from metadata"]]) assert.ok(!re.test(text), `${n}: ${why}`);
   }
 });
+
+// ---- review P1-3 and P1-4 ---------------------------------------------------------------------------------------------
+test("P1-3: history.replaceState runs before exchangeCodeForSession and verifyOtp, and the URL kept holds no code or token", async () => {
+  for (const [href, call] of [[`${CB}?code=abc123&x=1`, "exchangeCodeForSession"], [`${CB}?token_hash=th9&type=email`, "verifyOtp"]]) {
+    const order = [], urls = [];
+    const s = fake();
+    const inner = s.auth[call];
+    s.auth[call] = async (...a) => { order.push(call); return inner(...a); };
+    const h = { replaceState: (_a, _b, u) => { order.push("replaceState"); urls.push(u); } };
+    const r = await flows.handleCallback({ supabase: s, location: loc(href), history: h, storage: store() });
+    assert.equal(r.status, "signed_in");
+    assert.deepEqual(order, ["replaceState", call], call);
+    assert.deepEqual(urls, ["/app/auth/callback/"]);
+    assert.ok(!/code|token_hash|abc123|th9|\?/.test(urls[0]), urls[0]);
+  }
+});
+test("P1-4: signUp, signIn and requestPasswordReset return no provider text, and a known and an unknown address look the same", async () => {
+  const err = (message, code, status) => ({ message, code, status, name: "AuthApiError" });
+  const stub = (method, result) => ({ auth: { [method]: async () => result } });
+  const leaks = (v) => /already registered|user_already_exists|invalid login|invalid_credentials|not found|no user|rate limit|422|400|AuthApiError|provider text|@/i.test(JSON.stringify(v));
+  const pw = "x".repeat(12);
+  // signUp: confirm-email on returns the same success shape for a known address; a thrown provider error must not surface either
+  const knownUp = await flows.signUp({ supabase: stub("signUp", { data: { user: { identities: [] }, session: null }, error: null }), origin: ORIGIN, email: "known@b.co", password: pw });
+  const newUp = await flows.signUp({ supabase: stub("signUp", { data: { user: { identities: [{}] }, session: null }, error: null }), origin: ORIGIN, email: "new@b.co", password: pw });
+  assert.deepEqual(knownUp, newUp);
+  for (const e of [err("User already registered", "user_already_exists", 422), err("Signups not allowed", "signup_disabled", 400)]) {
+    const r = await flows.signUp({ supabase: stub("signUp", { data: null, error: e }), origin: ORIGIN, email: "known@b.co", password: pw });
+    assert.deepEqual(r, { status: "failed" }); assert.ok(!leaks(r));
+  }
+  // signIn: wrong password, no account and social-only are one result
+  const results = [];
+  for (const e of [err("Invalid login credentials", "invalid_credentials", 400), err("User not found", "user_not_found", 400), err("Email not confirmed", "email_not_confirmed", 400)])
+    results.push(await flows.signIn({ supabase: stub("signInWithPassword", { data: null, error: e }), email: "known@b.co", password: "pw" }));
+  assert.deepEqual(results[0], results[1]); assert.deepEqual(results[1], results[2]);
+  assert.ok(!leaks(results[0]), JSON.stringify(results[0]));
+  // forgot: success for a known and an unknown address is the same; an error is a bare failed
+  const knownReset = await flows.requestPasswordReset({ supabase: stub("resetPasswordForEmail", { data: {}, error: null }), origin: ORIGIN, email: "known@b.co" });
+  const unknownReset = await flows.requestPasswordReset({ supabase: stub("resetPasswordForEmail", { data: {}, error: null }), origin: ORIGIN, email: "nobody@b.co" });
+  assert.deepEqual(knownReset, unknownReset); assert.deepEqual(knownReset, { status: "sent" });
+  const bad = await flows.requestPasswordReset({ supabase: stub("resetPasswordForEmail", { data: null, error: err("User not found", "user_not_found", 400) }), origin: ORIGIN, email: "nobody@b.co" });
+  assert.deepEqual(bad, { status: "failed" }); assert.ok(!leaks(bad));
+  assert.ok(!JSON.stringify([knownUp, newUp, knownReset]).includes("@"), "no email echoed");
+});

@@ -16,6 +16,7 @@ export const guardInfo = (fn) => (typeof fn === "function" && GUARDED.has(fn) ? 
 export const isGuarded = (fn, kind) => { const i = guardInfo(fn); return i !== null && (kind === undefined || i.kind === kind); };
 export const HOOK_SECRET_RE = /^[0-9a-fA-F]{64}$/; // A51a
 export const LIVENESS_RPC = "session_is_live";
+export const PUBLISHABLE_KEY_RE = /^sb_publishable_[A-Za-z0-9_-]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // A50: every guard response, 404 and 403 included, carries these three headers.
@@ -79,8 +80,8 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
       if (!m) return UNAUTHORIZED(); // identity only from this header (A1)
       const jwt = m[1];
       const url = supabaseUrl(), publishableKey = env.SUPABASE_PUBLISHABLE_KEY; // https, or http only in CONTEXT=dev on loopback
-      if (!url || !publishableKey || String(publishableKey).startsWith("sb_secret_")) {
-        log("auth guard misconfigured: need an https SUPABASE_URL and a publishable key"); // never the values
+      if (!url || !PUBLISHABLE_KEY_RE.test(String(publishableKey ?? ""))) { // P1-1: only sb_publishable_...; a legacy or JWT-shaped key (anon, admin) fails closed
+        log("auth guard misconfigured: check SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY"); // names only, never the values
         return body(500, "server_error");
       }
       let userId = null;

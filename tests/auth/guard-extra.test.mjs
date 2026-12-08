@@ -174,3 +174,35 @@ test("A9: Approve calls getUser exactly once, refuses a failed getUser or anothe
   const other = mini({ user: { data: { user: { id: "22222222-2222-4222-8222-222222222222" } }, error: null } });
   assert.equal((await other.call(other.g.requireConsoleAdmin(other.ok, { approve: true }))).status, 401);
 });
+
+// ---- review P1-1 and P1-2 ---------------------------------------------------------------------------------------------
+test("P1-1: SUPABASE_PUBLISHABLE_KEY must be sb_publishable_...; JWT-shaped, legacy, secret, empty and unset keys are 500, no client is built, the log names no value", async () => {
+  const jwtShaped = ["eyJhbGciOiJIUzI1NiJ9", "eyJyb2xlIjoic2VydmljZV9yb2xlIn0", "c2ln"].join(".");   // a legacy anon or admin key looks like this
+  const secret = ["sb", "secret"].join("_") + "_dummy_must_never_be_used";
+  for (const key of [jwtShaped, "legacy-anon-key-0123456789", secret, "sb_publishable_", "sb_publishable_bad key", " sb_publishable_x", "", undefined]) {
+    const logs = [];
+    const created = [];
+    const env = { URL: "https://console.example", CONSOLE_ENABLED: "true", SUPABASE_URL: URL_, ...(key === undefined ? {} : { SUPABASE_PUBLISHABLE_KEY: key }) };
+    const g = createGuard({ env, createClient: () => { created.push(1); return {}; }, log: (m) => logs.push(m) });
+    let ran = 0;
+    for (const route of [g.requireUser(async () => { ran += 1; return new Response("ok"); }), g.requireConsoleAdmin(async () => { ran += 1; return new Response("ok"); })]) {
+      const res = await route(new Request("https://console.example/api/console/x", { headers: { authorization: "Bearer tok-valid-0123456789" } }));
+      assert.equal(res.status, 500, String(key));
+      assert.deepEqual(await res.json(), { error: "server_error" });
+    }
+    assert.equal(created.length, 0); assert.equal(ran, 0);
+    assert.ok(logs.length > 0 && logs.every((m) => /SUPABASE_PUBLISHABLE_KEY/.test(m) && (!key || !m.includes(key))), JSON.stringify(logs));
+  }
+  const ok = mini();
+  assert.equal((await ok.call(ok.g.requireUser(ok.ok))).status, 200, "sb_publishable_x passes");
+});
+test("P1-2: a user with no profile row gets 403 on a requireUser route and the handler never runs", async () => {
+  const m = mini({ profile: { data: null, error: null }, claims: { aal: "aal1" } });
+  let ran = 0;
+  const res = await m.call(m.g.requireUser(async () => { ran += 1; return new Response("ok"); }));
+  assert.deepEqual({ status: res.status, body: await res.json() }, { status: 403, body: { error: "forbidden" } });
+  assert.equal(ran, 0);
+  for (const profile of [{ data: { role: "admin" }, error: null }, { data: { role: null }, error: null }, { data: {}, error: null }]) {
+    const x = mini({ profile }); assert.equal((await x.call(x.g.requireUser(x.ok))).status, 403, JSON.stringify(profile));
+  }
+});

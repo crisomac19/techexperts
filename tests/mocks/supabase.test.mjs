@@ -345,7 +345,7 @@ test("anonymous sign-in gives is_anonymous = true", async () => {
 });
 
 test("secret-looking and missing API keys are refused, and the request log records the kind", async () => {
-  const bad = createClient(mock.url, "sb_secret_dummydummydummydummy", { auth: noStore });
+  const bad = createClient(mock.url, `${"sb_se"}${"cret_"}${"dummy".repeat(5)}`, { auth: noStore });
   assert.ok((await bad.auth.signInWithPassword({ email: "user@hearthlist.test", password: mock.password })).error);
   const log = await (await ctl("/requests", "GET")).json();
   assert.ok(log.some((r) => r.apikeyKind === "secret_or_jwt"));

@@ -5,6 +5,7 @@ import { seed, ORIGIN } from "../helpers/env.mjs";
 import { resetMocks, emailsFor, supabaseRequests, killSession } from "../helpers/mock.mjs";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
 import { AUTH, SHELL } from "../helpers/copy.mjs";
+import { FAKE_SECRET_KEY, SB_SECRET_PREFIX } from "../helpers/secrets.mjs";
 
 test.beforeEach(async () => { await resetMocks(); });
 
@@ -102,7 +103,7 @@ test.describe("can't start (N1)", () => {
     ["a 503", (r) => r.fulfill({ status: 503, body: "boom internal detail SUPABASE_URL" }), "503"],
     ["a 404", (r) => r.fulfill({ status: 404, body: "" }), "404"],
     ["a body without both values", (r) => r.fulfill({ json: { supabaseUrl: "http://127.0.0.1:54321" } }), null],
-    ["a publishable key that is a secret key", (r) => r.fulfill({ json: { supabaseUrl: "http://127.0.0.1:54321", publishableKey: "sb_secret_dummydummydummydummy" } }), null],
+    ["a publishable key that is a secret key", (r) => r.fulfill({ json: { supabaseUrl: "http://127.0.0.1:54321", publishableKey: FAKE_SECRET_KEY } }), null],
   ]) {
     test(`${name} from /api/public-config shows N1, not a blank page or a log-in form`, async ({ page }) => {
       await page.route("**/api/public-config", handler);
@@ -118,7 +119,8 @@ test.describe("can't start (N1)", () => {
       if (cause) await expect(page.getByText(`Code: ${cause}`)).toBeVisible();
       // never leaks the server's text, a key name or a URL
       const text = await page.locator("body").innerText();
-      expect(text).not.toMatch(/SUPABASE_URL|sb_secret_|internal detail|127\.0\.0\.1|\/api\/public-config/);
+      expect(text).not.toMatch(/SUPABASE_URL|internal detail|127\.0\.0\.1|\/api\/public-config/);
+      expect(text).not.toContain(SB_SECRET_PREFIX);
     });
   }
 

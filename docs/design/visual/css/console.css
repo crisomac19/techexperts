@@ -140,8 +140,8 @@
   --measure-wide: 76rem;    /* two-pane and review layouts */
   --list-pane: 22.5rem;     /* 360 px agents list */
   --decision-col: 20rem;    /* right-hand Approve / Reject column from 1024 px */
-  --decision-h: 9rem;       /* height reserved for the phone decision bar (measured at 390 px: see console.md) */
-  --composer-h: 11rem;      /* height reserved for the chat composer (Ines may overwrite with a ResizeObserver) */
+  --decision-h: 7.5rem;     /* height reserved for the phone decision bar (measured 109 px at 390 px, 173 px at 320 px) */
+  --composer-h: 10.5rem;    /* height reserved for the chat composer (measured 159 px at 390 px, 215 px at 320 px; Ines may overwrite with a ResizeObserver) */
   --kb: 0px;                /* on-screen keyboard height, set from visualViewport by Ines */
 
   /* ---------- Elevation (three levels) ---------- */
@@ -275,7 +275,7 @@ h1, h2, h3 { line-height: var(--lh-heading); }
 /* =================================================================== LINKS AND BUTTONS */
 .link { color: var(--color-link); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .link:hover { text-decoration-thickness: 2px; }
-.link--block { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); }
+.link--block { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); min-width: var(--target); }
 button.link { background: none; border: 0; padding: 0; }
 
 .btn {
@@ -761,6 +761,7 @@ button.link { background: none; border: 0; padding: 0; }
 }
 /* Large text and narrow widths: stack instead of truncate. */
 @media (max-width: 22.5rem) {
+  :root { --decision-h: 11.5rem; --composer-h: 13.5rem; }
   .auth__links { flex-direction: column; align-items: flex-start; }
   .decision__actions { grid-template-columns: 1fr; }
   .sheet__actions--row { grid-template-columns: 1fr; }

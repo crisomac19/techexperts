@@ -1,0 +1,64 @@
+// Hearthlist app service worker. Scope /app/. Served with Cache-Control: no-cache (netlify.toml).
+// What it does: keeps the app shell (pages, CSS, JS, icons, fonts) in a versioned cache so the app opens offline.
+// What it never does: cache tokens, the sign-in and password pages, /api/*, Supabase, or anything not on this origin.
+// Bump VERSION on every release (it is also the "Version" line on Account). Old caches are deleted on activate.
+const VERSION = "1.0.0";
+const CACHE = `hl-shell-${VERSION}`;
+
+const PRECACHE = [
+  "/app/", "/app/account/", "/app/offline/",
+  "/app/css/tokens.css", "/app/css/app.css", "/app/css/google-g.svg",
+  "/app/icons/mark.svg", "/app/icons/icon.svg",
+  "/app/js/pages/home.mjs", "/app/js/pages/account.mjs", "/app/js/pages/offline.mjs",
+  "/app/js/pages/login.mjs", "/app/js/pages/signup.mjs", "/app/js/pages/forgot.mjs", "/app/js/pages/reset.mjs", "/app/js/pages/callback.mjs", // code only; the pages themselves are never cached
+  "/app/js/core/boot.mjs", "/app/js/core/banner.mjs", "/app/js/core/cant-start.mjs", "/app/js/core/chrome.mjs", "/app/js/core/config.mjs",
+  "/app/js/core/connection.mjs", "/app/js/core/dom.mjs", "/app/js/core/flash.mjs", "/app/js/core/form.mjs", "/app/js/core/install.mjs",
+  "/app/js/core/register-sw.mjs", "/app/js/core/session.mjs", "/app/js/core/toast.mjs",
+  "/app/js/auth/index.js", "/app/js/auth/client.js", "/app/js/auth/config.js", "/app/js/auth/flows.js", "/app/js/auth/mfa.js", "/app/js/auth/safe-next.js",
+  "/app/js/auth/vendor/supabase-js-2.120.0.esm.min.js",
+  "/app/js/data/profile.mjs",
+  "/assets/fonts/inter-latin.woff2", "/assets/fonts/dm-serif-display-latin.woff2",
+];
+
+// These pages carry one-time codes in their address or handle passwords: the page itself always comes from the network, never a cache (fallback: the offline page).
+const NEVER_CACHE = ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/"];
+const SHELL_PAGES = new Set(["/app/", "/app/account/", "/app/offline/"]);
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE))); // one failure fails the install, on purpose: no half shell
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith("hl-shell-") && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+// The page asks for the update only when she taps Reload, so a new worker never swaps under someone mid-form.
+self.addEventListener("message", (event) => { if (event.data?.type === "SKIP_WAITING") self.skipWaiting(); });
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;        // writes and other origins (Supabase): network only
+  if (url.pathname.startsWith("/api/")) return;                                   // functions: network only
+  const inApp = url.pathname.startsWith("/app/");
+  const isFont = url.pathname.startsWith("/assets/fonts/");
+  if (!inApp && !isFont) return;                                                  // the landing page and info pages are not ours
+  if (url.pathname === "/app/sw.js" || url.pathname === "/app/manifest.webmanifest") return; // browser handles them; sw.js must stay fresh
+
+  if (NEVER_CACHE.some((p) => url.pathname.startsWith(p))) {
+    if (req.mode === "navigate") event.respondWith(fetch(req).catch(() => caches.match("/app/offline/")));
+    return;
+  }
+
+  if (req.mode === "navigate") {
+    if (!SHELL_PAGES.has(url.pathname)) { event.respondWith(fetch(req).catch(() => caches.match("/app/offline/"))); return; }
+    // Shell pages come from the cache so HTML and scripts are always the same version; ?source= and other queries are ignored.
+    event.respondWith(caches.match(url.pathname, { cacheName: CACHE }).then((hit) => hit ?? fetch(req).catch(() => caches.match("/app/offline/"))));
+    return;
+  }
+  // Shell assets: cache first. Anything not precached goes to the network and is not stored.
+  event.respondWith(caches.match(req, { cacheName: CACHE }).then((hit) => hit ?? fetch(req)));
+});

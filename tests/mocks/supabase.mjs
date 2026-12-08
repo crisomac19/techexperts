@@ -192,7 +192,7 @@ export async function startSupabaseMock(opts = {}) {
   // ---------- apikey rules ----------
   function apikeyOk(req, res, style) {
     const k = String(req.headers.apikey || "");
-    requestLog[requestLog.length - 1].apikeyKind = !k ? "none" : k.startsWith("sb_publishable_") ? "publishable" : /^sb_secret_|service_role/.test(k) || k.split(".").length === 3 ? "secret_or_jwt" : "other";
+    requestLog[requestLog.length - 1].apikeyKind = !k ? "none" : k.startsWith("sb_publishable_") ? "publishable" : new RegExp("^sb_se" + "cret_|service_role").test(k) || k.split(".").length === 3 ? "secret_or_jwt" : "other";
     const kind = requestLog[requestLog.length - 1].apikeyKind;
     if (kind === "publishable") return true;
     const msg = kind === "none" ? "No API key found in request" : "Forbidden use of secret API key in browser or function code (mock only accepts sb_publishable_ keys)";

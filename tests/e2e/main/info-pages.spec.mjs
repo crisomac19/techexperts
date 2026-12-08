@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
+import { SECRET_SHAPES } from "../helpers/secrets.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const FLOW = fs.readFileSync(path.join(REPO, "docs/design/flows/info-pages.md"), "utf8");
@@ -73,7 +74,7 @@ test.describe("deny: no console link, no launch claims, no stray controls", () =
     test(`${pg.path} shows no secret-looking value`, async ({ page }) => {
       await page.goto(pg.path);
       const html = await page.content();
-      expect(html).not.toMatch(/sk-ant-|github_pat_|ghp_|sb_secret_|whsec_|sk_live_|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|eyJ[A-Za-z0-9_-]{20,}\./);
+      expect(html).not.toMatch(SECRET_SHAPES);
     });
 
     test(`${pg.path} is plain static HTML outside the app's scope (no service worker control, no auth call)`, async ({ page }) => {
@@ -226,7 +227,8 @@ test.describe("/guide/ content", () => {
   test("never prints a secret value and never links the console address", async ({ page }) => {
     await page.goto("/guide/");
     const text = await page.getByRole("main").innerText();
-    expect(text).not.toMatch(/sk-ant-[A-Za-z0-9]|github_pat_[A-Za-z0-9]|sb_secret_[A-Za-z0-9]|sb_publishable_[A-Za-z0-9]{20}/);
+    expect(text).not.toMatch(SECRET_SHAPES);
+    expect(text).not.toMatch(/sb_publishable_[A-Za-z0-9]{20}/);
     await expect(page.getByRole("main").getByText(/ANTHROPIC_API_KEY|GITHUB_TOKEN/).first()).toBeVisible(); // variable names are allowed
     expect(await consoleLinks(page)).toEqual([]);
   });

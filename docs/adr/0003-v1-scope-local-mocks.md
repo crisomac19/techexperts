@@ -1,8 +1,9 @@
 # 0003 Hearthlist v1 scope, dev-only overrides and local runs against mocks
 
 Status: proposed
-Date: 2026-12-08
-Deciders: owner (accepts), software-architect (author). Review: security-expert (Vera) before acceptance, because §2 and §5 touch keys and CSP. Builders named in "Consequences".
+Review state: security-reviewed (v1-review-platform §3.4); awaiting owner acceptance.
+Date: 2026-12-08. Security-expert approved §2, §3, §5 and §7 with one addition to §3 (P1-8, now applied) in [docs/security/v1-review-platform.md](../security/v1-review-platform.md) §3.4. The owner has not yet accepted this ADR (D29 does not cover it).
+Deciders: owner (to accept), software-architect (author). Reviewed by security-expert (Vera): v1 review P1, approved. Builders named in "Consequences".
 
 Numbers in brackets point to the decision log (D…, `docs/decisions.md`) and to the security review's rules (A…, `docs/security/auth-and-console-review.md`). Precedence as in ADR 0002: the owner's decisions, then the security review, then this ADR.
 
@@ -57,10 +58,11 @@ We will build **every** Anthropic client, on both sites, as:
 new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,                     // explicit: no AUTH_TOKEN or profile fallback
   baseURL: devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com", // never undefined, never ""
+  logLevel: "warn",                                          // explicit: ANTHROPIC_LOG can't raise it (P1-8)
 });
 ```
 
-The function checks `ANTHROPIC_API_KEY` is set before this line (500 "not configured" otherwise, as today), so `apiKey` is never `undefined` either. The GitHub client uses `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"` and `GITHUB_TOKEN` only, never `CONSOLE_GITHUB_TOKEN` and never both (D28). This includes the existing `/api/chat` (`netlify/functions/chat.mjs`), which today calls `new Anthropic()` with no options.
+The function checks `ANTHROPIC_API_KEY` is set before this line (500 "not configured" otherwise, as today), so `apiKey` is never `undefined` either. `logLevel: "warn"` is required too (Vera P1-8): the SDK still reads `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` from env (`client.js` lines 163 and 178). Neither can change the host or the key, but `ANTHROPIC_LOG=debug` could put request details in function logs (privacy rule 4; whether bodies are included is unverified). So `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` are never set on either site (`03` §6), and Quinn's static scanner requires `apiKey`, `baseURL` and `logLevel` in every client. The GitHub client uses `devBaseUrl("DEV_GITHUB_API_URL") ?? "https://api.github.com"` and `GITHUB_TOKEN` only, never `CONSOLE_GITHUB_TOKEN` and never both (D28). This includes the existing `/api/chat` (`netlify/functions/chat.mjs`), which today calls `new Anthropic()` with no options.
 
 ### 4. Mock ports (D26, amended)
 
@@ -117,7 +119,7 @@ We will put the app's only `navigator.serviceWorker.register("/app/sw.js", { sco
 
 ## Sources
 
-- `@anthropic-ai/sdk` 1.17.0, `node_modules/@anthropic-ai/sdk/client.js` constructor (read 2026-12-08): `baseURL` default from `ANTHROPIC_BASE_URL`, falsy `baseURL` lets a profile supply the host, credential fallbacks.
+- `@anthropic-ai/sdk` 1.17.0, `node_modules/@anthropic-ai/sdk/client.js` constructor (read 2026-12-08): `baseURL` default from `ANTHROPIC_BASE_URL`, falsy `baseURL` lets a profile supply the host, credential fallbacks, `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` read from env (confirmed by Vera, P1-8).
 - Netlify, Build environment variables, read-only `CONTEXT`: https://docs.netlify.com/build/configure-builds/environment-variables/ (read 2026-12-08). Local development: https://docs.netlify.com/api-and-cli-guides/cli-guides/local-development/
 - Supabase CLI local ports: https://supabase.com/docs/guides/local-development/cli/getting-started and https://supabase.com/docs/guides/local-development/cli/config (read 2026-12-08).
 - MDN, CSP `host-source` (a host is required; scheme, port and path are optional; a path without a trailing `/` matches exactly): https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy (read 2026-12-08).
