@@ -187,10 +187,13 @@ export function isPlainText(text) {
   return text.isWellFormed();
 }
 
-// Vera P2-14: characters that make a diff read differently from what it does (Trojan Source, CVE-2021-42574) or hide text.
-// Bidi embeddings and overrides U+202A-202E, isolates U+2066-2069, marks U+200E, U+200F, U+061C; zero-width U+200B-200D,
-// word joiner and invisible operators U+2060-2064, BOM/ZWNBSP U+FEFF, soft hyphen U+00AD, Mongolian vowel separator U+180E.
-export const HIDDEN_CHARS = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B-\u200D\u2060-\u2064\uFEFF\u00AD\u180E]/;
+// Characters that make a diff read differently from what it does (Trojan Source, CVE-2021-42574), hide text, or break lines
+// where a reader sees none. Vera P2-14 and P2-17: at least the console page's HIDDEN_CHAR_RE (console-site/js/console/diff.mjs)
+// minus tab, LF and CR, which a test keeps true. That covers C0 controls, DEL and the C1 controls U+0080-009F (U+0085 NEL
+// included); U+2028/U+2029 (JavaScript line terminators: code after one inside a // comment runs); bidi controls, isolates and
+// marks; zero-width and invisible characters (U+200B-200F, U+2060-206F, U+FEFF, U+00AD, U+034F, U+180B-180F, Hangul fillers
+// U+115F, U+1160, U+3164, U+FFA0, U+17B4/17B5); interlinear annotations U+FFF9-FFFB; and the tag block U+E0000-E007F.
+export const HIDDEN_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/u;
 // Returns a plain reason (never the text or the character itself), or null.
 export function hiddenCharReason(text, what) {
   return typeof text === "string" && HIDDEN_CHARS.test(text) ? `the ${what} contains invisible or text-direction characters, which can hide what a change does` : null;
