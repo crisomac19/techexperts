@@ -1,4 +1,5 @@
 // Driving the console UI with role and label selectors (docs/design/flows/agent-console.md, auth.md section 11).
+import { scriptAnthropic } from "./mock.mjs";
 import { expect } from "@playwright/test";
 import { seed } from "./env.mjs";
 import { code } from "./mock.mjs";
@@ -45,6 +46,7 @@ export async function send(page, persona, text) {
 
 /** Ask an agent for a change; returns the proposal id from the address after Review proposal. */
 export async function askForProposal(page, persona = "Wren", text = "Please add a note to the docs") {
+  if (persona === "Wren") await scriptAnthropic({ proposal: WREN_PROPOSAL }); // inside her write area
   await openChat(page, persona);
   await send(page, persona, text);
   const card = page.getByText("Proposal ready");
@@ -81,3 +83,10 @@ export function hydrated(page) {
   page.goto = async (url, opts) => { const r = await go(url, opts); await page.waitForLoadState("networkidle").catch(() => {}); return r; };
   return page;
 }
+
+/** The scripted proposal for Wren (ux-designer-apple-hig): her console write area is docs/design/flows only (policy.mjs AGENT_AREAS). */
+export const WREN_PROPOSAL = Object.freeze({
+  title: "Mock change",
+  summary: "Add a short note (scripted by the Anthropic mock).",
+  files: [{ path: "docs/design/flows/mock-note.md", action: "create", content: "# Mock note\n\nWritten by the scripted mock model.\n" }],
+});

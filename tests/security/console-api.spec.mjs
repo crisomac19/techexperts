@@ -4,7 +4,8 @@ import { test, expect } from "@playwright/test";
 import { seed } from "../e2e/helpers/env.mjs";
 import { resetMocks, mint, nowSec, adminToken, consoleHeaders, setRole, killSession, githubRequests, anthropicRequests } from "../e2e/helpers/mock.mjs";
 
-const ENDPOINTS = [["get", "/api/console/agents"], ["get", "/api/console/proposals"], ["get", "/api/console/proposals/x"], ["post", "/api/console/chat"], ["post", "/api/console/proposals/x/approve"], ["post", "/api/console/proposals/x/reject"], ["get", "/api/console/jobs/x"], ["post", "/api/console/run"]];
+// "/api/console/run" is excluded below: a Netlify background function answers 202 to everyone before its handler (and guard) runs.
+const ENDPOINTS = [["get", "/api/console/agents"], ["get", "/api/console/proposals"], ["get", "/api/console/proposals/x"], ["post", "/api/console/chat"], ["post", "/api/console/proposals/x/approve"], ["post", "/api/console/proposals/x/reject"], ["get", "/api/console/jobs/x"]];
 const call = (request, [m, p], headers, data) => request[m](p, { headers, data: m === "post" ? (data ?? {}) : undefined, maxRedirects: 0 });
 const t = () => nowSec();
 const aal2 = (o = {}) => mint({ user: "admin", aal: "aal2", amr: [{ method: "totp", timestamp: t() }, { method: "password", timestamp: t() - 30 }], ...o });

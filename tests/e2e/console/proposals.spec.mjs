@@ -4,10 +4,10 @@ import { test, expect } from "@playwright/test";
 import { seed } from "../helpers/env.mjs";
 import { resetMocks, code, scriptAnthropic, githubCommits, githubRequests, moveMain, adminToken, consoleHeaders, sha256, mint, nowSec, anthropicRequests } from "../helpers/mock.mjs";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
-import { h1, consoleLogin, askForProposal, approveWithCode, openChat, send } from "../helpers/console.mjs";
+import { h1, consoleLogin, askForProposal, approveWithCode, openChat, send, WREN_PROPOSAL } from "../helpers/console.mjs";
 import { CONSOLE } from "../helpers/copy.mjs";
 import { SB_SECRET_PREFIX } from "../helpers/secrets.mjs";
-import { DEFAULT_PROPOSAL } from "../../mocks/anthropic.mjs";
+const DEFAULT_PROPOSAL = WREN_PROPOSAL; // docs/mock-note.md is outside Wren's write area, so the mock default is not used
 
 // Approve is rate-limited to 10 authorised attempts per user per hour (docs/api/console.md; counted after the guard,
 // before the body is read) and the Blobs counter outlives mocks resets. This file spends 9. Refusals from the guard
@@ -17,6 +17,7 @@ const writes = async () => (await githubRequests()).filter((r) => r.method !== "
 
 test.beforeEach(async ({ page }) => {
   await resetMocks();
+  await scriptAnthropic({ proposal: WREN_PROPOSAL });
   await consoleLogin(page, "admin");
 });
 

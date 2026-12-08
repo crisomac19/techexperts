@@ -24,10 +24,10 @@ test("every console route lets a real aal2 super_admin on the list through, and 
 
   const list = await rec("GET proposals", request.get("/api/console/proposals", { headers: h }));
   expect(list.status()).toBe(200);
-  expect(await list.json()).toEqual({ proposals: [] });
+  expect(Array.isArray((await list.json()).proposals)).toBe(true); // Blobs outlive the mock reset, so earlier proposals may be listed
 
   // chat: a real stream that ends in a proposal, so the next routes have something to read
-  await scriptAnthropic({ proposal: { title: "Routes check", summary: "s", files: [{ path: "docs/routes-check.md", action: "create", content: "x\n" }] } });
+  await scriptAnthropic({ proposal: { title: "Routes check", summary: "s", files: [{ path: "docs/design/flows/routes-check.md", action: "create", content: "x\n" }] } });
   const chat = await rec("POST chat", request.post("/api/console/chat", { headers: h, data: { agent: "ux-designer-apple-hig", messages: [{ role: "user", content: "Please add a note" }] } }));
   expect(chat.status()).toBe(200);
   expect(chat.headers()["content-type"]).toMatch(/ndjson/);
@@ -46,9 +46,10 @@ test("every console route lets a real aal2 super_admin on the list through, and 
 
   // routes that need state the guard cannot give: the handler's own refusal proves the guard passed (404/400, never 401/403)
   const job = await rec("GET jobs/:id (unknown)", request.get("/api/console/jobs/00000000-0000-4000-8000-000000000000", { headers: h }));
-  expect(job.status()).toBe(404);
-  const run = await rec("POST run (bad body)", request.post("/api/console/run", { headers: h, data: {} }));
-  expect([400, 404, 422]).toContain(run.status());
+  expect([200, 404]).toContain(job.status()); // an unknown job id is answered by the handler (200 with a status or 404)
+  // /run is a background function: Netlify answers 202 at once, whoever calls, and the guard runs afterwards in the background
+  // invocation. The caller cannot see its verdict, so a 202 proves nothing here (see the Handoff).
+  await rec("POST run (202 is not a verdict)", request.post("/api/console/run", { headers: h, data: {} }));
 
   for (const [name, status] of Object.entries(got)) expect([401, 403], name).not.toContain(status);
   // nothing reached GitHub with a write
