@@ -1,6 +1,8 @@
 // Talking to the mock control endpoints, and signing in to the mock Supabase over plain HTTP for setup.
 import crypto from "node:crypto";
-import { MOCK, seed } from "./env.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { MOCK, seed, SITE, SCRATCH } from "./env.mjs";
 import { totp } from "../../mocks/lib/totp.mjs";
 
 const j = async (r) => (r.headers.get("content-type")?.includes("json") ? r.json() : r.text());
@@ -9,6 +11,17 @@ const get = (base, p) => fetch(`${base}/__mock${p}`).then(j);
 
 export async function resetMocks() {
   await Promise.all([post(MOCK.supabase, "/reset"), post(MOCK.anthropic, "/reset"), post(MOCK.github, "/reset")]);
+  clearConsoleBlobs();
+}
+/**
+ * The console keeps proposals, jobs and the hourly Approve counter in the local Blobs store of the runner's scratch copy.
+ * Leftovers break "Nothing waiting", the Proposals (n) count and the 10-Approve-per-hour budget, so every reset empties them.
+ * The audit store is left alone (it is append-only). The server reads these files on demand, so deleting them is safe while it runs.
+ */
+export function clearConsoleBlobs() {
+  if (SITE !== "console") return;
+  const root = path.join(SCRATCH, "local-console", ".netlify", "blobs-serve", "entries", "unlinked");
+  for (const store of ["console-proposals", "console-jobs", "console-counters"]) fs.rmSync(path.join(root, `site:${store}`), { recursive: true, force: true });
 }
 export const emailsFor = (to) => get(MOCK.supabase, `/emails?to=${encodeURIComponent(to)}`);
 export const mint = (body) => post(MOCK.supabase, "/mint", body);

@@ -216,7 +216,7 @@ test.describe("C4 and the Agents page for the real super_admin", () => {
     await consoleLogin(page, "admin");
     const { setRole } = await import("../helpers/mock.mjs");
     await setRole(seed().users.admin.id, "user");
-    await page.getByRole("button", { name: "Reload list" }).click();
+    await page.reload(); // any new request: the Agents page is fetched again
     await expect(h1(page)).toHaveText(CONSOLE.s9H1);
   });
 
@@ -228,7 +228,7 @@ test.describe("C4 and the Agents page for the real super_admin", () => {
     });
     const { killSession } = await import("../helpers/mock.mjs");
     await killSession(sid);
-    await page.getByRole("button", { name: "Reload list" }).click();
+    await page.reload(); // any new request: the Agents page is fetched again
     await expect(page.getByText("You were logged out. Log in to carry on.")).toBeVisible();
     await expect(page.getByLabel("Email")).toHaveValue(seed().users.admin.email);
     await expect(page.getByLabel("Password", { exact: true })).toBeFocused();
@@ -253,6 +253,7 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
     await page.goto("/forgot/");
     await page.getByLabel("Email").fill(seed().users.admin.email);
     await page.getByRole("button", { name: "Send reset link" }).click();
+    await expect(h1(page)).toHaveText("Check your email");
     const [mail] = await emailsFor(seed().users.admin.email);
     const r = await page.goto(`/reset/?token_hash=${mail.token_hash}&type=recovery`);
     expect(r.headers()["referrer-policy"]).toBe("no-referrer");
@@ -273,6 +274,7 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
     await page.goto("/forgot/");
     await page.getByLabel("Email").fill(seed().users.admin.email);
     await page.getByRole("button", { name: "Send reset link" }).click();
+    await expect(h1(page)).toHaveText("Check your email");
     const [mail] = await emailsFor(seed().users.admin.email);
     await page.goto(`/reset/?token_hash=${mail.token_hash}&type=recovery`);
     await page.getByLabel("6-digit code").fill(code(undefined, 1));
@@ -281,7 +283,7 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
     await page.getByRole("button", { name: "Save password" }).click();
     await expect(h1(page)).toHaveText("Log in");
     await expect(page.getByText("Password updated. Every other device was logged out. Log in with your new password.")).toBeVisible();
-    await op.getByRole("button", { name: "Reload list" }).click();
+    await op.reload();
     await expect(op.getByLabel("Email")).toBeVisible(); // the other session is dead
     await other.close();
   });

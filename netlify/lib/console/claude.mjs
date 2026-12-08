@@ -1,7 +1,7 @@
 // Claude client and the console's tool loop (messages-api-functions skill; knowledge 01, 03, 04).
 // At most 8 tool rounds per user turn, counted across a chat and the background run it hands off to.
 import Anthropic from "@anthropic-ai/sdk";
-import { TOOLS, runTool } from "./tools.mjs";
+import { TOOLS, runTool, redactProposalInput } from "./tools.mjs";
 
 export const MAX_ROUNDS = 8;
 
@@ -72,7 +72,7 @@ export async function runTurn({ client, model, effort, system, messages, maxToke
       throw err;
     }
     for (const k of Object.keys(usage)) usage[k] += final.usage?.[k] ?? 0;
-    messages.push({ role: "assistant", content: final.content }); // as returned, thinking blocks included
+    messages.push({ role: "assistant", content: final.content }); // as returned, thinking blocks included; tool_use blocks are shared objects
     if (final.stop_reason !== "tool_use") return { kind: "done", stopReason: final.stop_reason, usage, rounds };
     if (rounds >= MAX_ROUNDS) {
       messages.pop(); // its tool calls will never get results; nothing reuses this conversation
@@ -88,6 +88,7 @@ export async function runTurn({ client, model, effort, system, messages, maxToke
         console.error(`[console] tool ${block.name} failed: ${err?.name ?? "Error"} ${err?.status ?? ""}`.trim());
         r = { content: "The tool failed on the server. Try again or carry on without it.", is_error: true };
       }
+      if (r.redactInput) block.input = redactProposalInput(block.input); // same id, same shape: the pairing stays valid
       results.push({ type: "tool_result", tool_use_id: block.id, content: r.content, ...(r.is_error ? { is_error: true } : {}) });
     }
     messages.push({ role: "user", content: results });

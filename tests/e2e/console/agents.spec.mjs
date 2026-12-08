@@ -17,7 +17,7 @@ test.describe("deny: what the list must not do", () => {
   test("agent text is data: no link or element is created from it, and no edit control exists for a prompt", async ({ page }) => {
     for (const a of AGENTS.slice(0, 3)) {
       const card = page.getByRole("heading", { name: a.persona, level: 2 }).locator("xpath=ancestor::*[self::article or self::li or self::section][1]");
-      await card.getByRole("button", { name: "Show prompt" }).click();
+      await card.getByRole("button", { name: "Show prompt" }).first().click();
       const region = card.getByRole("region", { name: `Instructions for ${a.persona}` });
       await expect(region).toBeVisible();
       await expect(region.locator("a, img, script, iframe, form")).toHaveCount(0);
@@ -43,8 +43,8 @@ test.describe("deny: what the list must not do", () => {
 
   test("a GitHub failure shows the plain error with Try again, never a stack or a token name", async ({ page }) => {
     await page.route("**/api/console/agents", (r) => r.fulfill({ status: 502, json: { error: "bad_gateway" } }));
-    await page.getByRole("button", { name: "Reload list" }).click();
-    await expect(page.getByRole("alert")).toContainText("Couldn't read the agents from GitHub. Try again in a moment.");
+    await page.reload();
+    await expect(page.getByRole("alert")).toContainText("Couldn't load the agents. Try again in a moment.");
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(await page.locator("body").innerText()).not.toMatch(/GITHUB_TOKEN|ghp_|Bad credentials|at \w+ \(/);
   });
@@ -71,8 +71,7 @@ test.describe("A1 shows all 13 agents", () => {
       await expect(k).toHaveAttribute("aria-expanded", "true");
       expect(await card.getByRole("list").first().getByRole("listitem").count()).toBe(a.knowledgeFiles);
       await expect(card.getByRole("link")).toHaveCount(0); // paths are text, not links
-      const p = card.getByRole("button", { name: "Show prompt" });
-      await p.click();
+      await card.getByRole("button", { name: "Show prompt" }).first().click(); // it toggles to Hide prompt
       await expect(card.getByRole("region", { name: `Instructions for ${a.persona}` })).toContainText(a.bodyStart);
       await expect(card.getByRole("button", { name: "Hide prompt" })).toHaveAttribute("aria-expanded", "true");
       await expect(card.getByRole("button", { name: `Chat with ${a.persona}` })).toBeVisible();
@@ -85,19 +84,20 @@ test.describe("A1 shows all 13 agents", () => {
     expect(text).not.toMatch(/Model:\s*(opus|sonnet|haiku)\s*$/m);
   });
 
-  test("Reload list announces List updated.", async ({ page }) => {
+  test("Reload list on the Proposals page announces List updated.", async ({ page }) => {
+    await page.getByRole("navigation").getByRole("link", { name: /^Proposals/ }).click();
     await page.getByRole("button", { name: "Reload list" }).click();
     await expect(page.getByRole("status").filter({ hasText: "List updated." })).toBeVisible();
   });
 
   test("passes axe with disclosures open", async ({ page }) => {
     for (const b of await page.getByRole("button", { name: /^Knowledge/ }).all()) await b.click();
-    for (const b of await page.getByRole("button", { name: "Show prompt" }).all()) await b.click();
+    while (await page.getByRole("button", { name: "Show prompt" }).count()) await page.getByRole("button", { name: "Show prompt" }).first().click(); // each click turns one into Hide prompt
     await expectNoAxeViolations(page, "Agents (open)");
   });
 
   test("no horizontal scroll with long role names and open prompts", async ({ page }) => {
-    for (const b of await page.getByRole("button", { name: "Show prompt" }).all()) await b.click();
+    while (await page.getByRole("button", { name: "Show prompt" }).count()) await page.getByRole("button", { name: "Show prompt" }).first().click(); // each click turns one into Hide prompt
     await page.setViewportSize({ width: 320, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   });

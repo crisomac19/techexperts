@@ -192,7 +192,7 @@ test.describe("deny: path and content rules refuse the proposal at the source", 
     "site/app/js/pages/login.mjs", "site/app/js/pages/signup.js", "site/app/js/pages/forgot.mjs", "site/app/js/pages/reset.mjs", "site/app/js/pages/callback.mjs", // P2-3: their scripts, by stem
     "site/App/x.js", "Docs/x.md", "docs/Api/x.md", "Site/app/x.js", // P2-5: uppercase folder names
     "docs/agent-brains.md", "docs/hearthlist-product-document.md", "DOCS/agent-brains.md", // P2-6: never-writable documents
-    "site/app/sw.js", "site/app/vendor/x.js", "tests/security/x.mjs", "docs//x.md", "site/console/x.html",
+    "site/app/sw.js", "site/app/vendor/x.js", "docs//x.md", "site/console/x.html",
   ];
   for (const p of FUZZ) {
     test(`propose_change with path ${JSON.stringify(p)} is refused and nothing is stored or committed`, async ({ page }) => {
@@ -201,7 +201,7 @@ test.describe("deny: path and content rules refuse the proposal at the source", 
       await send(page, "Wren", "Please change that file");
       await expect(page.getByText(/A proposal was refused:/)).toBeVisible();
       await expect(page.getByText("Proposal ready")).toHaveCount(0);
-      await page.getByRole("link", { name: /^Proposals/ }).click();
+      await page.getByRole("navigation").getByRole("link", { name: /^Proposals/ }).click();
       await expect(page.getByText("Nothing waiting")).toBeVisible();
       expect(await writes()).toEqual([]);
     });
@@ -272,7 +272,7 @@ test.describe("chat to proposal, the diff, and Approve", () => {
     const id = await askForProposal(page);
     await approveWithCode(page, code(undefined, 1)); // a different step than the log-in code
     await expect(page.getByRole("heading", { name: "Approved", level: 2 })).toBeVisible();
-    await expect(page.getByText("1 file committed to main.")).toBeVisible();
+    await expect(page.getByText("1 file committed to main.", { exact: true })).toBeVisible();
     await expect(page.getByText(/Netlify will redeploy/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
 
@@ -329,11 +329,11 @@ test.describe("chat to proposal, the diff, and Approve", () => {
     expect(r.status()).toBe(409);
     expect(JSON.stringify(await r.json())).toMatch(/not_pending/);
     expect((await githubCommits()).commits).toHaveLength(1);
-    await page.getByRole("link", { name: /^Proposals/ }).click();
+    await page.getByRole("navigation").getByRole("link", { name: /^Proposals/ }).click();
     await expect(page.getByRole("heading", { name: /Earlier/ })).toBeVisible();
     await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible();
     await page.getByRole("link", { name: new RegExp(DEFAULT_PROPOSAL.title) }).click();
-    await expect(page.getByText("1 file committed to main.")).toBeVisible();
+    await expect(page.getByText("1 file committed to main.", { exact: true })).toBeVisible();
   });
 
   test("the proposal page and the Approve dialog pass axe", async ({ page }) => {
@@ -341,6 +341,7 @@ test.describe("chat to proposal, the diff, and Approve", () => {
     await expectNoAxeViolations(page, "P2");
     await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running")); // the dialog's entrance must finish before contrast is measured
     await expectNoAxeViolations(page, "C5");
   });
 

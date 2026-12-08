@@ -57,6 +57,17 @@ const decodeText = (bytes) => {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return null; }
 };
 
+export const REFUSED_CONTENT_MARKER = "[content removed: refused]";
+
+// The tool_use input as it stays in the conversation after a refusal: same shape (strict schema), every file's content replaced.
+export function redactProposalInput(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
+  const files = Array.isArray(input.files)
+    ? input.files.map((f) => (f && typeof f === "object" && !Array.isArray(f) ? { ...f, content: typeof f.content === "string" ? REFUSED_CONTENT_MARKER : f.content ?? null } : f))
+    : input.files;
+  return { ...input, files };
+}
+
 // ctx: { agent, baseSha, gh, proposals, onEvent, state: { proposals: n } }
 // Returns { content, is_error } for the tool_result block.
 export async function runTool(name, input, ctx) {
@@ -86,9 +97,11 @@ export async function runTool(name, input, ctx) {
   }
 
   if (name === "propose_change") {
+    // Every refusal asks the loop to scrub the file contents from this tool_use in the history (redactInput): a refused proposal
+    // may carry a secret (content check) or content that was never scanned (path refused first), and must not be sent back.
     const refuse = async (reason, path) => {
       await ctx.onEvent({ type: "refused", tool: "propose_change", reason, ...(path ? { path } : {}) });
-      return fail(`Proposal refused: ${reason}${path ? ` (${path})` : ""}.`);
+      return { ...fail(`Proposal refused: ${reason}${path ? ` (${path})` : ""}.`), redactInput: true };
     };
     if (ctx.state.proposals >= MAX_PROPOSALS_PER_TURN) return refuse("at most 3 proposals per turn");
     const keys = Object.keys(input).sort().join(",");

@@ -441,3 +441,43 @@ test("P6-6: 400, 429 and 5xx log the API error type (never the message); invalid
   const { lines } = await captureErrors(() => mapClaudeError(mk(400, "x\ny SECRET")));
   assert.ok(lines.some((l) => l.includes("type=unknown")));
 });
+
+// ---- refused proposals never echo their content back to the model (Quinn's client run) -----------------------------------
+test("a refused propose_change has its file contents replaced in the history: the next request and the saved state hold no secret", async () => {
+  const { startAnthropicMock } = await import("../mocks/anthropic.mjs");
+  const { REFUSED_CONTENT_MARKER } = await import("../../netlify/lib/console/tools.mjs");
+  const claude = await startAnthropicMock({ port: 0 });
+  try {
+    const SECRET = "sk-" + "ant-api03-REFUSED-SECRET-VALUE";
+    for (const [label, files] of [
+      ["content check", [{ path: "docs/a.md", action: "create", content: `key ${SECRET}` }]],
+      ["path refused first (content never scanned)", [{ path: "netlify.toml", action: "update", content: `x ${SECRET}` }, { path: "docs/b.md", action: "delete", content: null }]],
+    ]) {
+      claude.reset();
+      const input = { title: "t", summary: "s", files };
+      claude.setRules([
+        { match: { toolResult: false }, respond: { tool_use: [{ name: "propose_change", input }], stop_reason: "tool_use" }, times: 1 },
+        { match: { toolResult: true }, respond: { tool_use: [{ name: "read_file", input: { path: "docs/plan.md" } }], stop_reason: "tool_use" }, times: 1 },
+      ]);
+      const deps = makeDeps({ stores: memoryStores(), gh: githubStub({ files: { "docs/plan.md": "p\n" } }), anthropicUrl: claude.url });
+      const realNow = deps.nowMs;
+      deps.nowMs = () => realNow() + (claude.requests().length >= 2 ? 21_000 : 0); // past the 20 s budget after round 2: hand off
+      const ev = await readNdjson(await handleChat(req("/api/console/chat", { method: "POST", body: { agent: "orchestrator", messages: [{ role: "user", content: "go" }] } }), { user: ADMIN }, deps));
+      assert.ok(ev.some((e) => e.type === "refused"), label);
+      const second = claude.requests()[1];
+      assert.ok(second, label);
+      const sent = JSON.stringify(second.messages);
+      assert.ok(!sent.includes("REFUSED-SECRET-VALUE"), `${label}: the second request carries no secret`);
+      assert.ok(sent.includes(REFUSED_CONTENT_MARKER), label);
+      // Pairing stays valid: the tool_use keeps its id and shape, and the tool_result answers that id.
+      const tu = second.messages[1].content.find((b) => b.type === "tool_use");
+      const tr = second.messages[2].content.find((b) => b.type === "tool_result");
+      assert.equal(tr.tool_use_id, tu.id);
+      assert.deepEqual(tu.input.files.map((f) => [f.path, f.action, f.content]), files.map((f) => [f.path, f.action, f.content === null ? null : REFUSED_CONTENT_MARKER]));
+      const hand = ev.at(-1);
+      assert.equal(hand.type, "handoff", label);
+      const state = deps.stores.jobs.data.get(`${hand.resumeFrom}/state`).value;
+      assert.ok(!state.includes("REFUSED-SECRET-VALUE"), `${label}: the resume state carries no secret`);
+    }
+  } finally { claude.close(); }
+});
