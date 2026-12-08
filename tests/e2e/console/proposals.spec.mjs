@@ -171,7 +171,7 @@ test.describe("deny: Approve refusals leave main untouched", () => {
     await expect(page.getByRole("button", { name: "Approve" })).toBeVisible();
     await page.getByRole("button", { name: "Reject" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
-    await expect(page.getByText("Rejected. Wren can send a new version.")).toBeVisible();
+    await expect(page.getByText("Wren can send a new version.", { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
     const token = await adminToken();
     const { hash } = await canonicalOf(page, id, token);

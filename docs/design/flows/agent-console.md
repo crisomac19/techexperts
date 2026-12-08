@@ -403,7 +403,7 @@ The proposals list refreshes when she opens the screen and when she taps **Reloa
 - Inline chip, in place of the character, in the diff text: `Hidden character U+202E` (code point in capitals, at least 4 hex digits). It is text with a bordered shape and an icon, never colour alone, and it wraps with the line.
 - The character itself is removed from the rendered text, so it can't reorder the line. The raw text is never altered in the data.
 - Screen reader text: the chip reads as written, `Hidden character U+202E`, in the place it occurs.
-- Per file, under the counts: `{n} lines have hidden characters.` (`1 line has hidden characters.`), shown only when n is above 0. Whether this also blocks Approve is Vera's call; the copy does not say it does.
+- Per file, under the counts: `{n} lines have hidden characters.` (`1 line has hidden characters.`), shown only when n is above 0. Fallback gate (the server already refuses such proposals; the owner sees this only if that check is bypassed): if any added line contains a hidden character, Approve stays `aria-disabled`, even when every fold is open. The caption (Approve's `aria-describedby`) replaces the fold reason and reads exactly: `This proposal adds hidden characters, so Approve is off. They are marked "Hidden character" in the diff. Ask {persona} to send a new one without them.` Tapping or pressing Approve announces the same sentence (polite status) and moves focus to the first "Hidden character" chip. **Reject** stays available.
 
 ### 7.3 The decision area ("beside the diff")
 
