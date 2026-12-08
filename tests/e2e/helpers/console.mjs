@@ -61,3 +61,10 @@ export async function approveWithCode(page, c) {
   await dialog.getByRole("button", { name: "Approve" }).click();
   return dialog;
 }
+
+/** C3 step 2 shows the setup key as visible text in groups of four (no test id: it is found by its shape). */
+export async function readSetupKey(page) {
+  const el = page.getByText(/^\s*(?:[A-Z2-7]{4}\s*){4,16}\s*$/).first();
+  await expect(el).toBeVisible();
+  return (await el.innerText()).replace(/\s/g, "");
+}

@@ -7,7 +7,8 @@ export function registerServiceWorker({ onUpdateReady } = {}) {
   const start = async () => {
     let reg;
     try { reg = await navigator.serviceWorker.register("/app/sw.js", { scope: "/app/" }); }
-    catch { return; } // the app works without it; installing and offline just don't
+    catch { return; }
+    if (!reg) return; // the app works without it; installing and offline just don't
     const offer = (worker) => {
       // Only an update (a worker already controls this page). The very first install needs no banner.
       if (!navigator.serviceWorker.controller || !worker) return;
