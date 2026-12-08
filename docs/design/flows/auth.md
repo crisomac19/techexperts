@@ -38,7 +38,7 @@ State columns follow the spec format. "n/a" says why.
 |---|---|---|---|---|---|---|
 | S1 Create account | Blank form, Google button above it | Button says "Creating account…"; second tap ignored | Field and form errors (section 5) | Banner, form stays filled | n/a (no permission needed) | S2 Check your email |
 | S2 Check your email | Shown only after S1 | "Sending again…" on Resend | Resend fails: "Couldn't send. Try again in a moment." | "You're offline. Connect to send it again." | n/a | "Sent again." |
-| S3 Email confirmed (callback) | n/a | Skeleton + "Confirming your email…" | Expired or used link | Banner, retry on reconnect | n/a | Into first run, or "Log in to continue" |
+| S3 Email confirmed (callback) | n/a | Skeleton + "Confirming your email…" | Expired or used link | Banner, retry on reconnect | n/a | Straight into the app (no success screen); only the expired-link error uses S3 |
 | S4 Log in | Blank form | Button says "Logging in…" | Credentials, rate limit, server | Banner; button stays tappable and explains | Browser blocks storage: see section 5 | `/app/` or `next` |
 | S5 Forgot password | Blank form | "Sending…" | Only format errors and rate limit (never "no such account") | Banner | n/a | Same message for every address |
 | S6 Set new password | Empty field | Skeleton while the link is checked, then "Saving…" | Expired link, too short, same as current | Banner | n/a | Logged in, to `/app/` |
@@ -57,7 +57,7 @@ S4 LOG IN                              S1 CREATE ACCOUNT
 +-----------------------------+        +-----------------------------+
 |  Hearthlist (logo)          |        |  Hearthlist (logo)          |
 |  Welcome back               |  h1    |  Create your account        |  h1
-|  Log in to see the list.    |        |  Use Google, or an email    |
+|  Log in to your Hearthlist  |        |  Use Google, or an email    |
 |                             |        |  and a password.            |
 |  [G  Continue with Google ] |  44+   |  [G  Continue with Google ] |
 |  ---------- or ----------   |        |  ---------- or ----------   |
@@ -153,11 +153,11 @@ Entry: landing CTA (when live), `/app/` while signed out, invite link, Log in's 
 | 3b | S2 | Taps **Use a different email** | Back to S1, email field filled so it can be fixed | none |
 | 4 | Mail app | Taps **Confirm email** | Opens `/app/auth/callback/` with `?token_hash=…&type=email` (usually in Safari, see section 13) | none |
 | 5 | S3 | Waits | Skeleton "Confirming your email…" | none |
-| 6a | S3, same browser or app as step 1 | none | Straight into first run (name the household). No extra tap | none |
-| 6b | S3, different browser or app | Taps **Log in** | "Email confirmed. Log in to continue." then S4 with the email filled in memory only | none |
+| 6a | Callback (S3 has no success screen) | none | Any browser or app: the link signs her in, so she goes straight to `/app/` (first run once it exists). No extra tap. Built and accepted 2026-12-08; optional toast "Email confirmed." | none |
+| 6b | S3 | Link expired or used | Error state below | New email |
 | 6c | S3 | Link expired or already used | "That link has expired." with **Send a new link** | New email |
 
-S3 copy: title **Email confirmed**, body "You're all set. Log in to continue.", button **Log in**. Extra line when on iPhone: "Using the Home Screen app? Open it and log in there."
+S3 now shows only the error state. The success copy ("Email confirmed" screen) is retired because the link already signs her in. Lede on S4: "Log in to your Hearthlist account." (changed 2026-12-08: the old "Log in to see the list." promised a list that does not exist in v1).
 S3 error: title **That link has expired**, body "Links work once, for a short while. We can send a new one.", buttons **Send a new link**, **Back to log in**.
 
 Emails (templates for `data-auth-engineer` / `netlify-engineer`; plain text version too, button is also a visible URL):
@@ -218,7 +218,7 @@ Cases and what she sees:
 | Refresh fails or session revoked (password changed on another device, removed server-side) | Full screen S4 in "logged out" mode, not a modal that traps her |
 | Console session (12 hours, then ends whatever she is doing) | Different rules and copy: section 11.8 |
 
-S8 copy: status line above the form "You've been logged out. Log in to pick up where you left off." Email is filled and the focus is on **Password**. If her last method was Google, the Google button comes first, same wording. **Forgot password?** stays.
+S8 copy: status line above the form "You've been logged out. Log in to pick up where you left off." The email is not prefilled (nothing safe to keep from a dead session, shared phones) and the focus is on **Email**. If her last method was Google, the Google button comes first, same wording. **Forgot password?** stays.
 
 Rules:
 - Never throw her out mid-typing. Unsaved drafts (a new job, a note, a photo) are kept on the device, tied to her user ID, and restored after login with the toast "Welcome back. Your draft is saved."

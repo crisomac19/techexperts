@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const CORE = "netlify/lib/auth/guard-core.mjs", DEV = "netlify/lib/auth/dev-override.mjs";
+const CORE = "netlify/lib/auth/guard-core.mjs", DEV = "netlify/lib/auth/dev-override.mjs", FLOWS = "site/app/js/auth/flows.js";
 const M = (name, file, find, replace) => ({ name, file, find, replace });
 export const MUTATIONS = [
   M("A54: Sec-Fetch-Site ignored", CORE, "const fetchSiteOk = (req) => {", "const fetchSiteOk = (req) => { return true;"),
@@ -68,6 +68,18 @@ export const MUTATIONS = [
   M("ADR 0003: devBaseUrl accepts other names", DEV, 'if (!DEV_NAMES.includes(name)) throw new TypeError("devBaseUrl: unknown override name");', ""),
   M("ADR 0003: loopback by prefix, not exact", DEV, "LOOPBACK.has(u.hostname) &&", "(u.hostname.startsWith(\"127.0.0.1\") || u.hostname.startsWith(\"localhost\")) &&"),
   M("ADR 0003: devBaseUrl logs the value", DEV, 'log(`${name} ignored: ${reason}`)', 'log(`${name} ignored: ${reason} ${env[name]}`)'),
+  // browser module (tests/auth/browser.test.mjs)
+  { ...M("recovery: sweep never signs out", FLOWS, 'if (!flagged || pathname === resetPath) return', 'return { status: "nothing_to_do" }; if (!flagged || pathname === resetPath) return'), browser: true },
+  { ...M("recovery: sweep signs out on the reset page too", FLOWS, "if (!flagged || pathname === resetPath) return", "if (!flagged) return"), browser: true },
+  { ...M("recovery: sweep signs out without the flag", FLOWS, "if (!flagged || pathname === resetPath) return", "if (pathname === resetPath) return"), browser: true },
+  { ...M("recovery: flag set before the link is verified", FLOWS, '  if (error) return { status: "link_expired" };\n  try { storage?.setItem', '  try { storage?.setItem(RECOVERY_KEY, "1"); } catch {}\n  if (error) return { status: "link_expired" };\n  try { storage?.setItem'), browser: true },
+  { ...M("recovery: flag kept after the password is saved", FLOWS, "try { storage?.removeItem(RECOVERY_KEY); } catch { /* nothing */ }\n  if (signOutOthers)", "if (signOutOthers)"), browser: true },
+  { ...M("recovery: flag kept after abandon", FLOWS, "export async function abandonRecovery({ supabase, storage }) {\n  try { storage?.removeItem(RECOVERY_KEY); } catch { /* nothing */ }", "export async function abandonRecovery({ supabase, storage }) {"), browser: true },
+  { ...M("signIn: rate_limited for any error", FLOWS, "error?.status === 429", "error"), browser: true },
+  { ...M("signIn: 429 not told apart", FLOWS, 'if (error?.status === 429) return { status: "rate_limited", message: RATE_LIMITED_MESSAGE };', ""), browser: true },
+  { ...M("signIn: provider message leaks", FLOWS, 'return error ? { status: "failed", message: GENERIC_SIGN_IN_ERROR } : { status: "signed_in" };\n}\n\n// "Send', 'return error ? { status: "failed", message: error.message } : { status: "signed_in" };\n}\n\n// "Send'), browser: true },
+  { ...M("resend: provider error surfaces", FLOWS, 'return error ? { status: "failed" } : { status: "sent" };\n}\n\nconst inFlight', 'return error ? { status: "failed", message: error.message } : { status: "sent" };\n}\n\nconst inFlight'), browser: true },
+  { ...M("resend: no redirect", FLOWS, "options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });\n  return error", "});\n  return error"), browser: true },
 ];
 const TESTS = ["guard.test.mjs", "guard-extra.test.mjs", "real-supabase-js.test.mjs", "guard-static.test.mjs", "guard-runtime.test.mjs"].map((f) => `tests/auth/${f}`);
 const only = process.argv[2];
@@ -77,8 +89,9 @@ try {
   await cp(path.join(ROOT, "package.json"), path.join(scratch, "package.json"));
   await symlink(path.join(ROOT, "node_modules"), path.join(scratch, "node_modules"), "dir");
   await cp(path.join(ROOT, "netlify/functions"), path.join(scratch, "netlify/functions"), { recursive: true });
-  const run = () => spawnSync(process.execPath, ["--test", "--experimental-test-module-mocks", ...TESTS], { cwd: scratch, encoding: "utf8" });
-  const base = run();
+  const run = (tests = TESTS) => spawnSync(process.execPath, ["--test", "--experimental-test-module-mocks", ...tests], { cwd: scratch, encoding: "utf8" });
+  const BROWSER = ["tests/auth/browser.test.mjs"];
+  const base = run([...TESTS, ...BROWSER]);
   if (base.status !== 0) { console.error("the unmutated copy fails; fix the tests first"); process.exit(2); }
   let survived = 0, n = 0;
   for (const m of MUTATIONS) {
@@ -90,7 +103,7 @@ try {
     else { if (original.split(m.find).length !== 2) { console.log(`BAD MUTATION (find text not unique or missing): ${m.name}`); survived++; continue; } mutated = original.replace(m.find, () => m.replace); }
     if (mutated === original) { console.log(`BAD MUTATION (no change): ${m.name}`); survived++; continue; }
     await writeFile(file, mutated);
-    const r = run();
+    const r = run(m.browser ? BROWSER : TESTS);
     await writeFile(file, original);
     n++;
     const failed = Number(/# fail (\d+)/.exec(r.stdout)?.[1] ?? 0);

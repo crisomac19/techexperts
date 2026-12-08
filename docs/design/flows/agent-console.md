@@ -80,7 +80,7 @@ Every screen lists empty, loading, error, offline, denied and success. "n/a" say
 +--------------------------------------+
 ```
 
-Wide screens (768 px and up): two panes. Left, the list (360 px). Right, the chat or diff. At 1024 px the diff view adds a right column for Approve and Reject (7.2). The list never shows horizontal scroll at 320 px or at 200 % text.
+Wide screens (768 px and up): two panes for Agents and chat only (accepted deviation, `docs/design/visual/console.md`; Proposals and the diff stay one column). Left, the list (360 px). Right, the chat or diff. At 1024 px the diff view adds a right column for Approve and Reject (7.2). The list never shows horizontal scroll at 320 px or at 200 % text.
 
 ### 4.2 What each card shows (from `04-agent-console.md` §3)
 
@@ -180,7 +180,7 @@ A disclosure button with `aria-expanded`, label **Show prompt** (open: **Hide pr
 +--------------------------------------+  composer docked above the keyboard
 ```
 
-The composer is docked to the bottom with `env(safe-area-inset-bottom)` and follows the on-screen keyboard through `visualViewport`. The conversation region has `scroll-padding-bottom` equal to the composer's height, so a focused element is never hidden behind it (WCAG 2.4.11).
+On phones the label, the box and Send/Stop sit side by side (accepted deviation) to keep the conversation visible; at 320 px or 200 % text they wrap to stacked, the label stays visible and every target stays 44 px. The composer is docked to the bottom with `env(safe-area-inset-bottom)` and follows the on-screen keyboard through `visualViewport`. The conversation region has `scroll-padding-bottom` equal to the composer's height, so a focused element is never hidden behind it (WCAG 2.4.11).
 
 Every message has a visible speaker label ("You", "Wren") so who spoke never rests on alignment or colour.
 

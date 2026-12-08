@@ -14,12 +14,12 @@ const PUB = "sb_publishable_dummy_for_tests";
 // A fake supabase.auth that records calls; each method can be told to fail.
 function fake({ fail = {}, factors = { totp: [], all: [] }, aal = { currentLevel: "aal1", nextLevel: "aal1" }, session = null } = {}) {
   const calls = [];
-  const res = (name, data = {}) => async (...a) => { calls.push([name, ...a]); return fail[name] ? { data: null, error: { message: "provider text", status: 400 } } : { data, error: null }; };
+  const res = (name, data = {}) => async (...a) => { calls.push([name, ...a]); return fail[name] ? { data: null, error: { message: "provider text", status: fail[name] > 1 ? fail[name] : 400 } } : { data, error: null }; };
   const listeners = [];
   const supabase = {
     calls,
     auth: {
-      signUp: res("signUp", { user: {}, session: null }), signInWithPassword: res("signInWithPassword"), signInWithOAuth: res("signInWithOAuth"),
+      signUp: res("signUp", { user: {}, session: null }), resend: res("resend"), signInWithPassword: res("signInWithPassword"), signInWithOAuth: res("signInWithOAuth"),
       exchangeCodeForSession: res("exchangeCodeForSession"), verifyOtp: res("verifyOtp"), resetPasswordForEmail: res("resetPasswordForEmail"),
       updateUser: res("updateUser"), signOut: res("signOut"), getSession: async () => ({ data: { session } }),
       onAuthStateChange: (cb) => { listeners.push(cb); return { data: { subscription: {} } }; },
@@ -298,4 +298,64 @@ test("createAuth: getEmail and getUserId read the stored session, and are empty 
   assert.equal(await out.getEmail(), ""); assert.equal(await out.getUserId(), "");
   const phoneOnly = createAuth({ supabase: fake({ session: { access_token: "a.b.c", user: { id: "u-2" } } }), origin: ORIGIN });
   assert.equal(await phoneOnly.getEmail(), ""); assert.equal(await phoneOnly.getUserId(), "u-2");
+});
+
+// ---- recovery sweep, resend, rate limit ----------------------------------------------------------------------------------
+test("recovery flag: set only when the link verified, cleared when the password is saved, kept when it is not", async () => {
+  const R = `${ORIGIN}/app/reset/?token_hash=th&type=recovery`;
+  const st = store();
+  await flows.startRecovery({ supabase: fake({ fail: { verifyOtp: 1 } }), location: loc(R), history: hist(), storage: st });
+  assert.equal(st.m.has(flows.RECOVERY_KEY), false, "an expired link sets nothing");
+  await flows.startRecovery({ supabase: fake(), location: loc(`${ORIGIN}/app/reset/?token_hash=th&type=email`), history: hist(), storage: st });
+  assert.equal(st.m.has(flows.RECOVERY_KEY), false, "wrong type sets nothing");
+  assert.equal((await flows.startRecovery({ supabase: fake(), location: loc(R), history: hist(), storage: st })).status, "recovery_ready");
+  assert.equal(st.m.get(flows.RECOVERY_KEY), "1");
+  for (const [supabase, password] of [[fake({ fail: { updateUser: 1 } }), "x".repeat(12)], [fake(), "short"]]) {
+    await flows.submitNewPassword({ supabase, recoveryReady: true, password, storage: st });
+    assert.equal(st.m.get(flows.RECOVERY_KEY), "1", "a failed or too-short save keeps the flag");
+  }
+  assert.equal((await flows.submitNewPassword({ supabase: fake(), recoveryReady: true, password: "x".repeat(12), storage: st })).status, "updated");
+  assert.equal(st.m.has(flows.RECOVERY_KEY), false);
+});
+test("sweepAbandonedRecovery: signs this device out only when the flag is set and we are off the reset page", async () => {
+  const flagged = () => store({ [flows.RECOVERY_KEY]: "1" });
+  let st = flagged(), s = fake();
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: s, storage: st, pathname: "/app/" })).status, "signed_out");
+  assert.deepEqual(s.calls, [["signOut", { scope: "local" }]]); assert.equal(st.m.has(flows.RECOVERY_KEY), false);
+  st = flagged(); s = fake();
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: s, storage: st, pathname: "/app/reset/" })).status, "nothing_to_do");
+  assert.equal(s.calls.length, 0); assert.equal(st.m.get(flows.RECOVERY_KEY), "1", "still on the reset page: keep it");
+  st = flagged(); s = fake();
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: s, storage: st, pathname: "/reset/", resetPath: "/reset/" })).status, "nothing_to_do");
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: s = fake(), storage: store(), pathname: "/app/" })).status, "nothing_to_do");
+  assert.equal(s.calls.length, 0, "no flag: no call");
+  st = flagged(); s = fake(); s.auth.signOut = async () => { throw new Error("offline"); };
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: s, storage: st, pathname: "/app/" })).status, "signed_out");
+  assert.equal(st.m.has(flows.RECOVERY_KEY), false, "the flag goes even if the call throws");
+  const a = flagged(); await flows.abandonRecovery({ supabase: fake(), storage: a }); assert.equal(a.m.has(flows.RECOVERY_KEY), false);
+});
+test("createAuth wires the storage into the recovery flag and exposes sweepAbandonedRecovery and resendConfirmation", async () => {
+  const st = store({ [flows.RECOVERY_KEY]: "1" }), s = fake();
+  const auth = createAuth({ supabase: s, origin: ORIGIN, location: { href: `${ORIGIN}/app/`, pathname: "/app/" }, history: hist(), storage: st });
+  assert.equal((await auth.sweepAbandonedRecovery()).status, "signed_out");
+  assert.equal((await auth.resendConfirmation({ email: "a@b.co" })).status, "sent");
+});
+test("resendConfirmation: exact redirect, no password, every error is a bare failed", async () => {
+  const s = fake();
+  assert.equal((await flows.resendConfirmation({ supabase: s, origin: ORIGIN, email: "nope" })).status, "invalid_email"); assert.equal(s.calls.length, 0);
+  assert.deepEqual(await flows.resendConfirmation({ supabase: s, origin: ORIGIN, email: " a@b.co " }), { status: "sent" });
+  assert.deepEqual(s.calls[0], ["resend", { type: "signup", email: "a@b.co", options: { emailRedirectTo: `${ORIGIN}/app/auth/callback/` } }]);
+  for (const f of [1, 429, 500]) {
+    const r = await flows.resendConfirmation({ supabase: fake({ fail: { resend: f } }), origin: ORIGIN, email: "a@b.co" });
+    assert.deepEqual(r, { status: "failed" });
+  }
+});
+test("signIn: only HTTP 429 is told apart (rate_limited); every other failure is the one generic message, with no provider text", async () => {
+  const limited = await flows.signIn({ supabase: fake({ fail: { signInWithPassword: 429 } }), email: "a@b.co", password: "pw" });
+  assert.deepEqual(limited, { status: "rate_limited", message: flows.RATE_LIMITED_MESSAGE });
+  assert.ok(!JSON.stringify(limited).includes("provider text"));
+  const generic = await flows.signIn({ supabase: fake({ fail: { signInWithPassword: 1 } }), email: "a@b.co", password: "pw" });
+  for (const code of [400, 401, 422, 500]) assert.deepEqual(await flows.signIn({ supabase: fake({ fail: { signInWithPassword: code } }), email: "x@b.co", password: "pw" }), generic, String(code));
+  const noStatus = fake(); noStatus.auth.signInWithPassword = async () => ({ data: null, error: { message: "Email not confirmed", code: "email_not_confirmed" } });
+  assert.deepEqual(await flows.signIn({ supabase: noStatus, email: "a@b.co", password: "pw" }), generic, "unconfirmed looks like any other failure");
 });

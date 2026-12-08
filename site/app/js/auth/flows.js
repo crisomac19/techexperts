@@ -7,9 +7,11 @@ export const CALLBACK_PATH = "/app/auth/callback/";
 export const RESET_PATH = "/app/reset/";
 export const EMAIL_LINK_TYPES = ["email", "signup", "email_change"]; // the callback never accepts "recovery"
 export const MIN_PASSWORD_LENGTH = 12; // A39. Fast feedback only: the project's own minimum is the rule
+export const RECOVERY_KEY = "hl.auth.recovery"; // sessionStorage: set when a recovery link signed this tab in, cleared when the new password is saved or the session is dropped
 export const NEXT_KEY = "hl.auth.next"; // sessionStorage: the page that starts a flow keeps ?next= here; email links carry no query string
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export const GENERIC_LINK_ERROR = "That link has expired or was already used. Please start again.";
+export const RATE_LIMITED_MESSAGE = "Too many attempts. Wait a minute and try again.";
 export const GENERIC_SIGN_IN_ERROR = "We couldn't sign you in with those details. Check them and try again.";
 
 export const rememberNext = (storage, next) => { try { storage?.setItem(NEXT_KEY, safeNext(next)); } catch { /* storage unavailable: the default applies */ } };
@@ -28,7 +30,17 @@ export async function signIn({ supabase, email, password }) {
   const e = String(email ?? "").trim();
   if (!EMAIL_RE.test(e) || typeof password !== "string" || password === "") return { status: "failed", message: GENERIC_SIGN_IN_ERROR };
   const { error } = await supabase.auth.signInWithPassword({ email: e, password });
+  // 429 depends on request volume, not on the account, so it can be told apart without leaking anything (A40). Every other error is one message.
+  if (error?.status === 429) return { status: "rate_limited", message: RATE_LIMITED_MESSAGE };
   return error ? { status: "failed", message: GENERIC_SIGN_IN_ERROR } : { status: "signed_in" };
+}
+
+// "Send it again" for the confirmation email. No password is needed. Every error is one bare "failed" (a per-address cooldown would reveal that a sign-up exists).
+export async function resendConfirmation({ supabase, origin, email }) {
+  const e = String(email ?? "").trim();
+  if (!EMAIL_RE.test(e)) return { status: "invalid_email" };
+  const { error } = await supabase.auth.resend({ type: "signup", email: e, options: { emailRedirectTo: `${origin}${CALLBACK_PATH}` } });
+  return error ? { status: "failed" } : { status: "sent" };
 }
 
 export async function startGoogle({ supabase, origin, storage, next = DEFAULT_NEXT }) {
@@ -81,26 +93,39 @@ export async function requestPasswordReset({ supabase, origin, email, resetPath 
 }
 
 // Run once on /app/reset/ (console: /reset/). Returns { status: "recovery_ready" | "link_expired" }. Only type=recovery is accepted.
-export async function startRecovery({ supabase, location, history }) {
+export async function startRecovery({ supabase, location, history, storage }) {
   const url = new URL(location.href);
   const tokenHash = url.searchParams.get("token_hash"), type = url.searchParams.get("type");
   history.replaceState(null, "", url.pathname);
   if (!tokenHash || type !== "recovery") return { status: "link_expired" };
   const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
-  return error ? { status: "link_expired" } : { status: "recovery_ready" };
+  if (error) return { status: "link_expired" };
+  try { storage?.setItem(RECOVERY_KEY, "1"); } catch { /* storage blocked: the sweep just has nothing to find */ }
+  return { status: "recovery_ready" };
 }
 
 // signOutOthers: the console passes true (Q12): after the password changes, end every other session. The caller then signs out locally.
-export async function submitNewPassword({ supabase, recoveryReady, password, signOutOthers = false }) {
+export async function submitNewPassword({ supabase, recoveryReady, password, signOutOthers = false, storage }) {
   if (!recoveryReady) return { status: "link_expired" };
   if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) return { status: "too_short" };
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { status: "failed" };
+  try { storage?.removeItem(RECOVERY_KEY); } catch { /* nothing */ }
   if (signOutOthers) { try { await supabase.auth.signOut({ scope: "others" }); } catch { /* the password is already changed */ } }
   return { status: "updated" };
 }
 
-export async function abandonRecovery({ supabase }) {
+export async function abandonRecovery({ supabase, storage }) {
+  try { storage?.removeItem(RECOVERY_KEY); } catch { /* nothing */ }
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* local state is cleared by the library regardless */ }
   return { status: "signed_out" };
+}
+
+// Call in the page boot on every page. If a recovery link signed this tab in and the new password was never saved, and we are no longer on the reset page,
+// end that session on this device. Safer than doing it in pagehide, where the async call may not finish and iOS fires pagehide when the app is merely switched away.
+export async function sweepAbandonedRecovery({ supabase, storage, pathname, resetPath = RESET_PATH }) {
+  let flagged = false;
+  try { flagged = storage?.getItem(RECOVERY_KEY) === "1"; } catch { /* blocked */ }
+  if (!flagged || pathname === resetPath) return { status: "nothing_to_do" };
+  return abandonRecovery({ supabase, storage });
 }
