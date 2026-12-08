@@ -1,0 +1,249 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import { safeNext } from "../../site/app/js/auth/safe-next.js";
+import { validateConfig, loadPublicConfig } from "../../site/app/js/auth/config.js";
+import { createAuthClient, VENDOR_FILE } from "../../site/app/js/auth/client.js";
+import * as flows from "../../site/app/js/auth/flows.js";
+import * as mfa from "../../site/app/js/auth/mfa.js";
+import { createAuth } from "../../site/app/js/auth/index.js";
+
+const ORIGIN = "https://hearthlist.example";
+const PUB = "sb_publishable_dummy_for_tests";
+// A fake supabase.auth that records calls; each method can be told to fail.
+function fake({ fail = {}, factors = { totp: [], all: [] }, aal = { currentLevel: "aal1", nextLevel: "aal1" }, session = null } = {}) {
+  const calls = [];
+  const res = (name, data = {}) => async (...a) => { calls.push([name, ...a]); return fail[name] ? { data: null, error: { message: "provider text", status: 400 } } : { data, error: null }; };
+  const listeners = [];
+  const supabase = {
+    calls,
+    auth: {
+      signUp: res("signUp", { user: {}, session: null }), signInWithPassword: res("signInWithPassword"), signInWithOAuth: res("signInWithOAuth"),
+      exchangeCodeForSession: res("exchangeCodeForSession"), verifyOtp: res("verifyOtp"), resetPasswordForEmail: res("resetPasswordForEmail"),
+      updateUser: res("updateUser"), signOut: res("signOut"), getSession: async () => ({ data: { session } }),
+      onAuthStateChange: (cb) => { listeners.push(cb); return { data: { subscription: {} } }; },
+      mfa: {
+        getAuthenticatorAssuranceLevel: res("aal", aal), listFactors: res("listFactors", factors), unenroll: res("unenroll"),
+        enroll: res("enroll", { id: "f-new", totp: { qr_code: "data:image/svg+xml;utf-8,<svg/>", secret: "SETUPKEY" } }),
+        challenge: res("challenge", { id: "ch-1" }), verify: res("verify"),
+      },
+    },
+    from: (t) => ({ select: (c) => ({ eq: (k, v) => ({ maybeSingle: async () => { calls.push(["from", t, c, k, v]); return { data: { role: "user" }, error: null }; } }) }) }),
+    emit: (ev) => listeners.forEach((l) => l(ev, null)),
+  };
+  return supabase;
+}
+const names = (s) => s.calls.map((c) => c[0]);
+const loc = (href) => ({ href });
+const hist = () => { const h = { urls: [], replaceState: (_a, _b, u) => h.urls.push(u) }; return h; };
+const store = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
+
+// ---- safeNext ---------------------------------------------------------------------------------------------------
+test("T-OAUTH-1: safeNext keeps plain /app/ paths and sends everything else to /app/", () => {
+  for (const ok of ["/app/", "/app/home", "/app/jobs/42?tab=a"]) assert.equal(safeNext(ok), ok);
+  for (const bad of ["//evil.example", "https://evil.example", "/\\evil", "/app//evil", "/app/\\evil", "/app/%2fevil", "/app/%2Fevil", "/app/%5cevil", "/app/%00", "/app/\nx", "/app/../x", "/app/%2e%2e/x",
+    "/appx/", "/other", "javascript:alert(1)", "", null, undefined, 5, "/app", "/APP/x"]) assert.equal(safeNext(bad), "/app/", String(bad));
+});
+
+// ---- config -----------------------------------------------------------------------------------------------------
+test("config: exactly { supabaseUrl, publishableKey }; refuses secret keys, legacy keys, http, extra fields", () => {
+  const okc = { supabaseUrl: "https://abc.supabase.co", publishableKey: PUB };
+  assert.deepEqual(validateConfig(okc, "hearthlist.example"), okc);
+  const secret = ["sb", "secret"].join("_") + "_dummy";
+  for (const bad of [{ ...okc, publishableKey: secret }, { ...okc, publishableKey: "eyJhbGciOiJIUzI1NiJ9.e30.x" }, { ...okc, supabaseUrl: "http://abc.supabase.co" },
+    { ...okc, extra: 1 }, { supabaseUrl: okc.supabaseUrl }, null, "x", { supabaseUrl: 5, publishableKey: PUB }]) assert.throws(() => validateConfig(bad, "hearthlist.example"), /config_invalid/);
+  assert.equal(validateConfig({ supabaseUrl: "http://127.0.0.1:54321", publishableKey: PUB }, "localhost").supabaseUrl, "http://127.0.0.1:54321");
+  assert.throws(() => validateConfig({ supabaseUrl: "http://127.0.0.1:54321", publishableKey: PUB }, "hearthlist.example"), /config_invalid/, "loopback http only when the page is on loopback");
+});
+test("loadPublicConfig: GET, no cookies, errors become one generic code", async () => {
+  let seen;
+  const good = async (u, o) => { seen = [u, o]; return { ok: true, json: async () => ({ supabaseUrl: "https://abc.supabase.co", publishableKey: PUB }) }; };
+  assert.equal((await loadPublicConfig({ fetchImpl: good, pageHostname: "x" })).publishableKey, PUB);
+  assert.equal(seen[0], "/api/public-config"); assert.equal(seen[1].credentials, "omit"); assert.equal(seen[1].cache, "no-store");
+  await assert.rejects(loadPublicConfig({ fetchImpl: async () => ({ ok: false }) }), /config_unavailable/);
+  await assert.rejects(loadPublicConfig({ fetchImpl: async () => { throw new Error("net"); } }), /config_unavailable/);
+});
+
+// ---- client -----------------------------------------------------------------------------------------------------
+test("client: PKCE and detectSessionInUrl=false are set explicitly; console storage options pass through", async () => {
+  let args;
+  const createClient = (u, k, o) => { args = [u, k, o]; return {}; };
+  await createAuthClient({ config: { supabaseUrl: "https://abc.supabase.co", publishableKey: PUB }, createClient });
+  assert.deepEqual(args[2], { auth: { flowType: "pkce", detectSessionInUrl: false } });
+  const storage = {};
+  await createAuthClient({ config: { supabaseUrl: "https://abc.supabase.co", publishableKey: PUB }, createClient, storage, storageKey: "hl-console" });
+  assert.equal(args[2].auth.storage, storage); assert.equal(args[2].auth.storageKey, "hl-console");
+});
+test("client: the vendored, pinned supabase-js builds a client that really runs PKCE", async () => {
+  assert.match(VENDOR_FILE, /supabase-js-\d+\.\d+\.\d+\.esm\.min\.js$/);
+  const c = await createAuthClient({ config: { supabaseUrl: "https://abc.supabase.co", publishableKey: PUB } });
+  assert.equal(c.auth.flowType, "pkce");
+  assert.equal(c.auth.detectSessionInUrl, false);
+  await c.auth.stopAutoRefresh?.();
+});
+
+// ---- sign up, sign in, Google ---------------------------------------------------------------------------------------
+test("sign up: validates first, passes the exact callback without a query string, and answers the same for every address", async () => {
+  const s = fake();
+  assert.equal((await flows.signUp({ supabase: s, origin: ORIGIN, email: "nope", password: "x".repeat(12) })).status, "invalid_email");
+  assert.equal((await flows.signUp({ supabase: s, origin: ORIGIN, email: "a@b.co", password: "short" })).status, "too_short");
+  assert.equal(s.calls.length, 0);
+  assert.equal((await flows.signUp({ supabase: s, origin: ORIGIN, email: " a@b.co ", password: "x".repeat(12) })).status, "check_your_email");
+  assert.deepEqual(s.calls[0][1].options, { emailRedirectTo: `${ORIGIN}/app/auth/callback/` });
+  assert.equal(s.calls[0][1].email, "a@b.co");
+  assert.equal((await flows.signUp({ supabase: fake({ fail: { signUp: 1 } }), origin: ORIGIN, email: "a@b.co", password: "x".repeat(12) })).status, "failed");
+});
+test("sign in: one message whatever went wrong, and no provider text", async () => {
+  const bad = await flows.signIn({ supabase: fake({ fail: { signInWithPassword: 1 } }), email: "a@b.co", password: "pw" });
+  const none = await flows.signIn({ supabase: fake(), email: "", password: "" });
+  assert.deepEqual(bad, none);
+  assert.ok(!JSON.stringify(bad).includes("provider text"));
+  assert.deepEqual(await flows.signIn({ supabase: fake(), email: "a@b.co", password: "pw" }), { status: "signed_in" });
+});
+test("Google: redirectTo is the exact callback (no query), scopes are the three defaults, next is kept in sessionStorage after safeNext", async () => {
+  const s = fake(), st = store();
+  assert.equal((await flows.startGoogle({ supabase: s, origin: ORIGIN, storage: st, next: "/app/jobs" })).status, "redirecting");
+  assert.deepEqual(s.calls[0][1], { provider: "google", options: { redirectTo: `${ORIGIN}/app/auth/callback/`, scopes: "openid email profile" } });
+  assert.equal(st.m.get(flows.NEXT_KEY), "/app/jobs");
+  await flows.startGoogle({ supabase: s, origin: ORIGIN, storage: st, next: "//evil.example" });
+  assert.equal(st.m.get(flows.NEXT_KEY), "/app/");
+  assert.equal((await flows.startGoogle({ supabase: fake({ fail: { signInWithOAuth: 1 } }), origin: ORIGIN, storage: st })).status, "error");
+});
+
+// ---- the callback page -----------------------------------------------------------------------------------------------
+const CB = `${ORIGIN}/app/auth/callback/`;
+test("callback: ?error= (query or fragment) is handled first, nothing is exchanged, the URL is cleaned", async () => {
+  for (const href of [`${CB}?error=access_denied&code=abc`, `${CB}#error=access_denied`, `${CB}?error=x&token_hash=t&type=email`]) {
+    const s = fake(), h = hist();
+    const r = await flows.handleCallback({ supabase: s, location: loc(href), history: h, storage: store() });
+    assert.equal(r.status, "error"); assert.equal(s.calls.length, 0); assert.deepEqual(h.urls, ["/app/auth/callback/"]);
+  }
+});
+test("callback: a Google code is exchanged exactly once even if the page runs twice; ?next= in the URL is ignored; stored next is validated", async () => {
+  const s = fake(), h = hist(), st = store({ [flows.NEXT_KEY]: "/app/jobs" });
+  const args = { supabase: s, location: loc(`${CB}?code=abc123&next=https://evil.example`), history: h, storage: st };
+  const [a, b] = await Promise.all([flows.handleCallback(args), flows.handleCallback(args)]);
+  assert.deepEqual(a, { status: "signed_in", next: "/app/jobs" }); assert.equal(a, b);
+  assert.deepEqual(names(s), ["exchangeCodeForSession"]);
+  assert.equal(st.m.has(flows.NEXT_KEY), false, "the stored next is used once");
+  const poisoned = await flows.handleCallback({ supabase: fake(), location: loc(`${CB}?code=abc`), history: hist(), storage: store({ [flows.NEXT_KEY]: "https://evil.example" }) });
+  assert.equal(poisoned.next, "/app/");
+  assert.equal((await flows.handleCallback({ supabase: fake({ fail: { exchangeCodeForSession: 1 } }), location: loc(`${CB}?code=abc`), history: hist(), storage: store() })).status, "error");
+});
+test("callback: token_hash with type email, signup or email_change goes to verifyOtp; recovery and unknown types never do", async () => {
+  for (const type of ["email", "signup", "email_change"]) {
+    const s = fake(), h = hist();
+    assert.equal((await flows.handleCallback({ supabase: s, location: loc(`${CB}?token_hash=th&type=${type}`), history: h, storage: store() })).status, "signed_in");
+    assert.deepEqual(s.calls[0], ["verifyOtp", { token_hash: "th", type }]); assert.deepEqual(h.urls, ["/app/auth/callback/"]);
+  }
+  for (const type of ["recovery", "magiclink", "invite", ""]) {
+    const s = fake();
+    assert.equal((await flows.handleCallback({ supabase: s, location: loc(`${CB}?token_hash=th&type=${type}`), history: hist(), storage: store() })).status, "error");
+    assert.equal(s.calls.length, 0, type);
+  }
+  assert.equal((await flows.handleCallback({ supabase: fake({ fail: { verifyOtp: 1 } }), location: loc(`${CB}?token_hash=th&type=email`), history: hist(), storage: store() })).message, flows.GENERIC_LINK_ERROR);
+  assert.equal((await flows.handleCallback({ supabase: fake(), location: loc(CB), history: hist(), storage: store() })).status, "nothing_to_do");
+});
+
+// ---- forgot and reset ------------------------------------------------------------------------------------------------
+test("forgot: redirectTo is this origin's reset page with no query; the console passes its own path", async () => {
+  const s = fake();
+  assert.equal((await flows.requestPasswordReset({ supabase: s, origin: ORIGIN, email: "a@b.co" })).status, "sent");
+  assert.deepEqual(s.calls[0], ["resetPasswordForEmail", "a@b.co", { redirectTo: `${ORIGIN}/app/reset/` }]);
+  await flows.requestPasswordReset({ supabase: s, origin: "https://console.example", email: "a@b.co", resetPath: "/reset/" });
+  assert.equal(s.calls[1][2].redirectTo, "https://console.example/reset/");
+  assert.equal((await flows.requestPasswordReset({ supabase: s, origin: ORIGIN, email: "x" })).status, "invalid_email");
+});
+test("reset: only type=recovery is verified; the token leaves the address bar; updateUser needs that state and 12 characters", async () => {
+  const R = `${ORIGIN}/app/reset/`;
+  const s = fake(), h = hist();
+  assert.equal((await flows.startRecovery({ supabase: s, location: loc(`${R}?token_hash=th&type=recovery`), history: h })).status, "recovery_ready");
+  assert.deepEqual(s.calls[0], ["verifyOtp", { token_hash: "th", type: "recovery" }]); assert.deepEqual(h.urls, ["/app/reset/"]);
+  for (const href of [`${R}?token_hash=th&type=email`, `${R}?type=recovery`, R]) {
+    const s2 = fake();
+    assert.equal((await flows.startRecovery({ supabase: s2, location: loc(href), history: hist() })).status, "link_expired"); assert.equal(s2.calls.length, 0);
+  }
+  assert.equal((await flows.startRecovery({ supabase: fake({ fail: { verifyOtp: 1 } }), location: loc(`${R}?token_hash=th&type=recovery`), history: hist() })).status, "link_expired");
+  const u = fake();
+  assert.equal((await flows.submitNewPassword({ supabase: u, recoveryReady: false, password: "x".repeat(20) })).status, "link_expired");
+  assert.equal((await flows.submitNewPassword({ supabase: u, recoveryReady: true, password: "x".repeat(11) })).status, "too_short");
+  assert.equal(u.calls.length, 0);
+  assert.equal((await flows.submitNewPassword({ supabase: u, recoveryReady: true, password: "x".repeat(12) })).status, "updated");
+  assert.deepEqual(names(u), ["updateUser"]);
+  const o = fake();
+  await flows.submitNewPassword({ supabase: o, recoveryReady: true, password: "x".repeat(12), signOutOthers: true });
+  assert.deepEqual(o.calls.map((c) => [c[0], c[1]?.scope]), [["updateUser", undefined], ["signOut", "others"]]);
+  assert.equal((await flows.submitNewPassword({ supabase: fake({ fail: { updateUser: 1 } }), recoveryReady: true, password: "x".repeat(12) })).status, "failed");
+  const a = fake(); await flows.abandonRecovery({ supabase: a }); assert.deepEqual(a.calls[0], ["signOut", { scope: "local" }]);
+});
+
+// ---- sign out ---------------------------------------------------------------------------------------------------------
+test("sign out: local by default, cleanups always run, a failing global falls back to local", async () => {
+  const ran = [];
+  const s = fake({ fail: { signOut: 1 } });
+  const r = await flows.signOut({ supabase: s, cleanups: [() => ran.push("outbox"), () => { throw new Error("x"); }, () => ran.push("cache")] });
+  assert.equal(r.status, "signed_out_locally_only"); assert.deepEqual(ran, ["outbox", "cache"]);
+  assert.deepEqual((await (async () => { const g = fake({ fail: { signOut: 1 } }); await flows.signOut({ supabase: g, scope: "global" }); return g.calls.map((c) => c[1].scope); })()), ["global", "local"]);
+  const ok = fake(); assert.equal((await flows.signOut({ supabase: ok })).status, "signed_out"); assert.deepEqual(ok.calls[0], ["signOut", { scope: "local" }]);
+});
+
+// ---- MFA ---------------------------------------------------------------------------------------------------------------
+test("MFA nextStep: aal2 is ready, a verified factor at aal1 goes to the challenge (not an error), none goes to enrol", async () => {
+  assert.equal((await mfa.nextMfaStep({ supabase: fake({ aal: { currentLevel: "aal2", nextLevel: "aal2" } }) })).status, "ready");
+  assert.equal((await mfa.nextMfaStep({ supabase: fake({ aal: { currentLevel: "aal1", nextLevel: "aal2" } }) })).status, "challenge");
+  assert.equal((await mfa.nextMfaStep({ supabase: fake({ aal: { currentLevel: "aal1", nextLevel: "aal1" } }) })).status, "enrol");
+  assert.equal((await mfa.nextMfaStep({ supabase: fake({ fail: { aal: 1 } }) })).status, "failed");
+});
+test("MFA enrol: clears abandoned unverified factors, returns the QR and key; TOTP only", async () => {
+  const s = fake({ factors: { totp: [], all: [{ id: "old", factor_type: "totp", status: "unverified" }, { id: "keep", factor_type: "totp", status: "verified" }] } });
+  const r = await mfa.enrolTotp({ supabase: s });
+  assert.deepEqual(r, { status: "ok", factorId: "f-new", qrCode: "data:image/svg+xml;utf-8,<svg/>", secret: "SETUPKEY" });
+  assert.deepEqual(s.calls.filter((c) => c[0] === "unenroll").map((c) => c[1].factorId), ["old"]);
+  assert.equal(s.calls.find((c) => c[0] === "enroll")[1].factorType, "totp");
+  assert.equal((await mfa.enrolTotp({ supabase: fake({ fail: { enroll: 1 } }) })).status, "failed");
+});
+test("MFA challengeAndVerify: six digits only, challenge then verify, one generic failure", async () => {
+  const s = fake();
+  assert.equal((await mfa.challengeAndVerify({ supabase: s, factorId: "f", code: "12345" })).status, "invalid_code");
+  assert.equal((await mfa.challengeAndVerify({ supabase: s, factorId: "f", code: "abcdef" })).status, "invalid_code");
+  assert.equal(s.calls.length, 0);
+  assert.equal((await mfa.challengeAndVerify({ supabase: s, factorId: "f", code: "123 456" })).status, "verified");
+  assert.deepEqual(s.calls.map((c) => c[0]), ["challenge", "verify"]);
+  assert.deepEqual(s.calls[1][1], { factorId: "f", challengeId: "ch-1", code: "123456" });
+  const bad = await mfa.challengeAndVerify({ supabase: fake({ fail: { verify: 1 } }), factorId: "f", code: "123456" });
+  assert.equal(bad.status, "failed"); assert.ok(!JSON.stringify(bad).includes("provider text"));
+});
+test("MFA stepUp (Approve): a fresh challenge and verify every time, then the new access token", async () => {
+  const s = fake({ factors: { totp: [{ id: "f1", status: "verified" }], all: [] }, session: { access_token: "new.access.token", user: { id: "u" } } });
+  assert.deepEqual(await mfa.stepUp({ supabase: s, code: "123456" }), { status: "verified", accessToken: "new.access.token" });
+  assert.deepEqual(s.calls.map((c) => c[0]).filter((n) => n === "challenge" || n === "verify"), ["challenge", "verify"]);
+  assert.equal((await mfa.stepUp({ supabase: fake(), code: "123456" })).status, "failed", "no verified factor");
+  assert.equal((await mfa.stepUp({ supabase: s, code: "1" })).status, "invalid_code");
+});
+
+// ---- the facade ---------------------------------------------------------------------------------------------------------
+test("createAuth: SIGNED_OUT runs the registered cleanups; reads the role with a select only; token and signed-in helpers", async () => {
+  const s = fake({ session: { access_token: "tok.tok.tok", user: { id: "u-1" } } });
+  const auth = createAuth({ supabase: s, origin: ORIGIN, location: loc(CB), history: hist(), storage: store() });
+  let cleaned = 0; auth.registerSignOutCleanup(() => { cleaned += 1; });
+  s.emit("SIGNED_IN"); await new Promise((r) => setImmediate(r)); assert.equal(cleaned, 0);
+  s.emit("SIGNED_OUT"); await new Promise((r) => setImmediate(r)); assert.equal(cleaned, 1);
+  assert.equal(await auth.getMyRole(), "user");
+  assert.deepEqual(s.calls.at(-1), ["from", "profiles", "role", "id", "u-1"]);
+  assert.equal(await auth.getAccessToken(), "tok.tok.tok"); assert.equal(await auth.isSignedIn(), true);
+  assert.equal(await createAuth({ supabase: fake(), origin: ORIGIN }).getMyRole(), null);
+  assert.throws(() => createAuth({}), /client/);
+});
+
+// ---- static rules for the browser folder ---------------------------------------------------------------------------------
+test("browser folder: no profiles writes, no cookie or localStorage, no console output, no innerHTML, no secret vocabulary", async () => {
+  const dir = path.resolve(import.meta.dirname, "../../site/app/js/auth");
+  const files = (await readdir(dir)).filter((n) => n.endsWith(".js"));
+  assert.ok(files.length >= 6);
+  for (const n of files) {
+    const text = await readFile(path.join(dir, n), "utf8");
+    for (const [re, why] of [[/\.(update|insert|upsert|delete)\s*\(/, "a write call (the role is never written from the browser)"], [/document\.cookie|localStorage|indexedDB|caches\./, "token storage outside the library"],
+      [/console\.\w+/, "console output"], [/innerHTML|outerHTML|insertAdjacentHTML|document\.write/, "HTML injection"], [/user_metadata|app_metadata/, "role from metadata"]]) assert.ok(!re.test(text), `${n}: ${why}`);
+  }
+});

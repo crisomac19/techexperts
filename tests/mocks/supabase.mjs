@@ -153,6 +153,11 @@ export async function startSupabaseMock(opts = {}) {
     };
   }
 
+  // Identical shape for a new and a known address (T-ENUM-1).
+  function signupJson(u) {
+    return { id: u.id, aud: "authenticated", role: "authenticated", email: u.email, phone: "", confirmation_sent_at: iso(), app_metadata: { provider: "email", providers: ["email"] }, user_metadata: u.user_metadata ?? {}, identities: [], created_at: u.created_at, updated_at: u.updated_at, is_anonymous: false };
+  }
+
   function sessionResponse(user, s, o = {}) {
     const at = accessToken(user, s, o);
     return {
@@ -300,7 +305,7 @@ export async function startSupabaseMock(opts = {}) {
       const existing = findByEmail(email);
       if (existing) {
         // Anti-enumeration (D10): same shape and status as a fresh sign-up; no email is sent.
-        return sendJson(res, 200, { id: uuid(), aud: "authenticated", role: "", email, phone: "", confirmation_sent_at: iso(), app_metadata: { provider: "email", providers: ["email"] }, user_metadata: {}, identities: [], created_at: iso(), updated_at: iso(), is_anonymous: false });
+        return sendJson(res, 200, signupJson({ id: uuid(), email, created_at: iso(), updated_at: iso(), user_metadata: {} }));
       }
       const id = uuid();
       // user_metadata is whatever the client sent (it is attacker-controlled); it never becomes the role.
@@ -308,8 +313,7 @@ export async function startSupabaseMock(opts = {}) {
       users.set(id, u);
       profiles.set(id, { id, role: "user", created_at: iso() }); // the signup trigger inserts only id (role default)
       queueEmail(email, "signup", body.redirect_to ?? url.searchParams.get("redirect_to"));
-      const j = userJson(u);
-      return sendJson(res, 200, { ...j, confirmation_sent_at: iso() });
+      return sendJson(res, 200, signupJson(u));
     }
 
     if (path === "/recover" && method === "POST") {

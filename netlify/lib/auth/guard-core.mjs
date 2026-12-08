@@ -3,7 +3,7 @@
 // Four classes: publicRoute, requireUser, requireConsoleAdmin(handler, { approve }), requireMachine. Browser and functions use only SUPABASE_URL and the
 // publishable key; no secret key, service_role key or JWT secret is read anywhere in this folder.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { supabaseUrlOk } from "./dev-override.mjs";
+import { createDevOverride } from "./dev-override.mjs";
 
 const SAFE = new Set(["GET", "HEAD"]);
 export const MAX_SESSION_AGE_S = 12 * 3600;
@@ -38,6 +38,7 @@ export function originsFor(env) {
 
 export function createGuard({ env, createClient, allowedOrigins, now = () => Math.floor(Date.now() / 1000), log = () => {} }) {
   const origins = () => allowedOrigins ?? originsFor(env);
+  const { supabaseUrl } = createDevOverride({ env, log: (m) => log(m) }); // the one reader of SUPABASE_URL (ADR 0003 section 2)
   const originOk = (req) => {
     const origin = req.headers.get("origin");
     return origin ? origins().includes(origin) : SAFE.has(req.method);
@@ -77,12 +78,11 @@ export function createGuard({ env, createClient, allowedOrigins, now = () => Mat
       const m = /^Bearer ([A-Za-z0-9._~+/=-]{10,4096})$/.exec(req.headers.get("authorization") ?? "");
       if (!m) return UNAUTHORIZED(); // identity only from this header (A1)
       const jwt = m[1];
-      const rawUrl = env.SUPABASE_URL, publishableKey = env.SUPABASE_PUBLISHABLE_KEY;
-      if (!supabaseUrlOk(rawUrl, env) || !publishableKey || String(publishableKey).startsWith("sb_secret_")) {
+      const url = supabaseUrl(), publishableKey = env.SUPABASE_PUBLISHABLE_KEY; // https, or http only in CONTEXT=dev on loopback
+      if (!url || !publishableKey || String(publishableKey).startsWith("sb_secret_")) {
         log("auth guard misconfigured: need an https SUPABASE_URL and a publishable key"); // never the values
         return body(500, "server_error");
       }
-      const url = rawUrl.replace(/\/+$/, "");
       let userId = null;
       try {
         const authClient = mk(url, publishableKey);
