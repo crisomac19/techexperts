@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
 const R = new URL("../..", import.meta.url).pathname.replace(/\/$/, ""); // repo root (was an absolute path when moved here)
-const { diffLines, foldUnchanged, fileView, parseCanonical, sha256Hex, splitLines } = await import(`${R}/console-site/js/console/diff.mjs`);
+const { diffLines, foldUnchanged, fileView, parseCanonical, sha256Hex, splitLines, foldCount, createGate, gateCaption, splitHidden, hasHidden, hiddenLineCount, codePointLabel } = await import(`${R}/console-site/js/console/diff.mjs`);
 const { ndjson, splitCodeBlocks, toHistory } = await import(`${R}/console-site/js/console/stream.mjs`);
 const { denial } = await import(`${R}/console-site/js/console/api.mjs`);
 
@@ -97,4 +97,64 @@ test("no inline script or style, no secrets, no innerHTML, no localStorage", () 
     }
     if (!f.includes("/vendor/")) assert.doesNotMatch(s, /sb_secret_|service_role|sk-ant-|ghp_|github_pat_|ANTHROPIC_API_KEY|GITHUB_TOKEN/, f);
   }
+});
+
+// ---------- W4-IC: Approve gate (Vera P2-13) and hidden characters (Vera P2-14) ----------
+const lines = (n, p = "l") => Array.from({ length: n }, (_, i) => `${p}${i}`).join("\n");
+test("P2-13: every folded part counts, small files count as opened", () => {
+  assert.equal(foldCount(fileView({ path: "a", action: "create", before: null, content: lines(10) })), 0);
+  assert.equal(foldCount(fileView({ path: "a", action: "create", before: null, content: lines(250) })), 1);     // Show the rest
+  assert.equal(foldCount(fileView({ path: "a", action: "delete", before: lines(250), content: null })), 1);     // Show the rest
+  assert.equal(foldCount(fileView({ path: "a", action: "create", before: null, content: lines(450) })), 2);     // big fold + Show the rest
+  const two = fileView({ path: "a", action: "update", before: lines(40), content: lines(40).replace("l20", "X") });
+  assert.equal(foldCount(two), 2);                                                                              // two unchanged folds
+  const big = fileView({ path: "a", action: "update", before: lines(500), content: `${lines(20)}\n${lines(450, "m")}\n${lines(60, "z")}` });
+  assert.equal(big.big, true);
+  assert.equal(foldCount(big), 1 + foldUnchanged(big.lines).filter((x) => x.fold).length);                      // big fold + its inner folds, known up front
+});
+test("P2-13: the gate only counts down, once per part, and the caption follows it", () => {
+  const g = createGate(3);
+  assert.equal(g.left(), 3);
+  assert.equal(g.open("0:0"), 2);
+  assert.equal(g.open("0:0"), 2, "the same part twice counts once");
+  assert.equal(g.open("1:0"), 1);
+  assert.equal(g.open("1:1"), 0);
+  assert.equal(g.open("9:9"), 0, "never below 0");
+  assert.equal(createGate(0).left(), 0);
+  assert.equal(gateCaption(null, 2), "Checking the diff…");
+  assert.equal(gateCaption(3, 2), "Open all folded parts to approve. 3 left.");
+  assert.equal(gateCaption(1, 2), "Open all folded parts to approve. 1 left.");
+  assert.equal(gateCaption(0, 1), "1 file goes to main when you approve.");
+  assert.equal(gateCaption(0, 4), "4 files go to main when you approve.");
+});
+test("P2-13: Approve is aria-disabled (focusable), never disabled, and Reject is not gated", () => {
+  const src = fs.readFileSync(`${R}/console-site/js/console/proposals.mjs`, "utf8");
+  assert.match(src, /const approveBtn = h\("button\.btn\.btn--primary", \{ type: "button", "aria-disabled": "true", "aria-describedby": captionId \}, "Approve"\)/);
+  assert.doesNotMatch(src, /approveBtn\.disabled|rejectBtn\.(disabled|setAttribute\("aria-disabled")/);
+});
+test("P2-14: bidi controls, zero-width, controls and tags become visible tokens; the text keeps everything else", () => {
+  const listed = [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069, 0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];
+  const more = [0x200e, 0x200f, 0x061c, 0x2028, 0x2029, 0x00ad, 0x0000, 0x001b, 0x007f, 0x0085, 0xe0041, 0xe007f];
+  for (const cp of [...listed, ...more]) {
+    const ch = String.fromCodePoint(cp);
+    const parts = splitHidden(`a${ch}b`);
+    assert.deepEqual(parts, [{ text: "a" }, { hidden: codePointLabel(ch) }, { text: "b" }], cp.toString(16));
+    assert.ok(hasHidden(`x${ch}`));
+  }
+  assert.equal(codePointLabel("‮"), "U+202E");
+  assert.equal(codePointLabel("﻿"), "U+FEFF");
+  assert.equal(codePointLabel("­"), "U+00AD");
+  assert.equal(codePointLabel(String.fromCodePoint(0xe0041)), "U+E0041");
+  // ordinary text is untouched: tabs, accents, emoji, CJK, RTL letters (not controls)
+  for (const t of ["a\tb", "café", "naïve 🙂", "日本語", "שלום", "Ünïcödé"]) { assert.deepEqual(splitHidden(t), [{ text: t }]); assert.equal(hasHidden(t), false); }
+  // a fuzzed line: text parts never contain a hidden character, and text + tokens rebuild the original
+  for (let i = 0; i < 300; i++) {
+    const pool = ["a", "b", " ", "\t", "é", "‮", "⁦", "​", "﻿", "⁠", "🙂", String.fromCodePoint(0xe0020)];
+    const s = Array.from({ length: 1 + (i % 25) }, (_, k) => pool[(i * 7 + k * 13) % pool.length]).join("");
+    const parts = splitHidden(s);
+    for (const p of parts) if ("text" in p) assert.equal(hasHidden(p.text), false);
+    const rebuilt = parts.map((p) => ("text" in p ? p.text : String.fromCodePoint(parseInt(p.hidden.slice(2), 16)))).join("");
+    assert.equal(rebuilt, s);
+  }
+  assert.equal(hiddenLineCount(fileView({ path: "a", action: "create", before: null, content: "ok\nbad‮\nfine\n​x​" })), 2);
 });

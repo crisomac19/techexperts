@@ -42,8 +42,12 @@ test.describe("deny: what the list must not do", () => {
   });
 
   test("a GitHub failure shows the plain error with Try again, never a stack or a token name", async ({ page }) => {
-    await page.route("**/api/console/agents", (r) => r.fulfill({ status: 502, json: { error: "bad_gateway" } }));
+    // The only in-page reload is the empty-list Reload button: the first answer is an empty list, the next is a 502.
+    let calls = 0;
+    await page.route("**/api/console/agents", (r) => (++calls === 1 ? r.fulfill({ status: 200, json: { agents: [] } }) : r.fulfill({ status: 502, json: { error: "bad_gateway" } })));
     await page.reload();
+    await expect(page.getByRole("heading", { name: "No agents found", level: 2 })).toBeVisible();
+    await page.getByRole("button", { name: "Reload", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Couldn't load the agents. Try again in a moment.");
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     expect(await page.locator("body").innerText()).not.toMatch(/GITHUB_TOKEN|ghp_|Bad credentials|at \w+ \(/);

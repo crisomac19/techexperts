@@ -234,7 +234,7 @@ When a turn needs many steps, the server answers "continuing in the background" 
 | Situation | What she sees | Copy |
 |---|---|---|
 | Running | The card above. Step lines are added as the server reports them. Polite status announces only the first line "Wren is working on it." and the finish, not each step | "Still working. This can take a few minutes. You can leave this page open, or come back later." |
-| No first event within 20 s | The card turns into an error, and the page quietly asks the server whether the session is still valid (a 401, 403 or 404 there decides which screen she gets next) | "The run didn't start. Nothing was changed." Button **Try again** |
+| No first event within 10 s | The card turns into an error, and the page quietly asks the server whether the session is still valid (a 401, 403 or 404 there decides which screen she gets next) | "The run didn't start. Nothing was changed." Button **Try again** |
 | Finished | The card is replaced by Wren's reply in the normal style. Status: "Wren finished." | none |
 | Paused at the 12-minute budget (`resumable`) | The card keeps the steps so far | "Wren paused after 12 minutes of work. Nothing was changed. Pick up where it left off?" Button **Continue** |
 | Job error | The card, with the reason in plain words | "Wren's run stopped. {plain reason}. Nothing was changed." Button **Try again** |
@@ -493,6 +493,10 @@ Approve is available only while the status is pending. For every other status th
 - **Log out** follows auth.md §11.8: no alert, except the unsent-message action sheet.
 - Nav: **Agents** and **Proposals ({n})**, where n is the number waiting, shown only when above 0. The selected one has `aria-current="page"`, bold text and a 3 px underline, never colour alone.
 - Nothing links to the main site's app, and nothing links outward except **View commit on GitHub**.
+
+### 8.1b "Couldn't start" (config fails, on `/` and `/reset/`)
+
+When the page can't load its public settings (`GET /api/console/config`) it shows one card, before anything about agents or the console: h1 **Hearthlist can't start right now**, body "Couldn't start. Check your connection and try again.", button **Try again**. It says nothing about the console, an address or a cause (A12). Focus goes to the h1; `role="alert"` once; `document.title` "Couldn't start – Hearthlist". Offline: the same card, with the body "You're offline. Connect and try again."
 
 ### 8.2 Not found inside the console
 

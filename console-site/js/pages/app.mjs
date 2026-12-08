@@ -68,7 +68,9 @@ async function enter() {
   clear(card);
   card.append(
     h("div.auth__header", h("h1.auth__title", { tabindex: "-1" }, "Couldn't start")),
-    h("p", r.offline ? COPY.offlineBanner : "Something isn't ready yet. Try again in a moment."),
+    // A 5xx comes from the handler, so the guard already let a super_admin through: Wren's A1 error copy is safe here.
+    // No answer at all (offline, network) says nothing about agents.
+    h("p", { role: "alert" }, r.offline || r.network ? COPY.offlineBanner : r.status >= 500 ? "Couldn't load the agents. Try again in a moment." : "Something isn't ready yet. Try again in a moment."),
     h("button.btn.btn--primary", { type: "button", onclick: () => window.location.reload() }, "Try again"),
   );
   document.title = "Couldn't start – Hearthlist";

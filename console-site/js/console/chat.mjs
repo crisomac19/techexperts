@@ -273,7 +273,7 @@ function createChat(agent, ctx) {
       if (!r.ok) {
         if (r.denied) return;
         if (r.offline || r.network) continue; // keep the card; try again on the next tick
-        if (r.status === 410) { fail("This run's results are no longer kept.", false); return; }
+        if (r.status === 410) { fail("This run's results are no longer kept. Send your message again to start a new run.", false); return; }
         fail(`${p}'s run stopped. It couldn't be followed. Nothing was changed.`, false);
         return;
       }
@@ -308,7 +308,7 @@ function createChat(agent, ctx) {
       cursor = Number.isInteger(r.json?.next) ? r.json.next : cursor;
       save();
       if (!sawStart && Date.now() - postedAt > RUN_START_LIMIT_MS) {
-        fail("Couldn't start the run. Sign in again and retry.", true);
+        fail("The run didn't start. Nothing was changed. Try again, and if it keeps failing, log in again.", true);
         ctx.api.agents(); // a 401, 403 or 404 here decides which screen comes next
         return;
       }

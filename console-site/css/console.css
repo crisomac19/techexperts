@@ -307,7 +307,7 @@ button.link { background: none; border: 0; padding: 0; }
 
 /* =================================================================== FORMS (shared by log in, code field, composer) */
 .form { display: grid; gap: var(--space-4); }
-.field { display: grid; gap: var(--space-1); }
+.field { display: grid; gap: var(--space-1); container-type: inline-size; }   /* container for the narrow toggle layout below */
 .field__label { font-size: var(--text-small); font-weight: 600; line-height: var(--lh-small); }
 .field__control { position: relative; display: flex; align-items: stretch; }
 .field__input {
@@ -326,7 +326,8 @@ button.link { background: none; border: 0; padding: 0; }
 .field__error { display: none; align-items: flex-start; gap: var(--space-2); font-size: var(--text-small); line-height: var(--lh-small); color: var(--color-error); font-weight: 500; }
 .field--invalid .field__error { display: flex; }
 .field--invalid .field__input { border-color: var(--color-error); box-shadow: inset 0 0 0 1px var(--color-error); }
-.field__error .icon { margin-top: 0.2em; width: 1rem; height: 1rem; }
+.field__error .icon { margin-top: 0.2em; width: 1rem; height: 1rem; flex: none; }
+.field__error > span { min-width: 0; overflow-wrap: anywhere; }
 .field__input--has-toggle { padding-right: 4.75rem; }
 .field__toggle {
   position: absolute; top: 0; right: 0; bottom: 0; min-width: var(--target); padding: 0 var(--space-3);
@@ -334,6 +335,12 @@ button.link { background: none; border: 0; padding: 0; }
   color: var(--color-link); font-size: var(--text-small); font-weight: 600;
 }
 .field__toggle[aria-pressed="true"] { text-decoration: underline; }
+/* Narrow field (320 px at 200% text): the Show/Hide toggle leaves the input and sits under it, so it never covers the text being typed. */
+@container (max-width: 15rem) {
+  .field__control { flex-wrap: wrap; }
+  .field__input--has-toggle { padding-right: var(--space-3); }
+  .field__toggle { position: static; margin-left: auto; min-height: var(--target); border-radius: var(--radius-field); }
+}
 
 /* The one 6-digit code field (C3, C4, C5, /reset/). Text input, never six boxes. */
 .field__input--code { font-family: var(--font-mono); font-size: 1.25rem; letter-spacing: 0.18em; font-variant-numeric: tabular-nums; }
@@ -427,13 +434,13 @@ button.link { background: none; border: 0; padding: 0; }
 .auth {
   min-height: 100vh; min-height: 100dvh;
   display: flex; flex-direction: column; align-items: center;
-  padding: calc(var(--safe-top) + var(--space-4)) max(var(--space-3), var(--safe-right)) max(var(--space-4), var(--safe-bottom)) max(var(--space-3), var(--safe-left));
+  padding: calc(var(--safe-top) + var(--space-4)) max(min(var(--space-3), 3.75vw), var(--safe-right)) max(var(--space-4), var(--safe-bottom)) max(min(var(--space-3), 3.75vw), var(--safe-left));   /* the vw caps keep the card wide at 200% text on a 320 px screen */
   gap: var(--space-3);
 }
 .auth__banner { width: 100%; max-width: var(--measure-auth); display: grid; gap: var(--space-2); }
 .auth__card {
   position: relative; width: 100%; max-width: var(--measure-auth);
-  padding: var(--space-4); border-radius: var(--radius-lg);
+  padding: min(var(--space-4), 5vw); border-radius: var(--radius-lg);
   background: var(--color-surface); box-shadow: var(--shadow-1); overflow: hidden;
   display: grid; gap: var(--space-4);
 }
@@ -682,9 +689,23 @@ button.link { background: none; border: 0; padding: 0; }
 .sheet__body strong { color: var(--color-text); }
 .sheet__form { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
 .sheet__actions { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
-.sheet__actions--row { grid-template-columns: 1fr 1fr; gap: var(--space-3); }                    /* Cancel / Approve side by side, 12 px apart */
+.sheet__actions--row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); }                    /* Cancel / Approve side by side, 12 px apart */
 .sheet :focus-visible { outline-color: var(--glass-focus); }
 .sheet .banner { margin-top: var(--space-3); }
+
+/* =================================================================== REFLOW (WCAG 1.4.10)
+   At 320 CSS px and 200% text nothing scrolls sideways. Every single-column grid gets a shrinkable track
+   (a bare grid's auto track grows to its widest item's min-content and pushes the page wider). Wider layouts
+   below set their own columns later in the file, so they still win. Only <pre> scrolls inside its own box. */
+.form, .field, .banners, .disclosure__panel, .file-list, .auth__banner, .auth__header, .setup-steps, .setup-steps > li,
+.c-main, .page-head, .card, .split, .split__list, .agent-list, .agent-card, .chat__head, .chat__log, .msg, .tool-lines,
+.proposal-card, .run-card, .run-card__steps, .starters, .proposal-list, .list-group, .review, .review__main, .decision,
+.result, .sheet__form, .sheet__actions, .auth__card { grid-template-columns: minmax(0, 1fr); }
+.auth__card, .chat, .split__detail, .review__aside { min-width: 0; }
+.chat { max-width: 100%; }
+.brand { flex-wrap: wrap; min-width: 0; }                                  /* "· Console" drops under the name at 200% text */
+.c-header__inner > *, .c-nav a, .agent-card > *, .chat__head > *, .page-head > * { min-width: 0; }
+.page-head > *, .chat__head > *, .agent-card > * { overflow-wrap: anywhere; }
 
 /* =================================================================== MOTION */
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
