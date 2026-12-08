@@ -2,7 +2,7 @@
 // What it does: keeps the app shell (pages, CSS, JS, icons, fonts) in a versioned cache so the app opens offline.
 // What it never does: cache tokens, the sign-in and password pages, /api/*, Supabase, or anything not on this origin.
 // Bump VERSION on every release (it is also the "Version" line on Account). Old caches are deleted on activate.
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
 const CACHE = `hl-shell-${VERSION}`;
 
 const PRECACHE = [
