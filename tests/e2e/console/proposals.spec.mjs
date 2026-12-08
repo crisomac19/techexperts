@@ -9,6 +9,10 @@ import { CONSOLE } from "../helpers/copy.mjs";
 import { SB_SECRET_PREFIX } from "../helpers/secrets.mjs";
 import { DEFAULT_PROPOSAL } from "../../mocks/anthropic.mjs";
 
+// Approve is rate-limited to 10 authorised attempts per user per hour (docs/api/console.md; counted after the guard,
+// before the body is read) and the Blobs counter outlives mocks resets. This file spends 9. Refusals from the guard
+// (401/403) are not counted. Do not add Approve calls here without removing one; the limit itself is tested last,
+// in zz-approve-rate-limit.spec.mjs.
 const writes = async () => (await githubRequests()).filter((r) => r.method !== "GET");
 
 test.beforeEach(async ({ page }) => {
@@ -46,11 +50,11 @@ test.describe("deny: Approve refusals leave main untouched", () => {
     expect((await githubRequests()).length).toBe(before);
   });
 
-  test("a malformed body is 400 bad_request: extra field, short hash, uppercase hash, empty", async ({ page }) => {
+  test("a body with an extra field is 400 bad_request", async ({ page }) => {
     const id = await askForProposal(page);
     const token = await adminToken();
     const { hash } = await canonicalOf(page, id, token);
-    for (const data of [{ sha256: hash, extra: 1 }, { sha256: hash.slice(1) }, { sha256: hash.toUpperCase() }, {}, { sha256: 5 }]) {
+    for (const data of [{ sha256: hash, extra: 1 }]) { // one counted attempt; the other shapes are unit-tested by Ines
       const r = await page.request.post(`/api/console/proposals/${id}/approve`, { headers: consoleHeaders(token), data });
       expect(r.status(), JSON.stringify(data).slice(0, 40)).toBe(400);
     }
@@ -69,7 +73,7 @@ test.describe("deny: Approve refusals leave main untouched", () => {
     expect((await githubRequests()).filter((r) => r.method === "PATCH")).toEqual([]);
   });
 
-  test("stale (API): 409 stale, and the same code is not reused to approve again", async ({ page }) => {
+  test("stale (API): 409 stale and no PATCH", async ({ page }) => {
     const id = await askForProposal(page);
     await moveMain(DEFAULT_PROPOSAL.files[0].path, "other\n");
     const token = await adminToken();
@@ -77,8 +81,6 @@ test.describe("deny: Approve refusals leave main untouched", () => {
     const r = await approveApi(page, id, token, hash);
     expect(r.status()).toBe(409);
     expect(JSON.stringify(await r.json())).toMatch(/stale/);
-    const again = await approveApi(page, id, token, hash);
-    expect(again.status()).toBe(409); // not_pending or stale: never 200
     expect((await githubRequests()).some((q) => q.method === "PATCH")).toBe(false);
   });
 
@@ -311,21 +313,16 @@ test.describe("chat to proposal, the diff, and Approve", () => {
     expect(mine.parents).toEqual([commits.find((c) => c.external).sha]);
   });
 
-  test("a second Approve of the same proposal is refused (not_pending) and makes no second commit", async ({ page }) => {
+  test("afterwards: a second Approve is refused (not_pending), no second commit, and the list and a revisit show Approved", async ({ page }) => {
     const id = await askForProposal(page);
     await approveWithCode(page, code(undefined, 1));
     await expect(page.getByRole("heading", { name: "Approved", level: 2 })).toBeVisible();
     const token = await adminToken();
     const { hash } = await canonicalOf(page, id, token);
     const r = await approveApi(page, id, token, hash);
-    expect([409, 410]).toContain(r.status());
+    expect(r.status()).toBe(409);
+    expect(JSON.stringify(await r.json())).toMatch(/not_pending/);
     expect((await githubCommits()).commits).toHaveLength(1);
-  });
-
-  test("the proposals list then shows it as Approved with text and an icon, and a later visit shows the same panel", async ({ page }) => {
-    await askForProposal(page);
-    await approveWithCode(page, code(undefined, 1));
-    await expect(page.getByRole("heading", { name: "Approved", level: 2 })).toBeVisible();
     await page.getByRole("link", { name: /^Proposals/ }).click();
     await expect(page.getByRole("heading", { name: /Earlier/ })).toBeVisible();
     await expect(page.getByText("Approved", { exact: true }).first()).toBeVisible();

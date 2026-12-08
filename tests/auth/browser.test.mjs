@@ -290,3 +290,12 @@ test("P1-4: signUp, signIn and requestPasswordReset return no provider text, and
   assert.deepEqual(bad, { status: "failed" }); assert.ok(!leaks(bad));
   assert.ok(!JSON.stringify([knownUp, newUp, knownReset]).includes("@"), "no email echoed");
 });
+
+test("createAuth: getEmail and getUserId read the stored session, and are empty strings when signed out or when the session has no such field", async () => {
+  const signedIn = createAuth({ supabase: fake({ session: { access_token: "a.b.c", user: { id: "u-9", email: "a@b.co" } } }), origin: ORIGIN });
+  assert.equal(await signedIn.getEmail(), "a@b.co"); assert.equal(await signedIn.getUserId(), "u-9");
+  const out = createAuth({ supabase: fake(), origin: ORIGIN });
+  assert.equal(await out.getEmail(), ""); assert.equal(await out.getUserId(), "");
+  const phoneOnly = createAuth({ supabase: fake({ session: { access_token: "a.b.c", user: { id: "u-2" } } }), origin: ORIGIN });
+  assert.equal(await phoneOnly.getEmail(), ""); assert.equal(await phoneOnly.getUserId(), "u-2");
+});

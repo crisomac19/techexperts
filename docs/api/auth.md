@@ -37,6 +37,7 @@ const auth = await getAuth();   // main site singleton: GET /api/public-config, 
 | `onAuthChange(cb)` | the library's subscription | `cb(event, hasSession)`; keep it quick |
 | `getAccessToken()` | token or `null` | Only for `Authorization: Bearer`. UI-level: the server decides |
 | `isSignedIn()` | boolean | UI only |
+| `getEmail()` / `getUserId()` | string, `""` when signed out | From the stored session; display and read filters only, never logged or stored |
 | `getMyRole()` | `"user"`, `"super_admin"` or `null` | A `select` on `profiles` with the caller's own token; to choose what to show, never as access control |
 | `mfa.nextStep()` | `ready` (aal2), `challenge` (verified factor, aal1), `enrol`, `failed` | aal1 with a factor goes to the challenge, not an error (A6) |
 | `mfa.enrol({ friendlyName })` | `{status:"ok", factorId, qrCode, secret}` or `failed` | `qrCode` is an SVG data URI (CSP `img-src 'self' data:`). Removes abandoned unverified factors first. Show the setup key once |

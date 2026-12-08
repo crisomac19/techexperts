@@ -31,6 +31,9 @@ export function createAuth({ supabase, origin = globalThis.location?.origin, loc
     registerSignOutCleanup: (fn) => { cleanups.push(fn); }, // Juno: clear cached household data and the outbox
     onAuthChange: (cb) => supabase.auth.onAuthStateChange((event, session) => cb(event, Boolean(session))), // events only, no session object leaves
     getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null, // for Authorization: Bearer only; UI-level, the server decides
+    // For display and for filtering reads by id (UI only; the server decides). Never log or store them.
+    getEmail: async () => (await supabase.auth.getSession()).data.session?.user?.email ?? "",
+    getUserId: async () => (await supabase.auth.getSession()).data.session?.user?.id ?? "",
     isSignedIn: async () => Boolean((await supabase.auth.getSession()).data.session), // UI only
     // The caller's own role, read with their own token. For choosing what to show; a hidden button is not access control.
     getMyRole: async () => {
