@@ -197,3 +197,85 @@ Owner: Ines.
 3. The owner runs migration `20261208120000` on both projects (§4).
 
 When all three are done, I re-run the suite and lift the veto in writing here.
+
+## 9. P2b: the console client (`console-site/**`), ADR 0004 and open rulings, 2026-12-08
+
+### 9.1 Verdict
+
+**The veto stays. Two client findings block it (P2-13, P2-14), plus the server item already being fixed (P2-15).** All three are small. Everything else in the client is approved.
+
+| Check | Result |
+|---|---|
+| Six auth files in `console-site/js/auth/` | Byte-identical to `site/app/js/auth/` (`cmp`) |
+| Vendored supabase-js | Same SHA-256 `6ab06523…62e0b7` as the main site and my P1 rebuild |
+| Console client setup (`js/console/session.mjs:26-32`) | Its own client from `GET /api/console/config`, `sessionStorage` with its own key, the vendored `createClient`. It never calls `getAuth()` and never touches `localStorage` (grep) |
+| Identity on API calls (`api.mjs:98-102`) | `Authorization: Bearer` only, `credentials: "omit"`, `redirect: "error"`, `no-store` |
+| Output | `dom.mjs` `h()` writes text nodes only. The grep finds no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval` or `new Function` in `js/console` or `js/pages`. Agent text streams into `textContent` (`chat.mjs:101`). Every `href` is a fixed hash route, the static main-origin meta, or a GitHub URL built from a SHA that matches `SHA_RE` |
+| QR image | `src` only for a `data:image/(svg+xml|png)` URI (`app.mjs:127`). The setup key is shown as text |
+| Redirects | `next` goes through `safeNext(v, "/")` (same host, no `//`, `\`, encoded slash or dot segment) |
+| HTML (5 pages) | No inline `<script>`, `<style>`, `style=` or `on*=`. Every form is `method="post"`. `/reset/` has `<meta name="referrer" content="no-referrer">` |
+| Approve hash (A44, V7) | The page draws the diff only from `JSON.parse(canonical)` and hashes that same string (`proposals.mjs:92-94`, `diff.mjs:103-112`). The server compares it with the stored hash |
+| Sign-in | Password plus TOTP; no Google, no sign-up link; Approve needs a fresh step-up (`stepUp`) |
+| Tests | Ines's client unit tests: 14 of 14 (now also `tests/console/client.test.mjs`). `npm test`: 356 tests, 351 pass, 0 fail, 5 skipped (the dev-project tests) |
+
+### 9.2 Findings
+
+| ID | Severity | Where | Risk | Fix | Owner |
+|---|---|---|---|---|---|
+| P2-13 | **medium (blocks)** | `console-site/js/console/proposals.mjs:112-150, 287-307`; `diff.mjs:5-6` | The owner can approve without seeing every changed line. This is the confused-approval threat behind A41: hidden diff lines defeat the review. Two ways it happens: (1) a new or deleted file shows 200 lines and hides the rest behind "Show the rest", yet counts as opened, because it is only "big" past 400 changed lines; (2) a big file starts "Not opened yet", and the page only warns. So a 1,000-line new file can hide its last 800 lines while Approve is live. | Approve stays `aria-disabled`, with the reason given in text, until every file is opened **and** every "Show the rest" is expanded. Folds of unchanged context lines may stay folded. The server can't enforce this, so add a client test: (a) one 300-line new file, (b) one 500-line change; Approve enables only after both are fully drawn. | agent-console-engineer (Ines), with Wren for copy |
+| P2-14 | **medium (blocks)** | `netlify/lib/console/policy.mjs` `contentReason` / `isPlainText`; diff rendering | Verified: proposed content with U+202E (right-to-left override), U+2066-2069 (isolates) or U+200B (zero-width space) passes the content check (`contentReason` returns `null`). Bidi controls make a line display in a different order from how it runs ("Trojan Source", CVE-2021-42574), and zero-width characters make two names look the same. The owner would approve code that reads differently from what it does. | Server: refuse proposals whose `content` contains U+202A-202E, U+2066-2069, U+200B-200F, U+2028-2029 or U+FEFF (except a single BOM at offset 0). Check this in `propose_change` and again at Approve, and also refuse when `before` contains them. Client (defence in depth): show any such character as a visible marker in the diff. Add the four cases to the tests. | Ines |
+| P2-15 | **medium (blocks; fix in progress)** | `netlify/lib/console/tools.mjs`, chat and run history | A refused `propose_change` whose input held a secret is sent back to the model in the next request. It is also stored in job events and resume state in Blobs. | Redact secret-shaped substrings in the stored and re-sent `tool_use` input (and in `messages` saved by `saveState`) with `redactSecrets`. Test: a refused proposal holding an `sk-ant-` value leaves no copy in the next request (mock Anthropic `/__mock/requests`), in the job events or in the state. | Ines (second instance) |
+| P2-16 | low | `console-site/index.html` and `404.html` (`<meta name="hl-main-origin" content="https://<main-host>/">`) | Guide Step 6c replaces placeholders only in the two toml files, so this link stays broken (`https://<main-host>/`). It fails harmless. | Add `console-site/index.html` and `404.html` to Step 6c, or read the main origin from `/api/console/config`. The §5 host-shape check covers it either way. | Nico (Guide), Ines |
+
+### 9.3 ADR 0004 (`docs/adr/0004-console-v1-runtime.md`): approved
+
+Decisions 1 to 6 match my P2 rulings (b), (c), (d), (e), (f) and (g), and the P2-1, P2-2, P2-6 and P2-8 fixes. Theo can mark it accepted once P2-13 and P2-14 are reflected in its "Consequences" (one line: Approve needs every changed line drawn; proposals refuse bidi and zero-width characters).
+
+### 9.4 Quinn's narrowed T-LEAK-1 and D13 scanners: accepted
+
+- The **secret-shape** test (`static-leak.test.mjs:40-42`) still scans whole files, `<code>` and `<pre>` included. That matters, because a pasted key is most likely to land there.
+- Only the "reads a server-only variable" and D13 "links to the console" checks skip prose, `<pre>`, `<code>` and comments. The Guide must name those variables and placeholders, and both narrowed tests still prove that they fail on a real `src`, `href`, `fetch(` or `process.env` read.
+
+### 9.5 Ruling on Theo's P7-1 / ADR 0003 §8: no sign-in on main-site previews in v1. Confirmed
+
+Adding the dev project's host to the production `/app/*` CSP would widen the live policy for every user to cover a second project the console doesn't use. Previews fail closed: no sign-in, no Anthropic key (A48). Local runs cover the dev project. Revisit only with a separate preview-context CSP, if Netlify ever offers one in `netlify.toml` contexts.
+
+### 9.6 Ruling on Turnstile for the console `/login/` (A15): doesn't block the veto; a G1 item
+
+1. Turnstile protects only the password step. A password alone gets an `aal1` session, which every console function refuses (403 `mfa_required` before the role is read). The account must also be in `CONSOLE_ADMIN_USER_IDS`, sign in with a password, and pass a fresh TOTP to Approve.
+2. Sign-in and MFA verification are limited by Supabase Auth per IP, and the console is off by default.
+3. Turnstile would not slow TOTP guessing, because it doesn't cover the MFA verify call.
+
+Conditions until it's built:
+- the console password is long, unique and stored in a password manager;
+- turn on leaked-password protection when the plan allows (A39);
+- the owner reads Supabase Auth logs weekly while `CONSOLE_ENABLED=true`.
+
+**Watch-out (Nico, Iris):** Supabase's CAPTCHA setting is per project. Turning it on for the main app's launch also requires a token on **console** sign-in, which doesn't send one, so console sign-in would fail (closed). Build console Turnstile, with CSP entries limited to `/login/` (A15), **before or together with** the project-wide switch.
+
+**Open, for qa-engineer on the dev project:** whether Supabase limits TOTP attempts per factor, not only per IP. Record the result in T-MFA-3.
+
+### 9.7 Ada's P9-1 note: noted
+
+The `not_after` expiry is modelled in the mock and tested against the real guard. That proves our wiring only. T-SESS-1 on the dev project is still the proof of Supabase's behaviour.
+
+### 9.8 Exactly what still blocks lifting the veto
+
+**Code (ours, small):**
+1. P2-13: Approve gated on every changed line being drawn, with a test (Ines).
+2. P2-14: server refuses bidi and zero-width characters at propose and at Approve, with tests (Ines).
+3. P2-15: secret redaction in history, events and state, with a test (Ines, in progress).
+
+**Proof (owner side, with Quinn):**
+
+4. Migration `20261208120000` run on the dev project and production (§4).
+5. On the dev project: T-SESS-1, T-MFA-2, T-TOK-4 and the `amr` shape (the 5 skipped tests).
+6. A real console deploy where:
+   - placeholders are replaced and the §5 host-shape check passes;
+   - `/api/console/agents` loads from `included_files`;
+   - the P2-10 header check passes;
+   - one real Approve lands on a test branch with `CONSOLE_GITHUB_BRANCH`, then main.
+
+When 1 to 3 land, I re-review the diffs. When 4 to 6 are reported, I lift the veto here in writing. Until then, `CONSOLE_ENABLED` stays unset.
+
+Not blocking: P2-10 (meta tags and header check), P2-11, P2-16, the `neverReason` test from §8, and Turnstile (G1).

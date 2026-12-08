@@ -207,6 +207,14 @@ export function contentReason(lowerPath, content) {
   return null;
 }
 
+// Title and summary are shown to the owner and stored in the proposal, so they get the same secret scan as file content.
+// Returns null or a plain reason (never the matched text). Checked in propose_change and again at Approve.
+export function proposalTextReason({ title, summary } = {}) {
+  if (findSecret(title)) return "the title looks like it contains a secret";
+  if (findSecret(summary)) return "the summary looks like it contains a secret";
+  return null;
+}
+
 // Whole-proposal check. files: [{ path, action, content, before? }]. Returns { ok: true } or { ok: false, reason, path? }.
 export function checkProposalFiles(files, agent) {
   if (!Array.isArray(files) || files.length === 0) return { ok: false, reason: "a proposal needs at least one file" };

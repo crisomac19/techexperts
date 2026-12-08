@@ -1,6 +1,6 @@
 // The console's only tools (agent-security control 6): list_files, read_file, propose_change. Strict schemas; every input is
 // validated again here (policy.mjs), because a schema is a hint to the model, not a security control.
-import { checkReadPath, checkWritePath, checkProposalFiles, isPlainText, redactSecrets } from "./policy.mjs";
+import { checkReadPath, checkWritePath, checkProposalFiles, isPlainText, redactSecrets, proposalTextReason } from "./policy.mjs";
 
 export const READ_MAX_CHARS = 100_000;
 export const READ_MAX_BYTES = 1024 * 1024;
@@ -59,13 +59,17 @@ const decodeText = (bytes) => {
 
 export const REFUSED_CONTENT_MARKER = "[content removed: refused]";
 
-// The tool_use input as it stays in the conversation after a refusal: same shape (strict schema), every file's content replaced.
+// The tool_use input as it stays in the conversation after a refusal: same shape (strict schema), the title, the summary and every
+// file's content replaced by the marker. Paths and actions stay, so the model can see what it tried.
 export function redactProposalInput(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return {};
   const files = Array.isArray(input.files)
     ? input.files.map((f) => (f && typeof f === "object" && !Array.isArray(f) ? { ...f, content: typeof f.content === "string" ? REFUSED_CONTENT_MARKER : f.content ?? null } : f))
     : input.files;
-  return { ...input, files };
+  const out = { ...input, files };
+  if (typeof input.title === "string") out.title = REFUSED_CONTENT_MARKER;
+  if (typeof input.summary === "string") out.summary = REFUSED_CONTENT_MARKER;
+  return out;
 }
 
 // ctx: { agent, baseSha, gh, proposals, onEvent, state: { proposals: n } }
@@ -109,6 +113,8 @@ export async function runTool(name, input, ctx) {
     const { title, summary, files } = input;
     if (typeof title !== "string" || !title.trim() || title.length > TITLE_MAX || /[\u0000-\u001F\u007F]/.test(title)) return refuse("the title must be 1 to 100 characters on one line");
     if (typeof summary !== "string" || summary.length > SUMMARY_MAX || !isPlainText(summary)) return refuse("the summary must be plain text up to 2,000 characters");
+    const textWhy = proposalTextReason({ title, summary });
+    if (textWhy) return refuse(textWhy);
     if (!Array.isArray(files)) return refuse("files must be a list");
     for (const f of files) {
       if (!f || typeof f !== "object" || Object.keys(f).sort().join(",") !== "action,content,path") return refuse("each file needs exactly path, action and content");

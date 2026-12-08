@@ -61,8 +61,12 @@ test("loadPublicConfig: GET, no cookies, errors become one generic code", async 
   const good = async (u, o) => { seen = [u, o]; return { ok: true, json: async () => ({ supabaseUrl: "https://abc.supabase.co", publishableKey: PUB }) }; };
   assert.equal((await loadPublicConfig({ fetchImpl: good, pageHostname: "x" })).publishableKey, PUB);
   assert.equal(seen[0], "/api/public-config"); assert.equal(seen[1].credentials, "omit"); assert.equal(seen[1].cache, "no-store");
-  await assert.rejects(loadPublicConfig({ fetchImpl: async () => ({ ok: false }) }), /config_unavailable/);
-  await assert.rejects(loadPublicConfig({ fetchImpl: async () => { throw new Error("net"); } }), /config_unavailable/);
+  const code = (fetchImpl) => loadPublicConfig({ fetchImpl, pageHostname: "x" }).then(() => null, (e) => e.message);
+  assert.equal(await code(async () => ({ ok: false, status: 404 })), "config_unavailable", "only a 404 means the page is not available");
+  for (const status of [500, 502, 503, 401, 403, 429, undefined]) assert.equal(await code(async () => ({ ok: false, status })), "config_failed", String(status));
+  assert.equal(await code(async () => { throw new Error("net"); }), "config_failed", "offline or unreachable");
+  assert.equal(await code(async () => ({ ok: true, status: 200, json: async () => { throw new Error("x"); } })), "config_invalid");
+  assert.equal(await code(async () => ({ ok: true, status: 200, json: async () => ({ supabaseUrl: "http://x.example", publishableKey: PUB }) })), "config_invalid");
 });
 
 // ---- client -----------------------------------------------------------------------------------------------------

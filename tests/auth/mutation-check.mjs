@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const CORE = "netlify/lib/auth/guard-core.mjs", DEV = "netlify/lib/auth/dev-override.mjs", FLOWS = "site/app/js/auth/flows.js", INDEX = "site/app/js/auth/index.js";
+const CORE = "netlify/lib/auth/guard-core.mjs", DEV = "netlify/lib/auth/dev-override.mjs", FLOWS = "site/app/js/auth/flows.js", INDEX = "site/app/js/auth/index.js", CONFIG = "site/app/js/auth/config.js";
 const M = (name, file, find, replace) => ({ name, file, find, replace });
 export const MUTATIONS = [
   M("A54: Sec-Fetch-Site ignored", CORE, "const fetchSiteOk = (req) => {", "const fetchSiteOk = (req) => { return true;"),
@@ -84,6 +84,10 @@ export const MUTATIONS = [
   { ...M("hasStoredSession: reads the value", INDEX, "if (st.key(i) === key) return true;", "if (st.getItem(key) !== null) return true;"), browser: true },
   { ...M("hasStoredSession: any sb- key counts", INDEX, "if (st.key(i) === key) return true;", 'if (String(st.key(i)).startsWith("sb-")) return true;'), browser: true },
   { ...M("hasStoredSession: wrong key name", INDEX, "const st = supabase.auth.storage, key = supabase.auth.storageKey;", 'const st = supabase.auth.storage, key = "sb-auth-token";'), browser: true },
+  { ...M("config: a 404 is not told apart", CONFIG, 'if (res.status === 404) throw new Error("config_unavailable");', ""), browser: true },
+  { ...M("config: every failure is config_unavailable", CONFIG, 'if (!res.ok) throw new Error("config_failed");', 'if (!res.ok) throw new Error("config_unavailable");'), browser: true },
+  { ...M("config: a network failure is config_unavailable", CONFIG, 'catch { throw new Error("config_failed"); }', 'catch { throw new Error("config_unavailable"); }'), browser: true },
+  { ...M("config: any non-ok status is config_unavailable", CONFIG, "res.status === 404", "!res.ok"), browser: true },
 ];
 const TESTS = ["guard.test.mjs", "guard-extra.test.mjs", "real-supabase-js.test.mjs", "guard-static.test.mjs", "guard-runtime.test.mjs"].map((f) => `tests/auth/${f}`);
 const only = process.argv[2];

@@ -1,6 +1,6 @@
 # Lost authenticator: recovery  (owner steps)
 
-Rule: review Q13. The plan is prepared **before** anything is lost: a second authenticator and the setup key kept offline, not in the same password manager as the console password (decision 7). Prepared in `console-account.md` step 3. Any factor change on the console account raises the on-screen banner (A11); the acknowledgement is recorded by user id and time (Q14, needs Ada's server-side factor list; until it exists the banner is only a convenience).
+Rule: review Q13. The plan is prepared **before** anything is lost: a second authenticator and the setup key kept offline, not in the same password manager as the console password (decision 7). Prepared in `console-account.md` step 3. The on-screen "two-step changed" banner (A11, Q14) is **not in v1**: it is a post-v1 follow-up that needs Ada's `my_mfa_factors` RPC. Until it exists, the check below is manual.
 
 ## Which case are you in
 
@@ -28,3 +28,12 @@ Do the steps in this order. The order matters: while the role is `super_admin` a
 6. Note the date and the reason in your own log. Ask Vera whether it belongs in `docs/security/incidents.md`.
 
 Never remove a factor while the account is still `super_admin` unless you are inside this procedure.
+
+## At every console log-in: check the account's authenticators (manual, until the banner exists)
+
+Do this each time you log in to the console (it takes a minute):
+1. Open the Supabase dashboard, production project, Authentication, Users, the console account, and look at its **MFA factors** **(unverified menu wording)**.
+2. You should see exactly the authenticators you enrolled (two: the main device and the second one). The count and the names must match what you set up in `console-account.md`.
+3. If a factor you did not add is there, or one is missing, treat it as a break-in: follow `emergency.md` first (it switches the console off), then remove the unknown factor in the dashboard and change the password, and tell Vera. "Break-glass" above covers losing every authenticator.
+
+This is a stop-gap. The banner will do the same check on screen from Ada's `my_mfa_factors` RPC and record the acknowledgement by user id and time; Wren judged that acceptable after v1 on condition that you check by hand until then.

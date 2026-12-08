@@ -19,7 +19,7 @@ import { getAuth } from "/app/js/auth/index.js";
 const auth = await getAuth();   // main site singleton: GET /api/public-config, then the vendored client (PKCE)
 ```
 
-`getAuth()` rejects with `Error("config_unavailable")` or `Error("config_invalid")` when `/api/public-config` fails or returns anything but exactly `{ supabaseUrl, publishableKey }` (a key that is not `sb_publishable_...`, or a non-https URL, is refused; `http://127.0.0.1` or `localhost` only when the page itself is on loopback). Show one generic "can't load, try again" screen. Every method returns a small status object; **no method returns provider text, a token, a code or an email**.
+`getAuth()` and `loadPublicConfig()` reject with `Error("config_unavailable")` only when the config route answers **404** (console disabled or wrong host: show "This page isn't available"), `Error("config_failed")` for any other failure (offline, 5xx, 401, 403, 429: show "Couldn't start, try again"), and `Error("config_invalid")` when it answers anything but exactly `{ supabaseUrl, publishableKey }` (a key that is not `sb_publishable_...`, or a non-https URL, is refused; `http://127.0.0.1` or `localhost` only when the page itself is on loopback). Show one generic "can't load, try again" screen. Every method returns a small status object; **no method returns provider text, a token, a code or an email**.
 
 | Method | Returns | Notes |
 |---|---|---|

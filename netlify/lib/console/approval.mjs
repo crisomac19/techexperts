@@ -1,6 +1,6 @@
 // Approve, Reject and the half-finished-Approve reconciliation (docs/04-agent-console.md section 6.4; github-commits skill).
 // Approve commits exactly the stored proposal, re-validated, as ONE fast-forward commit. Never force; stale on conflict.
-import { checkProposalFiles } from "./policy.mjs";
+import { checkProposalFiles, proposalTextReason } from "./policy.mjs";
 import { sha256Hex, isExpired, needsReconcile } from "./proposals.mjs";
 import { GitHubError, ConflictError, commitUrl } from "./github.mjs";
 import { audit, auditRequired } from "./audit.mjs";
@@ -89,7 +89,8 @@ export async function approve({ id, rawBody, user, proposals, gh, ghSettings, st
   }
 
   const p = JSON.parse(canonical);
-  const policy = checkProposalFiles(p.files, p.agent);
+  const textWhy = proposalTextReason(p); // enforced twice: title and summary too
+  const policy = textWhy ? { ok: false, reason: textWhy } : checkProposalFiles(p.files, p.agent);
   if (!policy.ok || p.id !== id) {
     const t = await proposals.transition({ id, etag: cur.etag, from: ["pending"], to: "failed", patch: { reason: "policy_denied" } });
     await A({ action: "approve", result: "policy_denied", sha256: actual, files: p.files.map((f) => f.path) });

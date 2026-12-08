@@ -449,12 +449,15 @@ test("a refused propose_change has its file contents replaced in the history: th
   const claude = await startAnthropicMock({ port: 0 });
   try {
     const SECRET = "sk-" + "ant-api03-REFUSED-SECRET-VALUE";
-    for (const [label, files] of [
-      ["content check", [{ path: "docs/a.md", action: "create", content: `key ${SECRET}` }]],
-      ["path refused first (content never scanned)", [{ path: "netlify.toml", action: "update", content: `x ${SECRET}` }, { path: "docs/b.md", action: "delete", content: null }]],
+    const plain = [{ path: "docs/a.md", action: "create", content: "harmless\n" }];
+    for (const [label, files, extra, reason] of [
+      ["content check", [{ path: "docs/a.md", action: "create", content: `key ${SECRET}` }], {}, /secret/],
+      ["path refused first (content never scanned)", [{ path: "netlify.toml", action: "update", content: `x ${SECRET}` }, { path: "docs/b.md", action: "delete", content: null }], {}, /never writable/],
+      ["secret in the title", plain, { title: `Add ${SECRET}` }, /title looks like it contains a secret/],
+      ["secret in the summary", plain, { summary: `Uses ${SECRET} for auth` }, /summary looks like it contains a secret/],
     ]) {
       claude.reset();
-      const input = { title: "t", summary: "s", files };
+      const input = { title: "t", summary: "s", files, ...extra };
       claude.setRules([
         { match: { toolResult: false }, respond: { tool_use: [{ name: "propose_change", input }], stop_reason: "tool_use" }, times: 1 },
         { match: { toolResult: true }, respond: { tool_use: [{ name: "read_file", input: { path: "docs/plan.md" } }], stop_reason: "tool_use" }, times: 1 },
@@ -463,7 +466,10 @@ test("a refused propose_change has its file contents replaced in the history: th
       const realNow = deps.nowMs;
       deps.nowMs = () => realNow() + (claude.requests().length >= 2 ? 21_000 : 0); // past the 20 s budget after round 2: hand off
       const ev = await readNdjson(await handleChat(req("/api/console/chat", { method: "POST", body: { agent: "orchestrator", messages: [{ role: "user", content: "go" }] } }), { user: ADMIN }, deps));
-      assert.ok(ev.some((e) => e.type === "refused"), label);
+      const refused = ev.find((e) => e.type === "refused");
+      assert.match(refused?.reason ?? "", reason, label);
+      assert.ok(!JSON.stringify(ev).includes("REFUSED-SECRET-VALUE"), `${label}: nothing on the page stream either`);
+      assert.equal(deps.stores.proposals.data.size, 0, `${label}: nothing stored`);
       const second = claude.requests()[1];
       assert.ok(second, label);
       const sent = JSON.stringify(second.messages);
@@ -474,10 +480,34 @@ test("a refused propose_change has its file contents replaced in the history: th
       const tr = second.messages[2].content.find((b) => b.type === "tool_result");
       assert.equal(tr.tool_use_id, tu.id);
       assert.deepEqual(tu.input.files.map((f) => [f.path, f.action, f.content]), files.map((f) => [f.path, f.action, f.content === null ? null : REFUSED_CONTENT_MARKER]));
+      assert.deepEqual([tu.input.title, tu.input.summary], [REFUSED_CONTENT_MARKER, REFUSED_CONTENT_MARKER], `${label}: title and summary redacted on any refusal`);
       const hand = ev.at(-1);
       assert.equal(hand.type, "handoff", label);
       const state = deps.stores.jobs.data.get(`${hand.resumeFrom}/state`).value;
       assert.ok(!state.includes("REFUSED-SECRET-VALUE"), `${label}: the resume state carries no secret`);
     }
   } finally { claude.close(); }
+});
+
+test("title and summary secret scan is enforced twice: a stored proposal with a secret summary or title is 422 policy_denied at Approve, no GitHub call", async () => {
+  const { proposalTextReason } = await import("../../netlify/lib/console/policy.mjs");
+  const SECRET = "gh" + "p_abcdefSECRET";
+  assert.equal(proposalTextReason({ title: "Fine", summary: "Fine" }), null);
+  assert.match(proposalTextReason({ title: `x ${SECRET}`, summary: "" }), /title/);
+  assert.match(proposalTextReason({ title: "x", summary: `y ${SECRET}` }), /summary/);
+  assert.ok(!proposalTextReason({ title: "x", summary: `y ${SECRET}` }).includes(SECRET), "the reason never echoes the secret");
+  for (const field of ["title", "summary"]) {
+    const gh = githubStub({ files: { "docs/plan.md": "old\n" } });
+    const deps = makeDeps({ stores: memoryStores(), gh });
+    const ps = createProposalStore(deps.stores.proposals, { now: deps.now });
+    const p = await ps.create({ agent: "orchestrator", title: "t", summary: "s", [field]: `has ${SECRET}`, baseSha: gh.head,
+      files: [{ path: "docs/plan.md", action: "update", beforeSha: blob("old\n"), before: "old\n", content: "new\n" }] });
+    const r = await handleApprove(req(`/api/console/proposals/${p.id}/approve`, { method: "POST", body: { sha256: p.sha256 } }), { user: ADMIN }, deps);
+    assert.equal(r.status, 422, field);
+    const body = await r.json();
+    assert.equal(body.error, "policy_denied");
+    assert.ok(!JSON.stringify(body).includes(SECRET));
+    assert.equal(gh.calls.length, 0, field);
+    assert.equal((await ps.status(p.id)).data.status, "failed");
+  }
 });
