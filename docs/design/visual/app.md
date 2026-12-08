@@ -54,7 +54,7 @@ Semantic names, BEM-style (`block__element`, `block--modifier`). State is set wi
 | `.field__hint`, `.field__error` | Below the input; link with `aria-describedby`. `.field__error` holds an icon and text, and shows only inside `.field--invalid`. |
 | `.field--invalid` | Red border plus icon plus text. Pair with `aria-invalid="true"`. |
 | `.field--shake` | Add once on a failed submit (4 px shake, removed under reduced motion). |
-| `.field__input--has-toggle` + `button.field__toggle` | Password field with Show/Hide. Toggle text "Show"/"Hide", `aria-pressed`, `aria-label="Show password"`. |
+| `.field__input--has-toggle` + `button.field__toggle` | Password field with Show/Hide. Toggle text "Show"/"Hide", `aria-pressed`, `aria-label="Show password"`. When the field is narrower than 14rem (320 px at 200 % text) the toggle drops under the input (`.field` is a container); otherwise it sits inside the right edge. |
 | `.or-divider` | `<div class="or-divider"><span>or</span></div>`. |
 | `.btn` + `--primary` / `--secondary` / `--quiet` / `--destructive` / `--auto` | Buttons, 48 px high (44 px for `--quiet`), full width unless `--auto`. One `--primary` per screen. |
 | `.btn[aria-busy="true"]` / `[aria-disabled="true"]` | Loading: the button stays focusable, repeat taps ignored in JS, label changed to the progress text. |
@@ -124,7 +124,7 @@ Layers: three elevations only (card, floating chrome, sheet). Glass appears on e
 | Safe areas | Page, auth, nav bar, tab bar, sheet and toast pad with `max(16 px, env(safe-area-inset-*))`. Tab bar floats 8 px above `safe-area-inset-bottom`. |
 | Focus not obscured (2.4.11) | `scroll-padding-top` clears the nav bar, `scroll-padding-bottom` clears the tab bar. Juno: on `visualViewport` resize, call `scrollIntoView({block:"center"})` on the focused field so the keyboard does not cover it. |
 | Touch targets | Every control is at least 44 x 44 (inputs and buttons 48). Measured below. |
-| Reflow | Works at 320 px and 200 % text: no horizontal scroll (measured); links stack under 360 px. |
+| Reflow | Works at 320 px and 200 % text: no horizontal scroll and nothing clipped by the auth card, on login, signup, forgot and reset, light and dark, 320 and 390 px (measured; 100 % text is pixel-identical to before). Single-column grids use `minmax(0,1fr)`; `.auth` and `.auth__card` padding is capped in vw (5vw and 7.5vw equal 16 and 24 px at 320 px); the Google label and the brand wrap instead of clipping; links stack under 360 px. |
 | Dynamic Type | All sizes in `rem`. I did not apply `font: -apple-system-body` because the HIG note marks it untested; test on a real iPhone first (open item). |
 
 ## 5. Continue with Google
