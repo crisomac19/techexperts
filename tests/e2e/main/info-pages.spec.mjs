@@ -174,7 +174,11 @@ test.describe("/how-it-works/ content", () => {
     await page.goto("/how-it-works/");
     const h2s = await page.getByRole("heading", { level: 2 }).allInnerTexts();
     for (const t of ["What Hearthlist is for", "What works today", "What isn't here yet", "How it's put together", "Who can change the site", "Your home, your data", "Next"]) expect(h2s).toContain(t);
-    await expect(page.getByText("[CONFIRM BEFORE PUBLISHING", { exact: false })).toBeVisible();
+    // The bracket placeholder was replaced by a real status list (Juno, from the owner-confirmed facts): every item names its state in text.
+    const items = page.locator(".status-list > li");
+    expect(await items.count()).toBeGreaterThan(0);
+    for (const li of await items.all()) await expect(li.locator(".chip")).not.toHaveText("");
+    await expect(page.getByText("Hearthlist is pre-launch. It isn't open to the public", { exact: false }).first()).toBeVisible();
     const who = page.locator("section", { has: page.getByRole("heading", { name: "Who can change the site" }) });
     await expect(who).toContainText(/private to the owner/i);
     await expect(who.getByRole("link")).toHaveCount(0);

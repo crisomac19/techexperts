@@ -140,7 +140,7 @@
   --measure-wide: 76rem;    /* two-pane and review layouts */
   --list-pane: 22.5rem;     /* 360 px agents list */
   --decision-col: 20rem;    /* right-hand Approve / Reject column from 1024 px */
-  --decision-h: 7.5rem;     /* height reserved for the phone decision bar (measured 109 px at 390 px, 173 px at 320 px) */
+  --decision-h: 10.5rem;    /* height reserved for the phone decision bar with its Open next link (measured 161 px at 390 px, 225 px at 320 px) */
   --composer-h: 10.5rem;    /* height reserved for the chat composer (measured 159 px at 390 px, 215 px at 320 px; Ines may overwrite with a ResizeObserver) */
   --kb: 0px;                /* on-screen keyboard height, set from visualViewport by Ines */
 
@@ -633,6 +633,14 @@ button.link { background: none; border: 0; padding: 0; }
 .diff__ln { display: none; }                                                                        /* line numbers: 768 px and up only */
 .diff__mark { display: grid; place-items: start center; padding-top: 0.25rem; font-weight: 700; user-select: none; }   /* "+", "-" or a space; aria-hidden. The hidden "Added:" / "Removed:" label is in .diff__text */
 .diff__text { padding: 0.25rem var(--space-2) 0.25rem var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+/* A hidden or direction-changing character shown in place (icon + words). Inline, so it wraps inside a pre-wrap line like text does. */
+.diff__text .hidden-char {
+  display: inline; max-width: none; padding: 0.0625rem var(--space-2); border-radius: var(--radius-field);
+  font-family: var(--font-ui); line-height: 1.6; white-space: normal; overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.diff__text .hidden-char .icon { display: inline-block; vertical-align: -0.2em; margin-right: var(--space-1); }
+.diff-file__meta > .icon { width: 1rem; height: 1rem; color: var(--color-warning); }   /* warning icon beside "n lines have hidden characters." */
 .diff__line--add { background: var(--diff-add-bg); box-shadow: inset 3px 0 0 var(--diff-add-edge); }
 .diff__line--add .diff__mark { background: var(--diff-add-gutter); }
 .diff__line--del { background: var(--diff-del-bg); box-shadow: inset 3px 0 0 var(--diff-del-edge); }
@@ -659,7 +667,8 @@ button.link { background: none; border: 0; padding: 0; }
   box-shadow: inset 0 1px 0 var(--glass-border), var(--shadow-2);
 }
 .decision--bar :focus-visible { outline-color: var(--glass-focus); }
-.decision--bar .btn--secondary { border-color: var(--glass-text); }   /* 3:1 or better on the bar in light and dark */
+.decision--bar .btn--secondary { border-color: var(--glass-text); }
+.decision--bar .link { color: var(--glass-text); justify-self: center; }                 /* "Open next": text on the glass at full contrast, underlined by .link */   /* 3:1 or better on the bar in light and dark */
 
 /* The committed / rejected / other outcome panel. It replaces the bar. */
 .result { display: grid; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface-sunken); box-shadow: inset 4px 0 0 var(--result-accent, var(--color-text-muted)); }
@@ -782,7 +791,7 @@ button.link { background: none; border: 0; padding: 0; }
 }
 /* Large text and narrow widths: stack instead of truncate. */
 @media (max-width: 22.5rem) {
-  :root { --decision-h: 11.5rem; --composer-h: 13.5rem; }
+  :root { --decision-h: 14.5rem; --composer-h: 13.5rem; }
   .auth__links { flex-direction: column; align-items: flex-start; }
   .decision__actions { grid-template-columns: 1fr; }
   .sheet__actions--row { grid-template-columns: 1fr; }
@@ -790,4 +799,9 @@ button.link { background: none; border: 0; padding: 0; }
   .msg--agent { margin-right: var(--space-2); }
   .composer__row { flex-direction: column; align-items: stretch; }
   .composer__send { width: 100%; }
+}
+
+/* Reduced motion wins over the wider-screen sheet fade above (it is declared later in the file on purpose). */
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open] { animation: fade-in var(--dur-reduced) linear; }
 }

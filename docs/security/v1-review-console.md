@@ -279,3 +279,55 @@ The `not_after` expiry is modelled in the mock and tested against the real guard
 When 1 to 3 land, I re-review the diffs. When 4 to 6 are reported, I lift the veto here in writing. Until then, `CONSOLE_ENABLED` stays unset.
 
 Not blocking: P2-10 (meta tags and header check), P2-11, P2-16, the `neverReason` test from §8, and Turnstile (G1).
+
+### 9.9 Re-review of P2-13, P2-14 and P2-15 (W4-IC client, second Ines server), 2026-12-08
+
+**Result:** P2-13 and P2-15 are fixed and approved. P2-14 is fixed on the client and for most characters on the server, but the server set misses the line separators: **P2-17, one small blocking item.** The veto stays until P2-17 lands. After that, only the owner-side items in §9.8 (4 to 6) remain.
+
+| ID | Result |
+|---|---|
+| P2-13 | **Fixed.** `createGate(total)` counts every fold, with `foldCount`: unchanged-context folds, "Show the rest" on new and deleted files, and the closed state of big files. That's stricter than I asked, which is fine. Each key counts once, capped at `total`. Approve keeps `aria-disabled="true"` (still focusable) with a visible caption ("Open all folded parts to approve. N left."); a press while gated moves focus to "Open next". Ines's browser run: 19 of 19 at both widths with axe, and Approve commits to the GitHub mock |
+| P2-14, client | **Fixed.** `HIDDEN_CHAR_RE` covers C0 (except tab and LF), DEL, C1, U+00AD, U+034F, U+061C, the Hangul fillers, U+180B-180F, U+200B-200F, **U+2028-202E**, U+2060-206F, U+FEFF, U+FFF9-FFFB and the tag block U+E0000-E007F. The character is shown as a chip and never inserted into the DOM |
+| P2-14, server | **Partly fixed.** `HIDDEN_CHARS` (`policy.mjs:193`) refuses bidi controls, isolates, U+200B-200F, U+2060-2064, U+FEFF, U+00AD and U+180E in content, title and summary, at `propose_change` and at Approve. See P2-17 for what it misses |
+| P2-15 | **Fixed** on the chat and background-run paths: next model request, job events and stored `console-jobs` keys (tests in `review-fixes.test.mjs`) |
+
+| ID | Severity | Where | Risk | Fix | Owner |
+|---|---|---|---|---|---|
+| P2-17 | **medium (blocks; one regex)** | `netlify/lib/console/policy.mjs:193` (`HIDDEN_CHARS`) | Verified: the server accepts **U+2028** (line separator), **U+2029** (paragraph separator), U+0085 (NEL), the C1 range and the tag block. JavaScript treats U+2028 and U+2029 as line breaks: `let x = 1; // note<U+2028>x = 2` runs `x = 2` (checked in Node), but the line reads as one comment. Today only the client chip warns the owner, and the server is the control that can't be skipped (agent-security control 5). | Make the server set at least the client's set, minus tab, LF and CR. Ideally import one shared pattern into a test that asserts the two sets are equal. Add test cases for U+2028, U+2029, U+0085 and U+E0041. | agent-console-engineer (Ines) |
+
+**My call: should hidden characters also gate Approve? No, once P2-17 is in.**
+- The server then refuses every such character in new content, the title and the summary, so a stored proposal can't add one.
+- A chip can then appear only on `before` text, meaning removed lines or folded context already on `main`.
+- Any line the proposal keeps is part of its new content, so it is refused too. A proposal that touches such a file must remove those characters.
+- So the chip is information, not a decision point.
+
+Keep the client chips as a second layer. If the client ever sees a hidden character in **new** content (for example from server drift), gate Approve on it. That's a one-line belt-and-braces check that costs nothing.
+
+**Not security, but red now:** `tests/console/client.test.mjs` "copies are byte-identical" fails because `console-site/css/console.css` differs from `docs/design/visual/css/console.css`. That's parallel design work (Sable, P4) and needs re-syncing before the gate. The six auth files are still byte-identical (`cmp`).
+
+**What I verified:**
+
+| Command | Result |
+|---|---|
+| `node --test tests/console/client.test.mjs` | 18 tests: 17 pass, 1 fail (the CSS copy, above) |
+| `node --test --experimental-test-module-mocks "tests/console/*.test.mjs"` | 109 tests: 108 pass, 1 fail (same) |
+| `npm test` | 364 tests: 358 pass, 1 fail (same), 5 skipped (the dev-project tests) |
+| Probe of `contentReason` and `checkProposalFiles` | Accepts U+2028, U+2029 and U+0085 (P2-17); accepts `before` with U+202E (fine, per the ruling above) |
+| Node check of U+2028 inside a `//` comment | The code after it runs |
+
+### 9.10 Veto status
+
+**The veto stays: `CONSOLE_ENABLED` remains unset.**
+
+Remaining code item: **P2-17**, plus a green suite once the CSS copy is re-synced. When both land, I re-run the suite and the probe, and I don't need another full review.
+
+Remaining owner-side items (§9.8, 4 to 6):
+- the migration on both projects;
+- the 5 dev-project tests (T-SESS-1, T-MFA-2, T-TOK-4, the `amr` shape);
+- the real console deploy:
+  - placeholders replaced and the host-shape check passing;
+  - the agents list loading from the bundled files;
+  - the header check passing;
+  - one real Approve on a test branch, then on `main`.
+
+When those are reported, I lift the veto here in writing.
