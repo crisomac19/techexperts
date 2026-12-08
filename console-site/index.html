@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hearthlist</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="hl-main-origin" content="https://<main-host>/">
+<link rel="stylesheet" href="/css/console.css">
+<script type="module" src="/js/pages/app.mjs"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<main id="main" class="auth" tabindex="-1">
+  <div class="auth__banner" id="offline" role="status" aria-live="polite"></div>
+  <div class="auth__card">
+    <section id="view-loading" class="stack" aria-busy="true">
+      <div class="auth__header"><div class="brand"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="logo__house" d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path class="logo__flame" d="M16 26c-3 0-5-2-5-4.6 0-2.6 2.6-4 3.4-6.4.6 1.8 1.6 2.4 2.4 3 .3-1 .4-2 .2-3 2.3 1.6 4 3.8 4 6.4 0 2.6-2 4.6-5 4.6z"/></svg><span class="brand__name">Hearthlist</span></div></div>
+      <p class="visually-hidden" role="status">Loading…</p>
+      <span class="skeleton skeleton--title"></span><span class="skeleton skeleton--line"></span><span class="skeleton skeleton--button"></span>
+    </section>
+
+    <section id="view-setup1" class="stack" hidden>
+      <div class="auth__header">
+        <div class="brand"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="logo__house" d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path class="logo__flame" d="M16 26c-3 0-5-2-5-4.6 0-2.6 2.6-4 3.4-6.4.6 1.8 1.6 2.4 2.4 3 .3-1 .4-2 .2-3 2.3 1.6 4 3.8 4 6.4 0 2.6-2 4.6-5 4.6z"/></svg><span class="brand__name">Hearthlist</span></div>
+        <p class="eyebrow">Step 1 of 2</p>
+        <h1 class="auth__title" tabindex="-1">Set up two-step verification</h1>
+        <p class="auth__lede">After your password, this account asks for a 6-digit code from an authenticator app. It changes every 30 seconds, so a stolen password alone can't get in.</p>
+      </div>
+      <h2 class="section-title">What's an authenticator app?</h2>
+      <p>A free app on your phone that shows a new 6-digit code every 30 seconds. 1Password and Google Authenticator both work. Install one, then continue.</p>
+      <p>Best protection: use an app separate from where you keep this account's password.</p>
+      <p class="visually-hidden" id="setup1-status" role="status" aria-live="polite"></p>
+      <div id="setup1-alert" role="alert"></div>
+      <button type="button" class="btn btn--primary" id="setup-continue">Continue</button>
+      <button type="button" class="link link--block" id="setup-logout">Log out</button>
+    </section>
+
+    <section id="view-setup2" class="stack" hidden>
+      <div class="auth__header">
+        <div class="brand"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="logo__house" d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path class="logo__flame" d="M16 26c-3 0-5-2-5-4.6 0-2.6 2.6-4 3.4-6.4.6 1.8 1.6 2.4 2.4 3 .3-1 .4-2 .2-3 2.3 1.6 4 3.8 4 6.4 0 2.6-2 4.6-5 4.6z"/></svg><span class="brand__name">Hearthlist</span></div>
+        <p class="eyebrow">Step 2 of 2</p>
+        <h1 class="auth__title" tabindex="-1">Add Hearthlist to your app</h1>
+      </div>
+      <form id="setup-form" class="form" novalidate>
+        <ol class="setup-steps" role="list">
+          <li><p>Open your authenticator app and scan this code.</p><div class="qr" id="qr"></div></li>
+          <li>
+            <p>Can't scan, or on this phone?</p>
+            <a class="btn btn--secondary btn--sm" id="otpauth" href="/">Open in authenticator app</a>
+            <p>Or type this setup key:</p>
+            <code class="setup-key" id="setup-key"></code>
+            <button type="button" class="btn btn--secondary btn--sm" id="copy-key">Copy key</button>
+            <p class="small">Write it down. Keep it offline, not in your password manager. It won't be shown again.</p>
+            <p class="visually-hidden" id="copy-status" role="status" aria-live="polite"></p>
+          </li>
+          <li><p>Enter the 6-digit code your app shows now.</p><div id="setup-code-slot"></div></li>
+        </ol>
+        <div id="setup2-alert" role="alert"></div>
+        <button type="submit" class="btn btn--primary" id="setup-verify">Verify and turn on</button>
+      </form>
+      <button type="button" class="link link--block" id="setup-back">Back</button>
+    </section>
+
+    <section id="view-setup3" class="stack" hidden>
+      <div class="auth__header">
+        <div class="brand"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="logo__house" d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path class="logo__flame" d="M16 26c-3 0-5-2-5-4.6 0-2.6 2.6-4 3.4-6.4.6 1.8 1.6 2.4 2.4 3 .3-1 .4-2 .2-3 2.3 1.6 4 3.8 4 6.4 0 2.6-2 4.6-5 4.6z"/></svg><span class="brand__name">Hearthlist</span></div>
+        <span class="status-icon status-icon--success" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg></span>
+        <h1 class="auth__title" tabindex="-1">Two-step verification is on</h1>
+        <p class="auth__lede">From now on you'll enter a 6-digit code after your password.</p>
+      </div>
+      <h2 class="section-title">If you lose this phone</h2>
+      <p>Add this account to a second authenticator app on another device. The owner runbook shows how. Keep the setup key written down offline, not in the password manager that holds this account's password. One place holding both would defeat the point.</p>
+      <button type="button" class="btn btn--primary" id="setup-done">Continue</button>
+    </section>
+
+    <section id="view-code" class="stack" hidden>
+      <div class="auth__header">
+        <div class="brand"><svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path class="logo__house" d="M4 15 16 5l12 10v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path class="logo__flame" d="M16 26c-3 0-5-2-5-4.6 0-2.6 2.6-4 3.4-6.4.6 1.8 1.6 2.4 2.4 3 .3-1 .4-2 .2-3 2.3 1.6 4 3.8 4 6.4 0 2.6-2 4.6-5 4.6z"/></svg><span class="brand__name">Hearthlist</span></div>
+        <h1 class="auth__title" tabindex="-1">Enter your code</h1>
+        <p class="auth__lede">Open your authenticator app and enter the 6-digit code for Hearthlist.</p>
+      </div>
+      <form id="code-form" class="form" novalidate>
+        <div id="code-slot"></div>
+        <p class="visually-hidden" id="code-status" role="status" aria-live="polite"></p>
+        <div id="code-alert" role="alert"></div>
+        <button type="submit" class="btn btn--primary" id="code-submit">Verify</button>
+      </form>
+      <div class="auth__links">
+        <button type="button" class="link link--block" id="cant-get" aria-expanded="false" aria-controls="cant-note">Can't get a code?</button>
+      </div>
+      <p class="auth__note" id="cant-note" hidden></p>
+      <button type="button" class="link link--block" id="other-account">Use a different account</button>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -210,7 +210,7 @@ These need Vera's review and the owner's approval before they are committed or d
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; object-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     Cache-Control = "no-store"
     X-Robots-Tag = "noindex, nofollow"
     Cross-Origin-Opener-Policy = "same-origin"
@@ -241,6 +241,24 @@ Notes:
 ### 7.3 Checker
 
 Update `knowledge/netlify-engineer/examples/01-headers-config-check/` for the new console file (it still checks the root file only), and run it on both files before each change. Agent-builder owns that example.
+
+**CSP host-shape check (Vera, v1 review P2-9 and §5), run after any commit that changes a CSP:**
+- every host in a CSP (`connect-src`, `img-src`, `worker-src`) must match `^https://[a-z0-9]{20}\.supabase\.co$` (the production project ref) or `^https://[a-z0-9-]+\.netlify\.app/` (the free Netlify names, D30);
+- no `*`, no `http:` source, no `https:` scheme-only source, and no loopback (`localhost`, `127.0.0.1`);
+- no `<project-ref>`, `<main-host>` or `<console-host>` placeholder left in a deployed file.
+Quinn runs this check (`tests/security/`) or a one-line command in the Guide.
+
+**Deploy Previews of the main site cannot sign in (fails closed, accepted):** the committed `/app/*` CSP names the **production** Supabase project. Deploy Previews of the main site use the second (dev) project (Guide Step 6), so their `connect-src` blocks sign-in. The chat is unaffected. Do not add the dev host to the committed file to fix this.
+
+
+### 7.4 Retention and manual purge (console Blobs, P2-8)
+
+Stores and keys (`docs/api/console.md` §12): `console-jobs` (`{jobId}/{seq}` events and `{id}/state` resume state), `console-proposals`, `console-counters`, `console-audit`.
+
+- **Today:** nothing is deleted automatically. A scheduled function would be a console function with no user, so v1 has no scheduled clean-up (T-GUARD-1). Expiry is applied on read: resume state older than 24 h is refused.
+- **Open (Ines, P2-8):** delete `{id}/state` when `loadState` finds it expired, and after a successful resume. Until that lands, resume state stays in Blobs after expiry, and it can contain repository text that agents read.
+- **Keep:** `console-audit` is never purged by hand. `console-proposals` and `console-counters` are not purged without the owner's decision, because Approve depends on them.
+- **Manual purge (owner, only while the console site is linked to this checkout, `netlify link`):** list the job keys with `netlify blobs:list console-jobs --prefix <jobId>/` and delete the expired `{jobId}/state` and event keys for jobs older than 24 h with `netlify blobs:delete console-jobs <key>`. Keys are not deleted in bulk. Note each deletion in the audit log by hand.
 
 ## 8. Free plan usage
 
@@ -387,7 +405,7 @@ ANTHROPIC_API_KEY=your-key npx netlify-cli dev
 ### Commands and boot status (checked 2026-12-08)
 
 - **Main site:** `npm run dev:main` (`netlify dev --port 8888` from the repository root, which reads the root `netlify.toml`). **Proven on 2026-12-08:** `/` answers 200; `/console/`, `/api/console/config` and `/api/console/run` return 404; `/api/chat` returns 405 for GET; and every response carries each header once. **Not checked locally:** `Cache-Control`. Netlify dev sets its own `public, max-age=0` on static files (`/app/sw.js` and the font files), so the `no-cache` and `no-store` rules are proven only on a deployed site: `curl -sI https://<main-host>/app/sw.js` must show `Cache-Control: no-cache`.
-- **Console site:** `npm run dev:console` (`cd console-site && netlify dev --port 8888`). **Proven on 2026-12-08:** the console's own headers apply (CSP, `X-Robots-Tag`, COOP) and each appears once; the eight functions in `netlify/functions-console` load; and the routes reach them. With `CONSOLE_ENABLED` unset, every console function returns 404 (the kill switch). With `CONSOLE_ENABLED=true` set locally, `/api/console/agents` returns 401 without a token, and `/api/console/config` returns 500 when its variables are missing, which is the fail-closed path. `/` on the console is 404 until the console pages exist.
+- **Console site:** `npm run dev:console` (`cd console-site && netlify dev --port 8888`). **Proven on 2026-12-08:** the console's own headers apply (CSP, `X-Robots-Tag`, COOP) and each appears once; the eight functions in `netlify/functions-console` load; and the routes reach them. With `CONSOLE_ENABLED` unset, every console function returns 404 (the kill switch). With `CONSOLE_ENABLED=true` set locally, `/api/console/agents` returns 401 without a token, and `/api/console/config` returns 500 when its variables are missing, which is the fail-closed path. `/` on the console is 404 until the console pages exist. **Local state (P2-11):** `netlify dev` writes `.netlify/` (function bundles, the local database) inside `console-site/`, which is the console's publish folder. `.netlify/` is gitignored (root `.gitignore` and `console-site/.gitignore`), and a `netlify deploy` from a checkout skips dot-named files and folders (netlify-cli 27.23.1, `commands/deploy/deploy.js`, read from source, not yet run). Clean-up is still required: after each run, delete `console-site/.netlify/` (`rm -rf console-site/.netlify`), and check before any manual deploy that `site/.netlify/` and `console-site/.netlify/` do not exist. Running from the repo root with `--cwd console-site` was tested and rejected: it serves `console-site/console-site` and still writes `console-site/.netlify/`.
 - **Sandbox settings (this agent's session only, not repo config):** `netlify dev` in the agent sandbox needed `NODE_USE_ENV_PROXY=1` (so Node's `fetch` goes through the proxy) and no `NODE_OPTIONS` value (`--use-openssl-ca` is rejected by the function workers there). Run one site at a time on port 8888.
 - **Local runner:** `node tests/local/run.mjs main --check` (Quinn's). On 2026-12-08 it stopped because another session held the Supabase mock port 54321, so its result is not recorded here.
 - **Header checks:** `python3 knowledge/netlify-engineer/examples/01-headers-config-check/check_netlify_toml.py netlify.toml` and `... --profile console console-site/netlify.toml`. The console file passes. The root file reports one finding by design: `/app/*` sets a CSP that also matches `/*` (the checker allows only the `no-referrer` overlap). The checker does not yet warn on a leftover `<project-ref>`, so the owner must replace it by hand. Request to agent-builder (Otto): add a CSP overlap allowance for `/app/*` and a placeholder warning.
