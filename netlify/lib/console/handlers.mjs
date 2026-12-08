@@ -218,7 +218,8 @@ export async function handleJob(req, ctx, deps) {
   const after = afterRaw === null ? -1 : Number(afterRaw);
   if (!Number.isInteger(after) || after < -1 || after > 100_000) return badRequest("after must be an integer.");
   let r = await readEvents(deps.stores.jobs, id, after);
-  if (r.start && r.start.data?.owner !== ctx.user.id) return notFound();
+  // Another user's job answers exactly like a job that doesn't exist (200 empty, or 410 when after >= 0): no existence oracle.
+  if (r.start && r.start.data?.owner !== ctx.user.id) return after >= 0 ? error(410, "gone") : json({ events: [], next: after, finished: false });
   const nowMs = deps.nowMs();
   // Gone: the page saw this job's start before (after >= 0) and it no longer exists, or it expired and is deleted now (P2-8).
   if ((!r.start && after >= 0) || (r.start && jobExpired(r, nowMs))) {

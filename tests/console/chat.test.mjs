@@ -204,8 +204,12 @@ test("chat hands off near the time limit: state saved for this user only, then t
   assert.match(body.events[2].data.text, /Done\. I proposed/);
   const after = await (await handleJob(req(`/api/console/jobs/${jobId}?after=${body.next}`), { user: ADMIN }, deps)).json();
   assert.deepEqual(after.events, []);
-  // Another user polling this job gets 404.
-  assert.equal((await handleJob(req(`/api/console/jobs/${jobId}`), { user: other }, deps)).status, 404);
+  // Another user polling this job sees what an unknown job looks like (no existence oracle), and nothing of its events.
+  const foreign = await handleJob(req(`/api/console/jobs/${jobId}`), { user: other }, deps);
+  assert.equal(foreign.status, 200);
+  assert.deepEqual(await foreign.json(), { events: [], next: -1, finished: false });
+  assert.equal((await handleJob(req(`/api/console/jobs/${jobId}?after=0`), { user: other }, deps)).status, 410);
+  assert.ok(deps.stores.jobs.data.has(`${jobId}/0000`), "a foreign read deletes nothing");
   // Idempotent: the same jobId never runs twice (a Netlify retry writes nothing new once finished).
   const n = claude.requests().length;
   const again = await handleRun(req("/api/console/run", { method: "POST", body: { jobId, agent: "orchestrator", messages: [{ role: "user", content: "x" }] } }), { user: ADMIN }, deps);
