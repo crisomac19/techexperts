@@ -1,0 +1,139 @@
+# Hearthlist v1: peer review P2 (console server, config pass 2, migration)
+
+Reviewer: security-expert (Vera). Date: 2026-12-08. Precedence: owner decisions (`docs/decisions.md`), then `docs/security/auth-and-console-review.md`, then `docs/security/v1-review-platform.md` (P1), then this file.
+
+Scope:
+- Ines's console back end: `netlify/lib/console/**` (17 modules, not 14) and `netlify/functions-console/**` (8 functions), with `tests/console/**`, `docs/api/console.md` and `docs/04-agent-console.md` §7.2;
+- the second pass on both `netlify.toml` files;
+- Ada's migration `20261208120000`;
+- Guide Step 6c.
+
+Not in scope: the console client (`console-site/**`), which comes later.
+
+## 1. Verdict
+
+**The console production veto stays.** `CONSOLE_ENABLED` remains unset.
+
+The server is well built. The guard wiring, hash-checked Approve, fast-forward-only commits, bundled prompts, secret handling and tool validation all hold. Four things must change, and two must be proven, before I lift the veto:
+
+1. **P2-1 (high):** no console agent may write `tests/**`.
+2. **P2-2 (medium):** compare-and-set must fail closed when an etag is missing.
+3. **P2-3 (medium):** the password pages and their scripts become never-writable.
+4. **P2-4 (medium):** pin `@anthropic-ai/sdk` to exactly `1.17.0` (Ines's one TODO).
+5. **Prove:** the console client review is approved (still to come).
+6. **Prove:** on the dev Supabase project, the unverified behaviours pass: T-SESS-1, T-MFA-2, T-TOK-4, the `amr` shape, and that `/api/console/agents` loads the bundled files on a real deploy.
+
+The lows can follow after launch, but they're cheap and best done now.
+
+| Item | Result |
+|---|---|
+| Console functions (8) | **Approved** as wired. Every default export is `requireConsoleAdmin(bind(handler))`; Approve passes a literal `{ approve: true }`; config is `publicRoute(..., { console: true })`. T-GUARD-1 and 1b run and pass |
+| `netlify/lib/console/**` | **Approved once P2-1 to P2-4 are fixed** |
+| `settings.mjs` is the only reader of `GITHUB_TOKEN` | **Confirmed** in the source. The only other hits are Guide prose and a gitignored local bundle (P2-11) |
+| `claude.mjs` is the only Anthropic client in the console, with `logLevel: "warn"` | **Confirmed** (`claude.mjs:10`). It passes an explicit `apiKey` and `baseURL` |
+| Dev override ignored outside dev | **Confirmed.** `DEV_*` is read only through `devBaseUrl()` in `settings.mjs:21, 27`; the double gate was tested in P1 |
+| Console imports (T-GUARD-2) | **Confirmed.** Only `netlify/lib/console/**`, `netlify/lib/auth/**`, `node:*`, `@anthropic-ai/sdk`, `@netlify/blobs` and `yaml` |
+| `netlify.toml` and `console-site/netlify.toml` | **Security review: approved** for the final state, with P2-9 and P2-10 (low) |
+| Migration `20261208120000` | **OK to run as written** on both projects (§4) |
+| Guide Step 6c | **Acceptable, with one added check** (§5) |
+
+## 2. Findings
+
+| ID | Severity | Where | Exploit or risk | Fix | Owner |
+|---|---|---|---|---|---|
+| P2-1 | **high** | `netlify/lib/console/policy.mjs:31` (`"tests"` in `WRITE_ROOTS`), `:86` (`qa-engineer: ["tests"]`) | Verified: `tests/mocks/supabase.mjs`, `tests/local/run.mjs`, `tests/functions/*.test.mjs` and `tests/e2e/*` are all writable from the console. Test code isn't sandboxed. `npm test` and the runner execute it on the owner's machine and in every Claude Code session, with that user's files and credentials (`~/.config`, git and SSH keys, the proxy settings the runner passes on). A prompt-injected agent can bury one line in a 300-line test; the owner approves the diff, and the next `npm test` runs it. That is A41's reasoning (hidden lines defeat review) applied to code that runs with privileges. | Rule on (b): **all of `tests/**` joins `NEVER_DIRS`.** `qa-engineer` gets an empty console area (it works in Claude Code, like Ada and Iris). Remove `tests` from `WRITE_ROOTS`. Update `04` §7.2 and its per-agent sentence. Add `tests/x.test.mjs`, `tests/mocks/x.mjs` and `tests/local/run.mjs` to the T-PATH-2 deny cases. | agent-console-engineer (Ines); the `04` text is Ines's |
+| P2-2 | **medium** | `proposals.mjs:207-213`, `approval.mjs:84-87`, `counters.mjs:263` | `@netlify/blobs` 11.1.12 applies the condition only when `onlyIfMatch` is truthy (`node_modules/@netlify/blobs/dist/main.js:379`). If `getWithMetadata` or a `set` result ever has no `etag` (an older store, the local sandbox, or an API change), `transition()` writes unconditionally. Two parallel Approves could then both reach `approving` and both commit. `updateRef` with `force:false` stops the second commit landing on a moved `main`, but both could still race on the same head. | In `transition` and `takeApproveSlot`: if `etag` isn't a non-empty string, return `null` (or `{ ok: false }`) without writing. After every conditional write, treat a missing `res.etag` as a failure. Add a test with a stub store that returns no etag. | Ines |
+| P2-3 | **medium** | `policy.mjs:38` | Verified: `site/app/login/index.html`, `site/app/signup/**`, `site/app/forgot/**` and their scripts `site/app/js/pages/{login,signup,forgot}.mjs` are writable by `mobile-pwa-expert`. One line in `login.mjs` can read the password field and send it out with a top-level navigation; the CSP doesn't restrict navigation. A43a protects the email-link pages for the same reason. | Add `site/app/login`, `site/app/signup` and `site/app/forgot` to `NEVER_DIRS`. Either add the three page scripts to `NEVER_FILES`, or (better) have Iris move the auth page scripts under `site/app/js/auth/pages/`, which is already denied. Add T-PATH-2 cases. | Ines (policy), with Juno and Iris (file move) |
+| P2-4 | **medium** | `package.json` (`"@anthropic-ai/sdk": "^1.17.0"`); Ines's TODO in `tests/console/` | ADR 0003 §3's guarantees (an explicit `apiKey` stops env and profile credentials; an explicit `baseURL` stops the profile host) were checked on the 1.17.0 constructor only (P1 §3.4). A caret range lets a deploy pick up a newer constructor with different fallbacks. | Pin exactly `1.17.0` and turn the TODO into a pass. An upgrade re-reads the constructor and re-runs P1-8's check. | netlify-engineer (Nico) |
+| P2-5 | low | `policy.mjs:31` (`WRITE_ROOTS`), `normalizePath` | Verified: `SITE/APP/x.js` and `site/APP/js/x.js` are allowed. The security-testing skill's T-PATH-2 list says `SITE/APP/x.js` must be refused. There is no escalation, since every deny rule compares lower-cased. But on case-insensitive checkouts (macOS, Windows) the two paths collide, and a reviewer can misread which file changes. | Refuse any uppercase letter in directory segments (CLAUDE.md: folder names are lowercase). File names may keep case (`README.md`). Add the skill's case to the tests. | Ines |
+| P2-6 | low | `policy.mjs:79-81` (orchestrator area `docs`) | `docs/agent-brains.md` is loaded into **every** agent's system prompt (`agents.mjs:79, 131`: persona). `docs/hearthlist-product-document.md` is the source of truth that CLAUDE.md says must change together with `site/index.html` and `system-prompt.mjs`, and neither of those is console-writable. Both are documents agents follow. | Add both to `NEVER_FILES` (A43's reasoning). | Ines |
+| P2-7 | low | `approval.mjs:114`, `audit.mjs:9-12` | A failed audit write is logged and ignored, so a commit can land with no audit record. | Write an `approve_started` audit entry before the first GitHub call; if that write fails, return 503 and leave the proposal `pending`. | Ines |
+| P2-8 | low | `jobs.mjs:226-238`, `proposals.mjs`, `audit.mjs` | Nothing is ever deleted. Resume state (whole conversations, including repo text that agents read) stays in Blobs after its 24 h expiry; proposals and audit grow without limit. | Rule on (f), below. Also delete `{id}/state` when `loadState` finds it expired or after a successful resume. Add a manual purge to the runbook (Nico). Keep the audit log. | Ines, Nico |
+| P2-9 | low | `console-site/netlify.toml:22` | The console CSP has no `worker-src`, so it falls back to `script-src 'self'`. The console has no worker. | Add `worker-src 'none'` and `manifest-src 'none'`. | Nico |
+| P2-10 | low | both toml files; `netlify.toml:49-57` and `console-site/netlify.toml:31-34` | Netlify's merge of overlapping `[[headers]]` rules is undocumented. For CSP this is safe either way: combined values make the browser enforce both policies, and each copy carries the same `worker-src`. For `Referrer-Policy`, combined values make the browser use the last recognised token, so the callback and reset pages could end up with `strict-origin-when-cross-origin`. That still sends only the origin cross-site, and the code leaves the URL at once, so the impact is low. HSTS isn't set; Netlify's default is unverified. | (1) A `<meta name="referrer" content="no-referrer">` on `/app/auth/callback/` and `/app/reset/` (the console `/reset/` already has one). (2) A post-deploy header check (Quinn, curl) on `/`, `/app/`, `/app/auth/callback/`, `/app/reset/` and console `/` and `/reset/`: exact CSP, `Referrer-Policy`, `X-Frame-Options`, and a `Strict-Transport-Security` header present. | Iris (meta), Quinn (check) |
+| P2-11 | low | `console-site/.netlify/` (working tree, gitignored) | An in-place `netlify dev` left function bundles and a PGlite database inside the console's **publish** directory. It isn't committed, so Git deploys are unaffected. A manual `netlify deploy` from this tree is the risk; I haven't verified that the CLI skips dot-folders. | Delete it. Run `netlify dev` only through `tests/local/run.mjs` (ADR 0003 §5). Add a pre-deploy check that no `.netlify/` exists under `site/` or `console-site/`. | orchestrator (whoever ran it), Quinn (check) |
+| P2-12 | info | brief | The brief says 14 modules; there are 17. | None. | none |
+
+## 3. Rulings on Ines's questions
+
+- **(a) Deny additions:** `tests/console/**`, `CLAUDE.md` at any depth, any hidden path segment and any `vendor/` at any depth are **accepted**. All of them compare lower-cased (verified: `site/app/Vendor/x.js` and `tests/claude.md` are refused).
+- **(b) Tests:** **all of `tests/**`** is denied (P2-1), not just `mocks` and `local`. Every committed test runs later as code on a developer machine.
+- **(c) Per-agent areas:** **accepted, with P2-1, P2-3 and P2-6 applied.**
+  - No agent writing `site/index.html`, `site/assets/**` or the info pages is right: those carry public claims under content integrity, and the product document, page and system prompt must change together in Claude Code.
+  - Leaving `site/index.html` and `site/assets` in `WRITE_ROOTS` with no owner is harmless, but removing them keeps the code honest.
+  - After P2-1, `qa-engineer` and `agent-builder` have empty areas.
+- **(d) Resume state, 24 h, owner-bound:** **accepted.** `loadState` checks the owner and the age (`jobs.mjs:233-237`), the ids are random v4, and `handleJob` hides other users' jobs with a 404. Add deletion on expiry (P2-8).
+- **(e) Approve compare-and-set:** **accepted as designed, once P2-2 is fixed.**
+  - `onlyIfNew` makes `p/{id}` write-once.
+  - `s/{id}` moves `pending → approving` by `onlyIfMatch`.
+  - The hash is checked against the stored canonical text and the page's hash before any GitHub call.
+  - Policy is re-checked at Approve from the canonical text, including `before`.
+  - The branch is re-checked file by file when `main` moved.
+  - The ref update uses `force:false`, and 409/422 become `stale`.
+  - An unknown outcome after the PATCH is reconciled by the commit trailer.
+- **(f) No scheduled clean-up:** **accepted.** A scheduled function would be a console function outside `requireConsoleAdmin` (T-GUARD-1), or a machine route with a new secret. Expiry and reconciliation on read are enough. Retention is the one gap (P2-8).
+- **(g) Agent files from the deploy bundle:** **accepted.**
+  - The prompt in use is the deployed, reviewed one.
+  - No token is spent on it.
+  - Agents can't write `.claude/**`, `knowledge/**`, `CLAUDE.md` or (after P2-6) `docs/agent-brains.md`.
+  - `included_files` holds no secret-bearing path.
+  - The wrapping tags are neutralised (`agents.mjs:126`), and the preamble marks all of it as data.
+
+  Remaining check: that a real deploy finds the files (step 6 in §1).
+- **(h) A file that already holds a secret can't be proposed on:** **accepted.** The owner sees the `before` text in the diff, so it would show the secret a second time. The fix belongs in Claude Code, followed by rotation (secrets-management, "On a leak").
+
+## 4. Migration `20261208120000_private_anon_revoke_and_not_after.sql`: OK to run
+
+I ran it in PGlite with Supabase stand-ins (roles, `auth.users`, `auth.sessions` with `not_after`, `auth.uid()`, `auth.jwt()`). In order:
+1. All four migrations applied, then this one ran a second time without error, so it is safe to re-run.
+2. `session_is_live()` returns true with `not_after` null, and false with `not_after` in the past.
+3. `anon` gets "permission denied".
+4. Afterwards `anon` has no execute on any of the five functions, and `authenticated` keeps execute on exactly `is_super_admin`, `session_is_live` and `my_mfa_factors`.
+
+The owner may paste it as written into the dev project first, then production. Two notes for the owner:
+1. **Read the output.** If it says `auth.sessions.not_after not found: session_is_live() left unchanged`, the `not_after` part (P1-6) wasn't applied. That's harmless, but tell Ada.
+2. Optional (Ada, not blocking): read the column from `pg_catalog.pg_attribute` instead of `information_schema.columns`. The information schema shows only the columns the current role holds privileges on.
+
+## 5. Guide Step 6c (the owner replaces the placeholders by hand): acceptable, with a check
+
+Hand-editing is acceptable. The edit only swaps three placeholder strings, and a wrong value breaks the site (fails closed) rather than opening it.
+
+The risk is a slip that widens it: `*`, `https:`, an `http:` host, a pasted `localhost`, or a wrong host in `worker-src`. Add one step:
+- after the commit, run a check (Quinn: `tests/security/`, or a one-line command in the Guide);
+- every CSP host must match `^https://[a-z0-9]{20}\.supabase\.co$` or `^https://[a-z0-9-]+\.netlify\.app/`;
+- there must be no `*`, no `http:` source and no loopback.
+
+**Preferred path:** ask a Claude Code session to make the edit, and I review the diff (`docs/deployment-netlify.md` §7.1).
+
+Functional note for Nico (not security): the committed CSP names the **production** project. Deploy Previews of the main site use the second project (Guide Step 6), so their CSP blocks sign-in. That fails closed and is acceptable, but say so in the runbook.
+
+## 6. What I verified
+
+| Command | Result |
+|---|---|
+| `node --test --experimental-test-module-mocks "tests/console/*.test.mjs"` | 54 tests: 53 pass, 1 TODO (the SDK pin, P2-4) |
+| `npm test` (with the console present, so T-GUARD-1 and 1b now run) | 286 tests: 285 pass, 1 TODO on three reruns. A first run showed 1 failure in `tests/security/static-leak.test.mjs` while that file was being edited in parallel (it is modified in the working tree); it passed on its own and on each rerun |
+| Path fuzz against `checkWritePath` (26 cases) | Results as in P2-1, P2-3, P2-5 and P2-6; every other deny held |
+| Grep for secret readers, Anthropic clients and `DEV_*` readers; import inventory | As in §1 |
+| `@netlify/blobs` 11.1.12 source | `onlyIfMatch` and `onlyIfNew` exist; a falsy `onlyIfMatch` is skipped (P2-2) |
+| PGlite run of all four migrations | §4 |
+
+Not verified:
+- the console client;
+- hosted Supabase behaviours (T-SESS-1, T-MFA-2/3/4, T-TOK-4, the `amr` shape);
+- where Netlify places `included_files` at runtime;
+- Netlify's default HSTS and its header merge order;
+- whether the Netlify CLI skips dot-folders on deploy.
+
+## 7. Tests requested
+
+- **Ines** (`tests/console/`):
+  - T-PATH-2 additions for P2-1, P2-3, P2-5 and P2-6;
+  - the no-etag store for P2-2;
+  - the audit-first refusal for P2-7;
+  - state deletion on expiry for P2-8.
+- **Quinn:**
+  - the post-deploy header check (P2-10);
+  - the pre-deploy check for `.netlify/` (P2-11);
+  - the CSP host shape check (§5);
+  - T-SESS-1, T-MFA-2 and T-TOK-4 on the dev project.

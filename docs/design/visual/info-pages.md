@@ -75,6 +75,7 @@ Owner: Sable. Ready-to-copy file: `docs/design/visual/css/pages.css`. Juno copie
 | `.step__fact--careful` | Careful note: honey tint, warning left edge, bold label. |
 | `.code-block` > `pre[tabindex=0][aria-label]` + `.code-block__bar` (`button.code-block__copy`, `span.code-block__status[role=status]`) | Command with Copy (44 px tab stop after the block). Long commands scroll sideways. |
 | `label.step__done` > `input[type=checkbox]` + "Done" + `.visually-hidden` ": Step 6a" | Optional Done box. 44 px target (the label), 24 px box. The ticked box is the cue, never colour alone. |
+| `ul.env-list` > `li.env` > `.env__head` (`code.env__name` + `span.chip.chip--secret` "Secret" with a lock-closed icon, or `chip--public` "Not secret") + `p.env__text` | Environment variables (Steps 6, 9 and others). A list, not a table: three columns do not fit 390 px. Names wrap anywhere; from 768 px the name and chip sit in a left column, the text on the right. |
 | `.callout` + `--warning` (Part 9 banner), `--danger` ("If something goes wrong"), `--decided`, `--careful`, `--note` | Boxes with an icon, a bold title and words. |
 
 ## 4. Behaviour of the CSS

@@ -31,8 +31,8 @@ if (auth && (await requireSession(auth))) {
   });
 
   const flash = takeFlash();
-  if (flash === "password_updated") toast("Password updated. Other devices are signed out.");
-  if (flash === "email_confirmed") toast("Your email is confirmed.");
+  if (flash === "password_updated") toast("Password updated. You're logged in, and other devices are logged out.");
+  if (flash === "email_confirmed") toast("Email confirmed.");
   await render();
 
   // Install card: only after the screen has painted, only in the browser (not the installed app), never offline.

@@ -58,6 +58,6 @@ if (auth && (await requireSession(auth))) {
   });
   onInstallChange(() => { if (sheet.open && installKind() === "installed") sheet.close(); renderDevice(); });
   const flash = takeFlash();
-  if (flash === "email_confirmed") toast("Your email is confirmed.");
+  if (flash === "email_confirmed") toast("Email confirmed.");
   await render();
 }

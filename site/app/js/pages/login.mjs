@@ -55,7 +55,7 @@ function start() {
     resendBtn.setAttribute("aria-disabled", "true");
     const r = await auth.resendConfirmation({ email: email.value.trim() });
     resendBtn.removeAttribute("aria-disabled");
-    setTimeout(() => { resendStatus.textContent = r.status === "failed" ? "Couldn't send. Try again in a moment." : "If that address still needs confirming, we sent a new link."; }, 50);
+    setTimeout(() => { resendStatus.textContent = r.status === "failed" ? "Couldn't send. Try again in a moment." : "If this address needs confirming, a new link is on its way."; }, 50);
   });
 
   google.addEventListener("click", async () => {

@@ -357,6 +357,20 @@ code.inline, .prose code { font-family: var(--font-mono); font-size: 0.875em; ba
 .step__done input { width: 1.5rem; height: 1.5rem; margin: 0 0 0 0.25rem; accent-color: var(--color-primary); cursor: pointer; }   /* 44 px target is the label */
 @media (min-width: 768px) { .step { padding: var(--space-4); } .step__facts { gap: var(--space-4); } }
 
+/* Environment variables in the Guide (Steps 6, 9 and others): a list, not a table. A table of name / secret / value does not fit a 390 px phone, so each variable is a row:
+   name, a Secret or Not secret chip (words + icon), then the instruction. <ul class="env-list"><li class="env"><div class="env__head"><code class="env__name">NAME</code><span class="chip chip--secret">...</span></div><p class="env__text">...</p></li></ul> */
+.chip--secret { --chip-accent: var(--color-warning); --chip-bg: var(--color-warning-bg); }          /* "Secret" (lock-closed) */
+.chip--public { --chip-accent: var(--color-text-muted); --chip-bg: var(--color-surface-sunken); }   /* "Not secret" (no icon needed) */
+.env-list { list-style: none; display: grid; gap: 0; padding: 0; border-radius: var(--radius-field); background: var(--color-bg); box-shadow: inset 0 0 0 1px var(--color-border); overflow: hidden; }
+.env { display: grid; gap: var(--space-1); padding: var(--space-3); min-width: 0; }
+.env + .env { border-top: 1px solid var(--color-border); }
+.env__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
+.env__name { font-family: var(--font-mono); font-size: var(--text-small); font-weight: 700; color: var(--color-heading); overflow-wrap: anywhere; background: none; padding: 0; }
+.env__text { overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  .env { grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+}
+
 /* =================================================================== FALLBACKS */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .site-header { background: var(--header-bg-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
