@@ -35,17 +35,8 @@ export async function logOut(auth) {
   location.replace("/app/login/");
 }
 
-// For display only. Needs getEmail() from the auth module (asked of Iris); until then read the stored session once.
-export async function currentEmail(auth) {
-  if (typeof auth.getEmail === "function") return auth.getEmail();
-  const { data } = await auth.supabase.auth.getSession();
-  return data.session?.user?.email ?? "";
-}
+// For display only: the signed-in account's email ("" when signed out). Never logged or stored.
+export const currentEmail = (auth) => auth.getEmail();
 
-// The signed-in user's id, for reads that filter by it (getOwnProfile). Needs getUserId() from the auth module (asked of Iris);
-// until then read the stored session once. Never displayed or logged.
-export async function currentUserId(auth) {
-  if (typeof auth.getUserId === "function") return auth.getUserId();
-  const { data } = await auth.supabase.auth.getSession();
-  return data.session?.user?.id ?? "";
-}
+// The signed-in user's id, for reads that filter by it (getOwnProfile). Never displayed or logged.
+export const currentUserId = (auth) => auth.getUserId();

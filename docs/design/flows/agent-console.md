@@ -37,7 +37,7 @@ Every screen lists empty, loading, error, offline, denied and success. "n/a" say
 
 | Screen | Empty | Loading | Error | Offline | Denied | Success |
 |---|---|---|---|---|---|---|
-| A1 Agents | "No agents found" (4.1) | Skeleton cards, "Loading agents…" | "Couldn't read the agents from GitHub." | Banner; the list on screen stays; Reload explains | 401 goes to C1 "session ended". 403 or 404 goes to S9 | The list |
+| A1 Agents | "No agents found" (4.1) | Skeleton cards, "Loading agents…" | "Couldn't load the agents." | Banner; the list on screen stays; Try again explains | 401 goes to C1 "session ended". 403 or 404 goes to S9 | The list |
 | A2 Chat | Hint and three starters (5.1) | Skeleton header while the agent loads; streaming states in 5.3 | Per cause (5.7) | Banner; the draft stays; Send explains | As A1 | A finished reply and, if the agent proposed, a proposal card |
 | P1 Proposals | "Nothing waiting" (6.1) | Skeleton rows | "Couldn't load proposals." | Banner; the list on screen stays | As A1 | The list |
 | P2 Diff | n/a: a proposal always has at least one file | Skeleton header and "Loading the proposal…" | "Couldn't load this proposal." | Banner; Approve and Reject say "You're offline" and send nothing | As A1 | Decision made: approved (7.5), rejected (7.6) |
@@ -61,8 +61,8 @@ Every screen lists empty, loading, error, offline, denied and success. "n/a" say
 +--------------------------------------+
 | Agents                          (h1) |
 | 13 agents. Each reads its own        |
-| instructions and files from GitHub.  |
-| Updated 4:12 p.m.  [ Reload list ]   |
+| instructions and files from this     |
+| deploy of the console.               |
 |                                      |
 | +----------------------------------+ |
 | | Wren                        (h2) | |  persona name
@@ -104,7 +104,8 @@ A disclosure button with `aria-expanded`, label **Show prompt** (open: **Hide pr
 | v Hide prompt                        |
 | Instructions for Wren                |  h3
 | From .claude/agents/ux-designer-     |
-| apple-hig.md on main. Read-only.     |
+| apple-hig.md, as of this deploy.     |
+| Read-only.                           |
 | Wren also gets these skills and      |
 | knowledge files when it answers:     |
 | apple-hig, ux-flows, ...             |  skills list, plain text
@@ -127,12 +128,12 @@ A disclosure button with `aria-expanded`, label **Show prompt** (open: **Hide pr
 | State | What she sees | Copy |
 |---|---|---|
 | Loading | Header and nav as normal. Three skeleton cards (name, line, line, button). `aria-busy="true"` on the list | Status (polite): "Loading agents…" |
-| Empty (zero agents) | h1 stays | Title "No agents found". Body "Hearthlist's agents live in .claude/agents on GitHub. None were found there." Button **Reload list** |
-| Error | A card in place of the list, `role="alert"` once | "Couldn't read the agents from GitHub. Try again in a moment." Button **Try again**. Under 429 or 503 from GitHub: "GitHub asked us to wait. Try again in a minute." |
-| Offline | Banner at the top (11.8 order, 9.2). List stays | "You're offline. Connect to carry on." **Reload list** does nothing but say so |
+| Empty (zero agents) | h1 stays | Title "No agents found". Body "This deploy of the console has no agent files in .claude/agents. Redeploy the console site, then reload." Button **Reload** |
+| Error | A card in place of the list, `role="alert"` once | "Couldn't load the agents. Try again in a moment." Button **Try again**. (The list no longer comes from GitHub, so there is no GitHub wait message here.) |
+| Offline | Banner at the top (11.8 order, 9.2). List stays | "You're offline. Connect to carry on." **Try again** and **Reload** do nothing but say so |
 | Denied | Identical to the server's answer. 401: C1 in "session ended" mode. 403 or 404: S9 | auth.md §11.8, §11.9 |
-| Success | The cards | "13 agents." (singular "1 agent."), "Updated {time}" |
-| Stale list | The list is read from GitHub and cached for a minute (04 §3) | "Updated {time}". **Reload list** fetches again and announces "List updated." |
+| Success | The cards | "13 agents." (singular "1 agent."). No "updated" time: the list changes only when the console redeploys |
+| Older than the repo | The agent files are bundled with the console's own deploy (`docs/api/console.md` §9). A change to `.claude/**`, `knowledge/**`, `CLAUDE.md` or `docs/agent-brains.md` reaches the console only when the console site redeploys | One calm line under the intro: "A change to an agent's files shows here after the console is redeployed." No Reload list button |
 
 ### 4.5 Steps
 
@@ -304,7 +305,7 @@ Errors under the composer use an icon and text, `role="alert"` once. The draft i
 | +----------------------------------+ |
 ```
 
-Rows are one tappable link each (44 px minimum, whole row). The Earlier group lists whatever the server returns, at most the latest 20.
+Rows are one tappable link each (44 px minimum, whole row). The Earlier group lists whatever the server returns, at most the 50 newest, any status.
 
 | Status | Chip text | Icon | Meaning |
 |---|---|---|---|
@@ -328,7 +329,7 @@ Chips are always text plus icon, never colour alone.
 | Success | The groups | "2 waiting." |
 | New proposal while she is here | The list isn't re-ordered under her thumb. A small banner appears at the top of the list | Polite status: "1 new proposal." Button **Show it** |
 
-The list refreshes when she opens the screen and when she taps **Reload list**. It does not poll on its own, so nothing moves while she reads.
+The proposals list refreshes when she opens the screen and when she taps **Reload list** (proposals only; the Agents list has none). It does not poll on its own, so nothing moves while she reads.
 
 ## 7. P2 Diff and decision
 
@@ -516,11 +517,14 @@ No editing an agent. No editing a proposal (a revision is a new proposal). No ap
 
 ## 9. Open questions
 
+Answered 2026-12-08 in `docs/api/console.md` §13, and they fit this flow: Q1 no cancel in v1, keep **Stop watching** (runs end by themselves at 8 tool rounds or 12 minutes); Q2 persona and personality from `docs/agent-brains.md`; Q3 the 50 newest of any status; Q5 no reason field on Reject in v1 (owner choice still open, left out here); Q6 Approve returns `commit.url`, `repo`, `branch`; Q7 chats are not stored; Q8 `GITHUB_TOKEN`. Q4 stays Vera's. Agent files come from the console's own deploy, not GitHub (§9 there), which changed the A1 copy above.
+
+
 | # | Question | Who decides |
 |---|---|---|
 | Q1 | Can the owner cancel a background run? Today 04 §8 has no cancel, so the control is **Stop watching** with a plain note. If a cancel endpoint is added the label becomes **Stop** | Ines, Vera |
 | Q2 | Persona name and personality come from `docs/agent-brains.md`; 04 §3 says `description` plus the first body paragraph. Which does Ines read? The spec needs one name and one personality line per agent; missing values fall back as in 4.2 | Ines |
-| Q3 | Does the proposals list return approved, rejected and expired items, or only pending? The "Earlier" group assumes the last 20 of any status | Ines |
+| Q3 | Does the proposals list return approved, rejected and expired items, or only pending? The "Earlier" group assumes the 50 newest of any status | Ines |
 | Q4 | Should an unopened folded file block Approve? I made it information only (7.2). Vera may prefer a gate | Vera |
 | Q5 | Should Reject take an optional reason sent back to the agent? Not in 04. Left out | Owner, Ines |
 | Q6 | The commit link needs the repo and branch the server used. The page should receive them in the Approve response, not build them from constants. Confirm the response shape | Ines |
