@@ -4,7 +4,7 @@ import { enterScreen, announce, isOnline } from "../core/dom.mjs";
 import { watchConnection } from "../core/connection.mjs";
 import { takeCarriedEmail } from "../core/flash.mjs";
 import { nextFromQuery } from "../core/session.mjs";
-import { validate, emailCheck, setBusy, isBusy, wirePasswordToggles, showAlert, clearAlert, clearFieldError, cooldown, MIN_PASSWORD } from "../core/form.mjs";
+import { validate, emailCheck, setBusy, isBusy, wirePasswordToggles, showAlert, clearAlert, clearFieldError, cooldown, armForms, MIN_PASSWORD } from "../core/form.mjs";
 
 const $ = (s) => document.querySelector(s);
 const auth = await boot();
@@ -70,4 +70,5 @@ function start(next) {
     $("#view-sent").hidden = true; $("#view-form").hidden = false;
     enterScreen("Create account");
   });
+  armForms();
 }

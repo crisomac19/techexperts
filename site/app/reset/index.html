@@ -36,7 +36,7 @@
         <div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div>
         <h1 class="auth__title" tabindex="-1">Set a new password</h1>
       </div>
-      <form id="reset-form" class="form" novalidate>
+      <form id="reset-form" class="form" method="post" novalidate>
         <div class="field">
           <label class="field__label" for="password">New password</label>
           <div class="field__control"><input class="field__input field__input--has-toggle" id="password" name="password" type="password" autocomplete="new-password" enterkeyhint="go" aria-describedby="password-hint"><button type="button" class="field__toggle" data-action="toggle-password" aria-pressed="false" aria-label="Show password">Show</button></div>
@@ -45,7 +45,7 @@
         </div>
         <p class="form-status visually-hidden" role="status" aria-live="polite"></p>
         <div id="form-alert" role="alert"></div>
-        <button type="submit" class="btn btn--primary">Save password</button>
+        <button type="submit" class="btn btn--primary" disabled>Save password</button>
       </form>
       <a class="link link--block" id="leave-link" href="/app/login/">Back to log in</a>
     </section>

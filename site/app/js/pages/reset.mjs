@@ -3,7 +3,7 @@ import { boot } from "../core/boot.mjs";
 import { enterScreen, isOnline } from "../core/dom.mjs";
 import { watchConnection } from "../core/connection.mjs";
 import { setFlash } from "../core/flash.mjs";
-import { validate, setBusy, isBusy, wirePasswordToggles, showAlert, clearAlert, clearFieldError, MIN_PASSWORD } from "../core/form.mjs";
+import { validate, setBusy, isBusy, wirePasswordToggles, showAlert, clearAlert, clearFieldError, armForms, MIN_PASSWORD } from "../core/form.mjs";
 
 const $ = (s) => document.querySelector(s);
 const show = (id) => { for (const v of ["loading", "form", "expired"]) $(`#view-${v}`).hidden = v !== id; };
@@ -34,5 +34,6 @@ if (auth) {
       if (res.status === "link_expired") { show("expired"); enterScreen("That link has expired"); return; }
       showAlert("Couldn't save your password. Try again in a moment.");
     });
+    armForms();
   }
 }

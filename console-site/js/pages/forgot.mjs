@@ -48,6 +48,8 @@ $("forgot-form").addEventListener("submit", async (ev) => {
   finally { busy(submit, false); }
 });
 
+submit.disabled = false; // enabled once the handler is bound
+
 $("resend").addEventListener("click", async () => {
   const wait = Math.ceil((60_000 - (Date.now() - lastSent)) / 1000);
   if (wait > 0) { $("sent-status").textContent = `You can send another link in ${wait} seconds.`; return; }

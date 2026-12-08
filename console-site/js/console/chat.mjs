@@ -33,7 +33,7 @@ function createChat(agent, ctx) {
   const box = h("textarea.composer__input", { id: boxId, name: "message", rows: "3", autocomplete: "off", "aria-describedby": `${boxId}-note ${boxId}-error` });
   const sendBtn = h("button.btn.btn--primary.composer__send", { type: "submit" }, "Send");
   const err = h("div.composer__error", { id: `${boxId}-error`, role: "alert" });
-  const composer = h("form.composer", { novalidate: true },
+  const composer = h("form.composer", { method: "post", novalidate: true },
     h("label.field__label", { for: boxId }, `Message to ${p}`),
     h("div.composer__row", box, sendBtn),
     err,

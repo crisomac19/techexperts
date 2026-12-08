@@ -6,7 +6,7 @@ import { watchConnection } from "../core/connection.mjs";
 import { takeFlash, takeCarriedEmail, carryEmail } from "../core/flash.mjs";
 import { nextFromQuery } from "../core/session.mjs";
 import { isStandalone } from "../core/install.mjs";
-import { validate, emailCheck, setBusy, isBusy, wirePasswordToggles, showAlert, clearAlert, storageWorks, clearFieldError } from "../core/form.mjs";
+import { validate, emailCheck, setBusy, isBusy, wirePasswordToggles, showAlert, clearAlert, storageWorks, clearFieldError, armForms } from "../core/form.mjs";
 
 const $ = (s) => document.querySelector(s);
 const auth = await boot();
@@ -84,4 +84,5 @@ function start() {
     else showAlert("That email and password don't match. Check them and try again, or reset your password.", { href: "/app/forgot/", text: "Reset password" });
     password.focus();
   });
+  armForms();
 }

@@ -3,7 +3,7 @@ import { boot } from "../core/boot.mjs";
 import { enterScreen, isOnline } from "../core/dom.mjs";
 import { watchConnection } from "../core/connection.mjs";
 import { takeCarriedEmail } from "../core/flash.mjs";
-import { validate, emailCheck, setBusy, isBusy, showAlert, clearAlert, clearFieldError, cooldown } from "../core/form.mjs";
+import { validate, emailCheck, setBusy, isBusy, showAlert, clearAlert, clearFieldError, cooldown, armForms } from "../core/form.mjs";
 
 const $ = (s) => document.querySelector(s);
 const auth = await boot();
@@ -43,4 +43,5 @@ if (auth) {
     $("#sent-status").textContent = ok ? "Sent again." : "Couldn't send. Try again in a moment.";
     if (ok) cooldown(resend, "Resend link");
   });
+  armForms();
 }

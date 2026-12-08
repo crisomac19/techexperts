@@ -77,3 +77,4 @@ form.addEventListener("submit", async (ev) => {
     $("form-status").textContent = "";
   }
 });
+submit.disabled = false; // enabled only now: before this, a native submit could put the password in the address bar

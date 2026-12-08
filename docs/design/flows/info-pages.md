@@ -275,7 +275,7 @@ Rule used to build it: every `https` link to documentation, a standard, a tool, 
 | Auth: Sessions | https://supabase.com/docs/guides/auth/sessions |
 | Auth: PKCE flow | https://supabase.com/docs/guides/auth/sessions/pkce-flow |
 | Auth: Signing keys | https://supabase.com/docs/guides/auth/signing-keys |
-| Auth: Login with Google | https://supabase.com/docs/guides/auth/social-login/auth-google |
+| Auth: Login with Google | https://supabase.com/docs/guides/auth/social-sign-in/auth-google |
 | Cron | https://supabase.com/docs/guides/cron |
 | Database: pg_net | https://supabase.com/docs/guides/database/extensions/pg_net |
 | Database: Functions | https://supabase.com/docs/guides/database/functions |
@@ -581,5 +581,5 @@ No info page links to `/app/login/`. The way into the app is, for now, whoever s
 | Q5 | `docs/deployment-netlify.md` §3.3 and §9 step 11 still say `CONSOLE_GITHUB_TOKEN`; this guide says `GITHUB_TOKEN` (D28). The runbook needs the edit so the two match | Nico |
 | Q6 | The Guide's step 4b (create the tables) is not in §9 as a separate step; the runbook says only that the owner ran Parts 1 and 2 of the profiles SQL. Confirm what the owner still has to run, so the guide names the right files | Ada, Nico |
 | Q7 | Links last checked: only the GitHub repository and Apple's HIG root answered from the build environment (the rest were blocked by the network proxy). Someone must run a link check before publishing and fill in the date | Quinn |
-| Q8 | The Supabase Google page appears at two addresses in the docs (`social-login` and `social-sign-in`). I list `social-login`. Verify and keep one | Quinn |
+| Q8 | Resolved 2026-12-08 (Quinn verified): the canonical Supabase Google page is `social-sign-in/auth-google`, now listed in §4.2 | none |
 | Q9 | The optional Done checkboxes (5.1) add code and tests. Keep or cut | Juno, owner |

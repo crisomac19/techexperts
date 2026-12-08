@@ -95,6 +95,7 @@ $("code-form").addEventListener("submit", async (ev) => {
   } catch { code.show(COPY.codeServer); }
   finally { busy(btn, false); $("code-status").textContent = ""; }
 });
+$("code-submit").disabled = false;
 $("cant-get").addEventListener("click", (ev) => {
   const note = $("cant-note"), open = note.hidden;
   note.textContent = COPY.cantGetCode;
@@ -161,6 +162,7 @@ $("setup-form").addEventListener("submit", async (ev) => {
   } catch { setupCode.show(COPY.codeServer); }
   finally { busy(btn, false); }
 });
+$("setup-verify").disabled = false;
 $("setup-done").addEventListener("click", () => enter());
 
 await route();

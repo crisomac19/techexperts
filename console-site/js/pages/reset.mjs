@@ -17,6 +17,7 @@ function mountForm() {
   $("view-expired").before($("tpl-form").content.cloneNode(true));
   wirePasswordToggle($("toggle-password"), $("password"));
     $("reset-form").addEventListener("submit", savePassword);
+  $("submit").disabled = false;
 }
 function show(id, title) {
   if (id === "view-form") mountForm();
@@ -73,6 +74,7 @@ $("code-form").addEventListener("submit", async (ev) => {
   } catch { code.show(COPY.codeServer); }
   finally { busy(btn, false); }
 });
+$("code-submit").disabled = false;
 
 async function savePassword(ev) {
   ev.preventDefault();

@@ -203,7 +203,7 @@ function drawReview(ctx, { id, proposal, hash, record }) {
     const alertBox = h("div", { role: "alert" });
     const cancel = h("button.btn.btn--secondary", { type: "button" }, "Cancel");
     const submit = h("button.btn.btn--primary", { type: "submit" }, "Approve");
-    const form = h("form.sheet__form", { novalidate: true }, code.field, alertBox, h("div.sheet__actions.sheet__actions--row", cancel, submit));
+    const form = h("form.sheet__form", { method: "post", novalidate: true }, code.field, alertBox, h("div.sheet__actions.sheet__actions--row", cancel, submit));
     const dlg = h("dialog.sheet", { "aria-labelledby": tid, "aria-describedby": bid },
       h("div.sheet__handle", { "aria-hidden": "true" }),
       h("h2.sheet__title", { id: tid }, "Enter the 6-digit code to approve"),

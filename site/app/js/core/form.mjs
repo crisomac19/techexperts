@@ -107,6 +107,12 @@ export function cooldown(button, label, seconds = 60) {
   }, 10000);
 }
 
+// Forms ship with method="post" and a disabled submit button, so a tap that lands before this module has bound its handler
+// can never send the password in the address bar (native GET) or submit anything at all. Each page calls this once its handlers are bound.
+export function armForms() {
+  document.querySelectorAll("form button[type='submit'][disabled]").forEach((b) => { b.disabled = false; });
+}
+
 export function storageWorks() {
   try { const k = "hl.probe"; localStorage.setItem(k, "1"); localStorage.removeItem(k); return true; } catch { return false; }
 }

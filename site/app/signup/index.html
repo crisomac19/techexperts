@@ -30,7 +30,7 @@
       </div>
       <button type="button" class="btn-google" data-action="google"><span class="btn-google__logo" aria-hidden="true"></span><span class="btn-google__label">Continue with Google</span></button>
       <div class="or-divider"><span>or</span></div>
-      <form id="signup-form" class="form" novalidate>
+      <form id="signup-form" class="form" method="post" novalidate>
         <div class="field">
           <label class="field__label" for="email">Email</label>
           <div class="field__control"><input class="field__input" id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next"></div>
@@ -44,7 +44,7 @@
         </div>
         <p class="form-status visually-hidden" role="status" aria-live="polite"></p>
         <div id="form-alert" role="alert"></div>
-        <button type="submit" class="btn btn--primary">Create account</button>
+        <button type="submit" class="btn btn--primary" disabled>Create account</button>
       </form>
       <p class="auth__alt">Already here? <a class="link link--block" href="/app/login/">Log in</a></p>
       <p class="auth__legal">By continuing you agree to [TERMS LINK] and [PRIVACY LINK].</p>
