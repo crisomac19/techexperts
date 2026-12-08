@@ -56,6 +56,16 @@ test.describe("T-TOK: no valid console session, no access", () => {
   });
 });
 
+test.describe("past the guard, the job route's own answers", () => {
+  test("jobs/x (malformed id) is 400, never 404; an unknown id is 200 empty at after=-1 and 410 at after>=0", async ({ request }) => {
+    const h = consoleHeaders(await adminToken());
+    expect((await request.get("/api/console/jobs/x", { headers: h })).status()).toBe(400);
+    const id = "00000000-0000-4000-8000-0000000000aa";
+    expect((await request.get(`/api/console/jobs/${id}?after=-1`, { headers: h })).status()).toBe(200);
+    expect((await request.get(`/api/console/jobs/${id}?after=0`, { headers: h })).status()).toBe(410);
+  });
+});
+
 test.describe("T-MFA and roles: valid user is still not enough", () => {
   test("a plain user at aal2 is 403, with the same body as a stranger on the admin list", async ({ request }) => {
     const m = await mint({ user: "user", aal: "aal2", amr: [{ method: "totp", timestamp: t() }, { method: "password", timestamp: t() }] });

@@ -86,7 +86,7 @@ Owner: Sable. Ready-to-copy file: `docs/design/visual/css/pages.css`. Juno copie
 | Reduced motion | Smooth scroll off (it is only on under `no-preference`); transitions and animation about 0. |
 | Reduce Transparency, Increase Contrast, no `backdrop-filter` | The sticky header becomes solid; Increase Contrast adds 2 px outlines on cards, callouts, steps and toc buttons, thicker underlines. |
 | Forced colors | Borders on cards, chips, code and buttons; focus `Highlight`. |
-| Reflow | 320 px and 200 % text: no horizontal scroll (measured); long labels, commands in `<pre>` (which scrolls inside itself), paths and placeholders wrap. |
+| Reflow | 320 px viewport at 200 % text (`documentElement.style.fontSize = '200%'`): `scrollWidth` 320 on all three pages (measured). Grid tracks are `minmax(0, 1fr)`, the toc grid uses `minmax(min(10.5rem, 100%), 1fr)`, long words, URLs, hosts, variable names and headings wrap anywhere, and only `<pre>` blocks scroll, inside their own box. |
 | Targets | Nav, footer links, toc buttons, link-list rows (min 56 px), Copy, Clear and Done are 44 px or more. Inline links inside a paragraph are exempt. |
 | Focus | 2 px ring, 2 px offset: Hearth Teal (Soft Mint in dark; Soft Mint in the footer). Headings taking programmatic focus (`tabindex="-1"`) show no ring. |
 | Print | Header, Copy and Clear hidden; footer unstyled. |

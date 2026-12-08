@@ -45,8 +45,12 @@ test("every console route lets a real aal2 super_admin on the list through, and 
   expect(await rej.json()).toEqual({ status: "rejected" });
 
   // routes that need state the guard cannot give: the handler's own refusal proves the guard passed (404/400, never 401/403)
-  const job = await rec("GET jobs/:id (unknown)", request.get("/api/console/jobs/00000000-0000-4000-8000-000000000000", { headers: h }));
-  expect([200, 404]).toContain(job.status()); // an unknown job id is answered by the handler (200 with a status or 404)
+  // jobs: pinned statuses (Ines): unknown or foreign id with the default after=-1 is 200 with an empty list; after>=0 is 410; malformed id is 400
+  const job = await rec("GET jobs/:id (unknown, after=-1)", request.get("/api/console/jobs/00000000-0000-4000-8000-000000000000", { headers: h }));
+  expect(job.status()).toBe(200);
+  expect(JSON.stringify(await job.json())).toMatch(/\[\]/); // an empty list of events
+  expect((await rec("GET jobs/:id (unknown, after=0)", request.get("/api/console/jobs/00000000-0000-4000-8000-000000000000?after=0", { headers: h }))).status()).toBe(410);
+  expect((await rec("GET jobs/x (malformed id)", request.get("/api/console/jobs/x", { headers: h }))).status()).toBe(400);
   // /run is a background function: Netlify answers 202 at once, whoever calls, and the guard runs afterwards in the background
   // invocation. The caller cannot see its verdict, so a 202 proves nothing here (see the Handoff).
   await rec("POST run (202 is not a verdict)", request.post("/api/console/run", { headers: h, data: {} }));
