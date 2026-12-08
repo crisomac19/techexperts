@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { devBaseUrl, supabaseUrlOk } from "../../netlify/lib/auth/dev-override.mjs";
+import { createDevOverride } from "../../netlify/lib/auth/dev-override.mjs";
 import { createGuard, guardInfo } from "../../netlify/lib/auth/guard-core.mjs";
 import { checkConsoleDir } from "./helpers/check-runtime.mjs";
 import { checkConsoleFile } from "./helpers/check-wrappers.mjs";
@@ -10,37 +10,44 @@ import { checkConsoleFile } from "./helpers/check-wrappers.mjs";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const exists = (p) => stat(p).then(() => true, () => false);
 
-// ---- dev-override ------------------------------------------------------------------------------------------------
-test("devBaseUrl: only CONTEXT=dev plus a 127.0.0.1 or localhost host; everything else is undefined with one value-free log line", () => {
-  const run = (env, name = "DEV_ANTHROPIC_BASE_URL") => { const logs = []; const v = devBaseUrl(name, { env, log: (m) => logs.push(m) }); return { v, logs }; };
-  assert.equal(run({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54322" }).v, "http://127.0.0.1:54322");
-  assert.equal(run({ CONTEXT: "dev", DEV_GITHUB_API_URL: "http://localhost:54323/" }, "DEV_GITHUB_API_URL").v, "http://localhost:54323");
-  assert.equal(run({ CONTEXT: "dev", DEV_SUPABASE_URL: "http://127.0.0.1:54321" }, "DEV_SUPABASE_URL").v, "http://127.0.0.1:54321");
+// ---- dev-override (ADR 0003 sections 2 and 3) -------------------------------------------------------------------------
+const dev = (env) => { const logs = []; return { ...createDevOverride({ env, log: (m) => logs.push(m) }), logs }; };
+test("devBaseUrl: two names only; CONTEXT=dev and an exact loopback hostname; value-free log line, once per name", () => {
+  assert.equal(dev({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54331" }).devBaseUrl("DEV_ANTHROPIC_BASE_URL"), "http://127.0.0.1:54331");
+  assert.equal(dev({ CONTEXT: "dev", DEV_GITHUB_API_URL: "http://localhost:54332/" }).devBaseUrl("DEV_GITHUB_API_URL"), "http://localhost:54332");
+  for (const name of ["DEV_SUPABASE_URL", "ANTHROPIC_BASE_URL", "GITHUB_API_URL", "", undefined]) assert.throws(() => dev({ CONTEXT: "dev" }).devBaseUrl(name), TypeError, String(name));
   const bad = ["https://api.anthropic.com", "http://evil.example", "http://127.0.0.1@evil.example", "http://localhost.evil.example", "http://127.0.0.1.evil.example",
-    "http://[::1]:1", "ftp://127.0.0.1", "http://user:pw@127.0.0.1", "http://127.0.0.1:1/?x=1", "http://127.0.0.1:1/#x", "not a url", "http://0.0.0.0:1"];
+    "http://[::1]:1", "ftp://127.0.0.1", "http://user:pw@127.0.0.1", "http://127.0.0.1:1/?x=1", "http://127.0.0.1:1/#x", "not a url", "http://0.0.0.0:1", "http://LOCALHOST.evil.example"];
   for (const value of bad) {
-    const { v, logs } = run({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: value });
-    assert.equal(v, undefined, value);
-    assert.equal(logs.length, 1, value);
-    assert.ok(!logs[0].includes(value) && !logs[0].includes("evil"), "the log line never holds the value");
+    const d = dev({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: value });
+    assert.equal(d.devBaseUrl("DEV_ANTHROPIC_BASE_URL"), undefined, value);
+    assert.equal(d.devBaseUrl("DEV_ANTHROPIC_BASE_URL"), undefined, "second call");
+    assert.equal(d.logs.length, 1, `${value}: one line per name per instance`);
+    assert.ok(!d.logs[0].includes(value) && !d.logs[0].includes("evil") && /not loopback|unparseable/.test(d.logs[0]), d.logs[0]);
   }
   for (const CONTEXT of ["production", "deploy-preview", "branch-deploy", undefined]) {
-    const { v, logs } = run({ CONTEXT, DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54322" });
-    assert.equal(v, undefined, String(CONTEXT));
-    assert.equal(logs.length, 1);
+    const d = dev({ CONTEXT, DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54331" });
+    assert.equal(d.devBaseUrl("DEV_ANTHROPIC_BASE_URL"), undefined, String(CONTEXT));
+    assert.deepEqual(d.logs.length, 1); assert.match(d.logs[0], /not dev/);
   }
-  assert.deepEqual(run({ CONTEXT: "dev" }), { v: undefined, logs: [] }, "unset: undefined, no log");
-  assert.equal(run({ CONTEXT: "dev", ANTHROPIC_BASE_URL: "http://127.0.0.1:1" }, "ANTHROPIC_BASE_URL").v, undefined, "the SDK's own variable is never honoured");
+  const unset = dev({ CONTEXT: "dev" });
+  assert.equal(unset.devBaseUrl("DEV_GITHUB_API_URL"), undefined); assert.equal(unset.logs.length, 0, "unset: no log");
+  const two = dev({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: "http://evil.example", DEV_GITHUB_API_URL: "http://evil.example" });
+  two.devBaseUrl("DEV_ANTHROPIC_BASE_URL"); two.devBaseUrl("DEV_GITHUB_API_URL"); assert.equal(two.logs.length, 2);
 });
 
-test("supabaseUrlOk: https always; http only in CONTEXT=dev and only for loopback", () => {
-  assert.equal(supabaseUrlOk("https://abc.supabase.co", { CONTEXT: "production" }), true);
-  assert.equal(supabaseUrlOk("http://abc.supabase.co", { CONTEXT: "production" }), false);
-  assert.equal(supabaseUrlOk("http://127.0.0.1:54321", { CONTEXT: "production" }), false);
-  assert.equal(supabaseUrlOk("http://127.0.0.1:54321", { CONTEXT: "dev" }), true);
-  assert.equal(supabaseUrlOk("http://localhost:54321", { CONTEXT: "dev" }), true);
-  assert.equal(supabaseUrlOk("http://abc.supabase.co", { CONTEXT: "dev" }), false);
-  for (const v of [undefined, "", "abc.supabase.co", "ftp://abc.supabase.co"]) assert.equal(supabaseUrlOk(v, { CONTEXT: "dev" }), false, String(v));
+test("supabaseUrl: https anywhere; http only with CONTEXT=dev and an exact loopback host; no DEV_SUPABASE_URL; undefined otherwise", () => {
+  const u = (env) => dev(env).supabaseUrl();
+  assert.equal(u({ CONTEXT: "production", SUPABASE_URL: "https://abc.supabase.co" }), "https://abc.supabase.co");
+  assert.equal(u({ SUPABASE_URL: "https://abc.supabase.co/" }), "https://abc.supabase.co");
+  assert.equal(u({ CONTEXT: "dev", SUPABASE_URL: "http://127.0.0.1:54321" }), "http://127.0.0.1:54321");
+  assert.equal(u({ CONTEXT: "dev", SUPABASE_URL: "http://localhost:54321/" }), "http://localhost:54321");
+  for (const env of [{ CONTEXT: "production", SUPABASE_URL: "http://abc.supabase.co" }, { CONTEXT: "production", SUPABASE_URL: "http://127.0.0.1:54321" }, { SUPABASE_URL: "http://127.0.0.1:54321" },
+    { CONTEXT: "dev", SUPABASE_URL: "http://abc.supabase.co" }, { CONTEXT: "dev", SUPABASE_URL: "http://127.0.0.1@evil.example" }, { CONTEXT: "dev", SUPABASE_URL: "http://localhost.evil.example" },
+    { CONTEXT: "dev" }, { SUPABASE_URL: "" }, { SUPABASE_URL: "abc.supabase.co" }, { SUPABASE_URL: "ftp://abc.supabase.co" }, { SUPABASE_URL: "https://abc.supabase.co/rest/v1" },
+    { SUPABASE_URL: "https://user@abc.supabase.co" }, { CONTEXT: "dev", DEV_SUPABASE_URL: "http://127.0.0.1:54321" }]) assert.equal(u(env), undefined, JSON.stringify(env));
+  const d = dev({ CONTEXT: "production", SUPABASE_URL: "http://secret-host.example" });
+  d.supabaseUrl(); d.supabaseUrl(); assert.equal(d.logs.length, 1); assert.ok(!d.logs[0].includes("secret-host"));
 });
 
 // ---- A50 headers on every guard response -------------------------------------------------------------------------
@@ -115,4 +122,55 @@ test("no secret key, service_role key or JWT secret appears in netlify/lib/auth 
     for (const re of [/sb_secret_/, /service_role/i, /SUPABASE_SECRET_KEY/, /SERVICE_ROLE_KEY/, /JWT_SECRET/, /eyJ[A-Za-z0-9_-]{20,}/]) if (re.test(text)) hits.push(`${path.relative(ROOT, f)}: ${re}`);
   }
   assert.deepEqual(hits, []);
+});
+
+// ---- single-step isolation (each of these pins one guard step on its own; found by tests/auth/mutation-check.mjs) -------------------
+const NOW = 1_800_000_000, AD = "11111111-1111-4111-8111-111111111111", URL_ = "https://abc.supabase.co";
+function mini({ claims = {}, profile = { data: { role: "super_admin" }, error: null }, rpc = { data: true, error: null }, user = { data: { user: { id: AD } }, error: null }, env = {}, jwtOk = true } = {}) {
+  const counts = { clients: 0, getUser: 0 };
+  const createClient = () => { counts.clients += 1; return {
+    auth: { getClaims: async () => jwtOk ? { data: { claims: { iss: `${URL_}/auth/v1`, aud: "authenticated", role: "authenticated", sub: AD, exp: NOW + 600, aal: "aal2",
+      amr: [{ method: "password", timestamp: NOW - 100 }, { method: "totp", timestamp: NOW - 20 }], ...claims } }, error: null } : { data: null, error: { message: "bad" } },
+      getUser: async () => { counts.getUser += 1; return user; } },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => profile }) }) }), rpc: async () => rpc }; };
+  const g = createGuard({ env: { URL: "https://console.example", CONSOLE_ENABLED: "true", SUPABASE_URL: URL_, SUPABASE_PUBLISHABLE_KEY: "sb_publishable_x", CONSOLE_ADMIN_USER_IDS: AD, ...env }, createClient, now: () => NOW });
+  const call = (route, token = "tok-valid-0123456789") => route(new Request("https://console.example/api/console/x", { method: "GET", headers: token ? { authorization: `Bearer ${token}` } : {} }));
+  return { g, counts, call, ok: async () => new Response("ok") };
+}
+test("a token shorter than 10 characters is refused before any Supabase client exists", async () => {
+  const m = mini();
+  assert.equal((await m.call(m.g.requireUser(m.ok), "short123")).status, 401);
+  assert.equal(m.counts.clients, 0);
+});
+test("claims without a sub are 401, even with everything else valid", async () => {
+  const m = mini({ claims: { sub: undefined } });
+  assert.equal((await m.call(m.g.requireUser(m.ok))).status, 401);
+  assert.equal((await m.call(m.g.requireConsoleAdmin(m.ok))).status, 401);
+});
+test("a profile read that returns a role together with an error is still 403", async () => {
+  const m = mini({ profile: { data: { role: "super_admin" }, error: { message: "boom" } } });
+  assert.equal((await m.call(m.g.requireUser(m.ok))).status, 403);
+  assert.equal((await m.call(m.g.requireConsoleAdmin(m.ok))).status, 403);
+});
+test("A33: uppercase and padded UUIDs in CONSOLE_ADMIN_USER_IDS still match a lower-case sub", async () => {
+  const LETTERS = "abcdef01-2345-4678-89ab-cdef01234567";
+  const m = mini({ claims: { sub: LETTERS }, env: { CONSOLE_ADMIN_USER_IDS: `  ${LETTERS.toUpperCase()} , 22222222-2222-4222-8222-222222222222` } });
+  assert.equal((await m.call(m.g.requireConsoleAdmin(m.ok))).status, 200);
+});
+test("A24: the liveness RPC erroring (missing function, network) is 401, not a pass", async () => {
+  for (const rpc of [{ data: null, error: { message: "function does not exist" } }, { data: null, error: null }, { data: "true", error: null }, { data: false, error: null }]) {
+    const m = mini({ rpc });
+    assert.equal((await m.call(m.g.requireConsoleAdmin(m.ok))).status, 401, JSON.stringify(rpc));
+  }
+  assert.equal((await mini().call(mini().g.requireConsoleAdmin(async () => new Response("ok")))).status, 200);
+});
+test("A9: Approve calls getUser exactly once, refuses a failed getUser or another user's id; ordinary console requests never call it", async () => {
+  const m = mini();
+  assert.equal((await m.call(m.g.requireConsoleAdmin(m.ok, { approve: true }))).status, 200);
+  assert.equal(m.counts.getUser, 1);
+  const plain = mini(); await plain.call(plain.g.requireConsoleAdmin(plain.ok)); assert.equal(plain.counts.getUser, 0);
+  const failed = mini({ user: { data: null, error: { message: "session_not_found" } } });
+  assert.equal((await failed.call(failed.g.requireConsoleAdmin(failed.ok, { approve: true }))).status, 401);
+  const other = mini({ user: { data: { user: { id: "22222222-2222-4222-8222-222222222222" } }, error: null } });
+  assert.equal((await other.call(other.g.requireConsoleAdmin(other.ok, { approve: true }))).status, 401);
 });

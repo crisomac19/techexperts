@@ -114,13 +114,14 @@ export async function startAnthropicMock(opts = {}) {
     }
     if (url.pathname !== "/v1/messages" || req.method !== "POST") return apiErr(res, 404, "not_found_error", `mock: no route ${req.method} ${url.pathname}`);
 
-    const apiKey = req.headers["x-api-key"];
-    if (!apiKey) return apiErr(res, 401, "authentication_error", "x-api-key header is required");
+    // The real API takes x-api-key; SDK 1.17 sends the apiKey as "Authorization: Bearer" (both accepted).
+    const authScheme = req.headers["x-api-key"] ? "x-api-key" : /^Bearer\s+\S+/i.test(String(req.headers.authorization || "")) ? "bearer" : null;
+    if (!authScheme) return apiErr(res, 401, "authentication_error", "x-api-key header is required");
     const body = await readJson(req);
     requests.push({
       at: new Date().toISOString(), model: body.model, system: body.system ?? null, messages: body.messages, tools: body.tools ?? [],
       tool_choice: body.tool_choice ?? null, max_tokens: body.max_tokens, stream: body.stream === true,
-      headers: { hasApiKey: true, anthropicVersion: req.headers["anthropic-version"] ?? null },
+      headers: { hasApiKey: true, authScheme, anthropicVersion: req.headers["anthropic-version"] ?? null },
     });
     if (typeof body.model !== "string" || !body.model) return apiErr(res, 400, "invalid_request_error", "model: Field required");
     if (!Number.isInteger(body.max_tokens) || body.max_tokens < 1) return apiErr(res, 400, "invalid_request_error", "max_tokens: Field required");

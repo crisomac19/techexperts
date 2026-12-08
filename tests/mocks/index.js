@@ -1,2 +1,5 @@
 import "./totp.test.mjs";
 import "./supabase.test.mjs";
+import "./anthropic.test.mjs";
+import "./github.test.mjs";
+import "./static.test.mjs";

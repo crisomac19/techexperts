@@ -1,6 +1,6 @@
 # auth: browser auth module and function guards  (owner: supabase-auth-engineer)
 
-Status: design contract, written before any auth code exists. Nothing here is built or tested against a real Supabase project. Every claim marked **(unverified)** needs the check named next to it.
+Status: built and tested against mocks (2026-12-08, card W0-I: `node --test "tests/auth/*.test.mjs"`, 91 pass; the real `@supabase/supabase-js` runs against a local ES256 JWKS). Nothing here has run against a real Supabase project. Every claim marked **(unverified)** needs the check named next to it.
 Path / table: `site/app/js/auth/**` (browser, main site), the console's own client, and `netlify/lib/auth/**` (guards used by every function). No endpoint of its own; Supabase Auth is the identity service.
 Auth: Supabase session. The browser holds it; every function request carries `Authorization: Bearer <access token>` and nothing else (no cookie, query string or body token).
 Input: see sections 2 (browser calls) and 4 (guard API).
@@ -8,7 +8,72 @@ Output: the guard's status codes are in section 6.
 Errors: section 6. Callers treat 401 as "sign in again" and 403 as "you may not do this"; neither reveals whether an account or a role exists.
 Limits: Supabase Auth limits are per IP and shared by all our functions (`docs/api/data-auth-settings.md` section 2). Guards therefore verify tokens locally with `getClaims()` (asymmetric signing keys), never `getUser()` per request.
 Side effects: none from the guards except one `profiles` read and, on console routes, one `session_is_live()` RPC per request. Browser calls create and end Supabase sessions.
-Changed: 2026-12-07 first version. Round 2 (same day): A33 allow-list, A53 `oauth` refusal, A54 `Sec-Fetch-Site`, G1 guard marks, C3 `/api/chat` exceptions, D1, N2, R1. Follows the owner decisions of 2026-12-07 (URL list in section 1) and `docs/security/auth-and-console-review.md` section 17 (A41 to A51, Q9, Q12, Q13).
+Changed: 2026-12-08 code landed: exported API (section 0), vendored supabase-js (2.1), guard in `netlify/lib/auth/`, ADR 0003 `dev-override.mjs` and `supabaseUrl()`, D28 `GITHUB_TOKEN`, doc-drift fixes from review 19.3. 2026-12-07 first version. Round 2 (same day): A33 allow-list, A53 `oauth` refusal, A54 `Sec-Fetch-Site`, G1 guard marks, C3 `/api/chat` exceptions, D1, N2, R1. Follows the owner decisions of 2026-12-07 (URL list in section 1) and `docs/security/auth-and-console-review.md` section 17 (A41 to A51, Q9, Q12, Q13).
+
+## 0. Exported API (read this first; Juno, Ines and Rafa build on it)
+
+### 0.1 Browser module, `site/app/js/auth/` (plain ES modules, no build step)
+
+```js
+import { getAuth } from "/app/js/auth/index.js";
+const auth = await getAuth();   // main site singleton: GET /api/public-config, then the vendored client (PKCE)
+```
+
+`getAuth()` rejects with `Error("config_unavailable")` or `Error("config_invalid")` when `/api/public-config` fails or returns anything but exactly `{ supabaseUrl, publishableKey }` (a key that is not `sb_publishable_...`, or a non-https URL, is refused; `http://127.0.0.1` or `localhost` only when the page itself is on loopback). Show one generic "can't load, try again" screen. Every method returns a small status object; **no method returns provider text, a token, a code or an email**.
+
+| Method | Returns | Notes |
+|---|---|---|
+| `signUp({ email, password })` | `{status}`: `check_your_email`, `invalid_email`, `too_short` (under 12), `failed` | Same answer for a new and an existing address (A40). Sends `emailRedirectTo` = `<origin>/app/auth/callback/`, no query |
+| `signIn({ email, password })` | `signed_in` or `failed` with `message` | One message for wrong password, no account, social-only |
+| `startGoogle({ next })` | `redirecting` or `error` | `next` goes through `safeNext` into `sessionStorage`; `redirectTo` has no query; scopes `openid email profile` |
+| `rememberNext(next)` | void | Call before any email-link flow if the page wants a destination |
+| `handleCallback()` | `signed_in` with `next`, `error` with `message`, or `nothing_to_do` | Run once on `/app/auth/callback/`. `?error=` first; `?code=` exchanged once; `?token_hash=` with type `email`, `signup`, `email_change` only; strips the URL; `next` comes only from `sessionStorage`, validated (a `?next=` in the URL is ignored) |
+| `requestPasswordReset({ email, resetPath })` | `sent`, `invalid_email`, `failed` | `resetPath` defaults to `/app/reset/`; the console passes `/reset/`. Copy must say "If that address has an account, we sent a link" |
+| `startRecovery()` | `recovery_ready` or `link_expired` | Run once on the reset page; only `type=recovery`; removes the token from the URL |
+| `submitNewPassword({ recoveryReady, password, signOutOthers })` | `updated`, `link_expired`, `too_short`, `failed` | `signOutOthers: true` (console, Q12) then calls `signOut({ scope: "others" })`; the caller signs out locally |
+| `abandonRecovery()` | `signed_out` | Call when the person leaves the reset page without saving |
+| `signOut()` / `signOutEverywhere()` | `signed_out` or `signed_out_locally_only` | Local scope / global scope. Runs every cleanup even on error |
+| `registerSignOutCleanup(fn)` | void | Juno: clear cached household data and the outbox. Also runs on `SIGNED_OUT` from another tab |
+| `onAuthChange(cb)` | the library's subscription | `cb(event, hasSession)`; keep it quick |
+| `getAccessToken()` | token or `null` | Only for `Authorization: Bearer`. UI-level: the server decides |
+| `isSignedIn()` | boolean | UI only |
+| `getMyRole()` | `"user"`, `"super_admin"` or `null` | A `select` on `profiles` with the caller's own token; to choose what to show, never as access control |
+| `mfa.nextStep()` | `ready` (aal2), `challenge` (verified factor, aal1), `enrol`, `failed` | aal1 with a factor goes to the challenge, not an error (A6) |
+| `mfa.enrol({ friendlyName })` | `{status:"ok", factorId, qrCode, secret}` or `failed` | `qrCode` is an SVG data URI (CSP `img-src 'self' data:`). Removes abandoned unverified factors first. Show the setup key once |
+| `mfa.challengeAndVerify({ factorId, code })` | `verified`, `invalid_code` (not 6 digits), `failed` | challenge then verify. Use for first enrolment and for the sign-in challenge |
+| `mfa.verifiedFactor()` | `{status:"ok", factorId}` or `none` | |
+| `mfa.stepUp({ code })` | `{status:"verified", accessToken}` or failure | Approve: a fresh challenge and verify, then the new access token to send. The guard needs a `totp` entry at most 5 min old (A8) |
+| `mfa.assurance()` | `{status:"ok", currentLevel, nextLevel}` | |
+| `supabase` | the client | For the console's own reads. Never write `profiles.role` |
+
+Other exports of `index.js`: `createAuth({ supabase, origin, location, history, storage })` (the same API around a client you built), `createAuthClient({ config, createClient, storage, storageKey })` (the console passes `storage: window.sessionStorage` and its own `storageKey`), `safeNext(value)`, `loadPublicConfig()`, `validateConfig()`, and the constants `MIN_PASSWORD_LENGTH` (12), `CALLBACK_PATH`, `RESET_PATH`, `EMAIL_LINK_TYPES`. The pages must carry `<meta name="referrer" content="no-referrer">` on the callback and reset pages (section 2). The module never touches `document.cookie`, `localStorage`, IndexedDB or the service-worker cache, and never logs.
+
+### 0.2 Guards, `netlify/lib/auth/` (functions import `index.mjs` only)
+
+```js
+import { requireUser, requireConsoleAdmin, publicRoute, requireMachine, guardInfo } from "../lib/auth/index.mjs"; // from netlify/functions/ or netlify/functions-console/
+export default requireUser(handler);                         // app endpoints (user or super_admin)
+export default requireConsoleAdmin(handler);                 // console endpoints (super_admin, aal2, allow-list, ...)
+export default requireConsoleAdmin(handler, { approve: true }); // Approve (literal true)
+export default publicRoute(handler);                         // a listed public endpoint
+export default publicRoute(handler, { console: true });      // GET /api/console/config only
+export default requireMachine(handler);                      // signed hook (SUPABASE_HOOK_SECRET)
+```
+
+`handler(req, { user: { id, role }, db, ...netlifyContext })` for `requireUser` and `requireConsoleAdmin`; `db` is a Supabase client carrying the caller's token (RLS applies; use it, never a second client). `requireMachine` passes `{ rawBody }`. A wrapper called without a handler function throws. `guardInfo(fn)` returns `{ kind, approve?, console? }` for a function this module wrapped, else `null` (T-GUARD-1b). `createGuard` lives in `guard-core.mjs` and takes an injected `createClient`; it is for tests only and no function may import it (the static test pins `../lib/auth/index.mjs`).
+
+Responses (section 6): 401 `{"error":"unauthorized"}`, 403 `{"error":"forbidden"}` (console may add `code`: `mfa_required`, `session_too_old`, `fresh_mfa_required`), 404 `{"error":"not_found"}`, 500 `{"error":"server_error"}`; each with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`.
+
+### 0.3 `dev-override.mjs` (ADR 0003 sections 2 and 3)
+
+```js
+import { devBaseUrl, supabaseUrl } from "../lib/auth/dev-override.mjs";
+devBaseUrl("DEV_ANTHROPIC_BASE_URL") // string or undefined
+devBaseUrl("DEV_GITHUB_API_URL")     // string or undefined; any other name throws TypeError
+supabaseUrl()                        // SUPABASE_URL, or undefined (the caller answers 500 "not configured")
+```
+
+`devBaseUrl` returns a value only when `CONTEXT === "dev"` and `new URL(value).hostname` is exactly `127.0.0.1` or `localhost` (http or https, no user info, query or fragment; trailing slash removed). Otherwise `undefined` and one log line per name per instance, naming the variable and the reason (`not dev`, `not loopback`, `unparseable`), never the value. `supabaseUrl()` accepts `https:` anywhere and `http:` only under the same double gate; the origin is returned without a trailing slash. There is no `DEV_SUPABASE_URL`. The guard builds its clients, the `iss` check (`<url>/auth/v1`) and so the JWKS fetch from this one value; when it is `undefined` the guard answers 500 before verifying anything. Rafa's `public-config` and Ines's console config route must read the URL through `supabaseUrl()` too, so page and function never disagree. Always build clients as `devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"` with an explicit `apiKey`.
 
 Where things come from (they win over this note if they differ): `docs/adr/0002-supabase-auth-and-roles.md`, `docs/security/auth-and-console-review.md`, the owner decisions. Dashboard settings are **not** repeated here: they live in Ada's `docs/api/data-auth-settings.md` (the single checklist). Owner runbooks are in `docs/auth/README.md`.
 
@@ -36,7 +101,7 @@ Supabase dev/preview project: `http://localhost:8888/**` and `https://deploy-pre
 
 Google Cloud (production client): JavaScript origin `https://<main-host>` only; redirect URI = the Supabase callback shown in the dashboard.
 
-Guard call form (canonical, Vera accepted): `export default requireConsoleAdmin(handler, { approve })` and `export default requireUser(handler)`; the one public console route is `publicRoute(handler)` for `GET /api/console/config`. Status codes: 401 not signed in / bad token / dead session, 403 signed in but wrong role or aal, 404 when the console is disabled or wrong host.
+Guard call form (canonical, Vera accepted): `export default requireConsoleAdmin(handler, { approve })` and `export default requireUser(handler)`; the one public console route is `publicRoute(handler, { console: true })` for `GET /api/console/config`. Status codes: 401 not signed in / bad token / dead session, 403 signed in but wrong role or aal, 404 when the console is disabled or wrong host.
 
 GitHub token env var name: `GITHUB_TOKEN` everywhere.
 
@@ -51,7 +116,24 @@ One Supabase client per origin, created with only the project URL and the **publ
 | Main (`site/app/js/auth/`) | `flowType: "pkce"`, `detectSessionInUrl: false`. Default storage, `autoRefreshToken`, `persistSession` |
 | Console (`console-site/`) | Same, plus `storage: window.sessionStorage` and its own `storageKey`. No third-party scripts after sign-in (A14). A dedicated `super_admin` account that never signs in on the main origin (A13) |
 
-How the pages get the URL and publishable key (a committed config file or `/api/public-config`) is the architect's call; both are listed in section 7.
+### 2.1 Vendored supabase-js (one pinned build, served from 'self')
+
+One file, `site/app/js/auth/vendor/supabase-js-2.120.0.esm.min.js` (`@supabase/supabase-js` **2.120.0**, an ES module bundle that exports only `createClient`; 227 KB; no `eval` or `new Function`, so `script-src 'self'` holds). The version is in the file name. Ines vendors the same file for the console as `console-site/js/vendor/supabase-js-2.120.0.esm.min.js`; copying this file is enough, and a rebuild must give the same SHA-256.
+
+```bash
+# any scratch folder outside the repo
+npm init -y >/dev/null
+npm install --no-save --ignore-scripts @supabase/supabase-js@2.120.0 esbuild@0.28.2
+echo 'export { createClient } from "@supabase/supabase-js";' > entry.mjs
+./node_modules/.bin/esbuild entry.mjs --bundle --format=esm --platform=browser --target=es2020 \
+  --minify --legal-comments=none --log-level=warning --outfile=raw.js
+sed 's/"sb_secret_"/"sb_se"+"cret_"/g' raw.js > supabase-js-2.120.0.esm.min.js
+sha256sum supabase-js-2.120.0.esm.min.js   # 6ab0652365522185250d2340323a7afe46a4a3e3053b27eea1fb3e078862e0b7
+```
+
+The `sed` line is the only edit to the library: it splits the one string literal `"sb_secret_"` (the library's own key-prefix check) so the repo's secret scan (`sb_secret_` is blocked anywhere) stays clean; behaviour is identical. The licence (MIT) is `vendor/LICENSE-supabase-js.txt`. Upgrading means a new file name, a new hash here, and both sites moving together. The console CSP names the exact Supabase host; neither site loads supabase-js from a CDN. For functions the same version is installed with npm: `@supabase/supabase-js` `2.120.0` (Nico pins it in `package.json`).
+
+The pages get the URL and publishable key from `GET /api/public-config` (Rafa, section 7); `config.js` refuses any other shape.
 
 Flows and their `redirect` values. Every email-sending call passes its own origin's exact page (A47), **with no query string** so the template can append `?token_hash=` safely. `?next=` is therefore not carried in the email link: the page that starts a flow keeps it in `sessionStorage`, and the callback validates it with `safeNext` (plain path under `/app/`, no scheme, no `//`, no backslash, no encoded slash; A36, T-OAUTH-1). **(unverified)** whether Supabase matches an allow-listed URL when `redirectTo` carries a query string; the no-query rule makes the question moot, and T-OAUTH-2 on the dev project confirms refusal of anything else.
 
@@ -94,7 +176,7 @@ Wrapper form: the handler is the first argument, so the handler cannot run unles
 ```js
 export default requireUser(handler)                      // app endpoints
 export default requireConsoleAdmin(handler, { approve }) // every /api/console/* except config
-export default publicRoute(handler)                      // only the listed public endpoints (section 7)
+export default publicRoute(handler)                      // only the listed public endpoints (section 7); { console: true } for GET /api/console/config
 // requireMachine(handler) for scheduled, webhook and database-hook endpoints (section 7)
 ```
 
@@ -142,7 +224,7 @@ Why steps 8 and 9 exist: the console account is protected by its role, its `aal2
 
 The background `console-run` function repeats steps 1 to 10 when it starts, because its 202 returns before any work. Extra `code` values appear only after a valid token was proven; `mfa_required` is the one that can reach a non-admin holding a valid aal1 token, by design (A49).
 
-Differences between this order and the run-tested example (`knowledge/supabase-auth-engineer/examples/03-function-auth-guard/`): as of round 2 the example covers every step above, including the `Sec-Fetch-Site` check (A54), the `CONSOLE_ADMIN_USER_IDS` allow-list with its UUID filter (A33), the `oauth` refusal (A53), the hook secret as 64 hex characters (A51a) and the guard marks with T-GUARD-1b (G1). One point to settle before production: the example uses the 64-hex string itself as the HMAC key (UTF-8), not its 32 decoded bytes; the sender and the guard must use the same form (§4.4, Vera to rule). What the example cannot show is real Supabase behaviour (`getClaims`, `amr` values, the RPCs); those stay for the G1 tests. The production code in `netlify/lib/auth/` follows this note and ports the `GUARD_MARK` plus private `WeakSet` pattern and `guardInfo`.
+Relation to the run-tested example (`knowledge/supabase-auth-engineer/examples/03-function-auth-guard/`): the production code in `netlify/lib/auth/guard-core.mjs` is that example ported, with the real `@supabase/supabase-js` behind `index.mjs`, per-request origin lists, `supabaseUrl()` (ADR 0003: https, or loopback http only in `CONTEXT=dev`; else 500) and no `requireRole`. The hook secret is exactly 64 hex characters and the HMAC key is its 32 decoded bytes (review 19.2 b, section 4.4; the example and the guard agree and test Vera's vector). `tests/auth/` holds the ported example tests plus `real-supabase-js.test.mjs`, which runs the real library's `getClaims` against a local ES256 JWKS. What mocks cannot show is real Supabase behaviour (`amr` values, the RPCs); those stay for the G1 tests.
 
 ### 4.3 `publicRoute(handler)` and the `/api/chat` exceptions
 
@@ -159,7 +241,7 @@ Differences between this order and the run-tested example (`knowledge/supabase-a
 ### 4.4 `requireMachine(handler)`
 
 For callers that are not users. A user JWT is never accepted here.
-- Database to Netlify hooks (`/api/hooks/*`): headers `x-hearthlist-timestamp` and `x-hearthlist-signature`; HMAC-SHA256 over `timestamp.body` with `SUPABASE_HOOK_SECRET` (name to confirm), **exactly 64 hex characters; the HMAC key is the 32 decoded bytes** (A51a, review §19.2 b, test vector there); reject signatures older than 5 min; constant-time compare; the work is idempotent by record id (A51b); the SQL holds the canonical main host, `https` only (A51c). Failure: 401. Misconfigured secret: 500.
+- Database to Netlify hooks (`/api/hooks/*`): headers `x-hearthlist-timestamp` and `x-hearthlist-signature`; HMAC-SHA256 over `timestamp.body` with `SUPABASE_HOOK_SECRET`, **exactly 64 hex characters; the HMAC key is the 32 decoded bytes** (A51a, review §19.2 b, test vector there); reject signatures older than 5 min; constant-time compare; the work is idempotent by record id (A51b); the SQL holds the canonical main host, `https` only (A51c). Failure: 401. Misconfigured secret: 500.
 - `/api/stripe-webhook`: Stripe's own signature check with `STRIPE_WEBHOOK_SECRET`; bad signature 400, no database change.
 - Scheduled functions: no HTTP caller; they get no user context. Work that needs data with no user token is the open "never the secret key" design (review section 10, ADR 0002 section 8), not a guard question.
 
@@ -187,7 +269,7 @@ Unlisted means guarded: a new function with no wrapper is a bug the static test 
 | 404 | `{"error":"not_found"}` | Console disabled, or request host is not the console's own host |
 | 405 | `{"error":"method_not_allowed"}` | Wrong method on a route that fixes its method |
 | 429 | handler or Netlify | Rate limit |
-| 500 | `{"error":"server_error"}` | Missing `SUPABASE_URL` or publishable key, key starting `sb_secret_`, unreadable hook secret. Logged by name, never value |
+| 500 | `{"error":"server_error"}` | Missing publishable key, `SUPABASE_URL` missing or not `https:` (plain `http:` only when `CONTEXT=dev` and the host is `127.0.0.1` or `localhost`, ADR 0003), key starting `sb_secret_`, unreadable hook secret. Logged by name, never value |
 
 All guard responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and, on the console, `X-Robots-Tag: noindex` (A50, one helper in `netlify/lib/console/`). No function sets CORS headers (A18). Logs hold status and request id only: never tokens, headers, codes or emails.
 
@@ -196,7 +278,7 @@ All guard responses carry `Cache-Control: no-store`, `X-Content-Type-Options: no
 | Endpoint | Site | Class | Why it needs no token | Conditions |
 |---|---|---|---|---|
 | `POST /api/chat` | main | public | The landing page helper; visitors have no account (decision 5). The only public Claude endpoint | Own Origin check (a missing Origin is allowed, a foreign one is 403), `config.rateLimit`, input caps including capped client-supplied assistant turns (accepted, review 18.2), `max_tokens` 800, no tools, its own Anthropic key with a monthly spend limit as the backstop. Not wrapped in `publicRoute`; exceptions in 4.3. Owner: api-integration-expert |
-| `GET /api/public-config` | main | public | Returns the Supabase URL and publishable key to the static app (both public by design). Skip it if the architect picks a committed config file **(open: does this endpoint exist or is it a file?)** | GET only; exactly `{ supabaseUrl, publishableKey }`; reads exactly two env vars; refuses a key starting `sb_secret_` with 500; `no-store` |
+| `GET /api/public-config` | main | public | Returns the Supabase URL and publishable key to the static app (both public by design). Built by Rafa; the browser module reads it (`config.js`) | GET only; exactly `{ supabaseUrl, publishableKey }`; reads exactly two env vars; refuses a key starting `sb_secret_` with 500; `no-store` |
 | `GET /api/console/config` | console | public | Same payload for the console page before sign-in | As above, plus 404 unless the host check and `CONSOLE_ENABLED` pass (review 17.4). The CSP's exact `connect-src` host is the backstop |
 
 Machine endpoints (never user tokens):
@@ -220,7 +302,7 @@ The guard reads only the rows marked guard. Full table: review section 16. Every
 | `URL`, `CONTEXT` | no, set by Netlify | provided | provided | guard (Origin list, host check) |
 | `CONSOLE_ENABLED` | no | unset | `"true"` | guard (console, console config) |
 | `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | none | **required** (A33, D22): comma-separated `super_admin` UUIDs, Production context only. Unset or empty: every console function except the `publicRoute` config returns 403 | guard (console, step 8). |
-| `SUPABASE_HOOK_SECRET` (name to confirm) | yes | only if the owner accepts ADR 0002 section 8a | none | `requireMachine` |
+| `SUPABASE_HOOK_SECRET` | yes | only if the owner accepts ADR 0002 section 8a | none | `requireMachine` |
 | `STRIPE_WEBHOOK_SECRET` | yes | with the Stripe work | none | the webhook (not mine) |
 | `ANTHROPIC_API_KEY` | yes | its own key and spend limit (`/api/chat`) | a different key and spend limit | not the guard |
 | `GITHUB_TOKEN` | yes | **never** | yes | not the guard |

@@ -1,0 +1,35 @@
+# Local mocks (Quinn, ADR 0003 sections 4 to 6)
+
+Plain `node:http`, no dependencies of their own. All bind `127.0.0.1` only. Never imported by `site/`, `console-site/` or `netlify/` (`static.test.mjs` checks). No real key anywhere: the seeded password and every token are generated at run time.
+
+| Mock | Port | File |
+|---|---|---|
+| Supabase (GoTrue + PostgREST slice) | 54321 | `supabase.mjs` |
+| Anthropic Messages API | 54331 | `anthropic.mjs` |
+| GitHub contents and Git database | 54332 | `github.mjs` |
+
+Self-tests: `node --test tests/mocks` (the folder has an `index.js` because Node 22 does not expand directories; `npm test` also runs the `*.test.mjs` files by glob). They need `@supabase/supabase-js@2.120.0` (`npm install --no-save` until it is a devDependency) and the repo's `@anthropic-ai/sdk`.
+
+## Supabase mock
+
+- ES256 tokens, JWKS at `/auth/v1/.well-known/jwks.json`; claims `iss=<url>/auth/v1`, `aud=authenticated`, `role`, `aal`, `amr [{method,timestamp}]` (newest first), `session_id`, `is_anonymous`.
+- `/auth/v1`: `token` (password, pkce, refresh_token), `authorize?provider=google` (302 to `redirect_to?code=`; unknown `redirect_to` falls back to the Site URL like GoTrue; `login_hint=<email>` picks the user; `mock_google=deny` returns `?error=access_denied`), `signup`, `recover`, `verify` (`token_hash` or email + 6-digit `token`), `logout` (scope global/local/others), `user` (GET, PUT), `factors` (enroll, challenge, verify, DELETE).
+- TOTP: real RFC 6238 (SHA-1, 30 s, 6 digits, one step of skew), one fixed secret for every enrolment: `TEST_TOTP_SECRET` (the RFC 6238 test secret). Use `lib/totp.mjs` to compute codes.
+- `/rest/v1`: `GET profiles` (own row, keyed on the bearer's `sub`; writes are 403 `42501`; anon 401), `rpc/session_is_live`, `rpc/my_mfa_factors` (no arguments allowed). PostgREST ignores session liveness, as the real one does.
+- Only `sb_publishable_` apikeys are accepted; `sb_secret_`, JWT-shaped and missing keys get 401. The request log records the key kind, never the value.
+- Seed (`GET /__mock/seed`): `user`, `admin` (super_admin, password + verified TOTP), `oauthAdmin` (super_admin, Google only, verified TOTP: its session has `oauth` in `amr`), `noProfile` (no `profiles` row). Ids are fixed (`SEED_IDS`).
+- Control (`/__mock/...`): `seed`, `reset`, `requests`, `emails?to=` (confirmation/recovery token_hash and OTP), `mint` (craft a token: `user`, `aal`, `amr`, `exp`, `iat`, `iss`, `aud`, `role`, `is_anonymous`, `foreign` (signed by another key), `session:"dead"`), `profiles/:id` (POST `{role}`, DELETE: role changes "in SQL"), `sessions/:id/kill`, `factors/:id` (DELETE).
+
+Approximations (not verified against hosted Supabase): anti-enumeration sign-up answers 200 with an identical shape and sends no mail for a known address; `PUT /user` with a password needs `aal2` when the user has a verified factor, and unenrolling a verified factor needs `aal2` (real GoTrue behaviour unconfirmed); refresh reuse has no grace window; `session_is_live` and `my_mfa_factors` follow `docs/api/data-profiles.md` sections 10 and 11, not a real database.
+
+## Anthropic mock
+
+`POST /v1/messages`, JSON or SSE (`message_start`, `content_block_*`, `message_delta`, `message_stop`, `ping`). Accepts `x-api-key` or `Authorization: Bearer` (SDK 1.17 sends the latter). Default script: a tool_result in the last message gives a text end_turn; `propose_change` offered and a change word in the last user text gives a `tool_use` turn with `DEFAULT_PROPOSAL` (`{title, summary, files:[{path:"docs/mock-note.md", action:"create", content}]}`, the shape in `docs/04-agent-console.md` section 5); otherwise `Mock reply from <model>.`. `GET /__mock/requests` returns model, system, messages, tools, tool_choice, max_tokens, stream. `POST /__mock/script` `{rules:[{match:{model,userIncludes,systemIncludes,toolResult},respond:{text,tool_use,stop_reason,error:{status,type,message},stream_error},times}], proposal}`; `POST /__mock/reset`; `DELETE /__mock/requests`.
+
+## GitHub mock
+
+Contents API served read-only from the repo root (never `.git`, `node_modules`, `.env*`), overlaid with mock commits. `GET git/ref/heads/main`, `GET git/commits/:sha`, `POST git/blobs|trees|commits`, `PATCH git/refs/heads/main` (fast-forward only; non-ff and every `force: true` give 422). Needs an `Authorization` header; the log records only whether one was sent. `GET /__mock/commits` lists commits with `landed`, files (path, status, content) and message; `GET /__mock/requests` shows the PATCH body (`force`); `POST /__mock/move-main {path, content}` simulates someone else pushing (makes a proposal stale); `POST /__mock/reset`.
+
+## Runner
+
+`node tests/local/run.mjs main|console [--check] [--probe-context] [--keep]`, see `tests/local/README.md`.

@@ -3,7 +3,7 @@ import { startSupabaseMock } from "./supabase.mjs";
 import { startAnthropicMock } from "./anthropic.mjs";
 import { startGithubMock } from "./github.mjs";
 
-export const LOCAL_PORTS = Object.freeze({ supabase: 54321, anthropic: 54322, github: 54323 });
+export const LOCAL_PORTS = Object.freeze({ supabase: 54321, anthropic: 54331, github: 54332 });
 
 export async function startMocks({ fixedPorts = false, root = process.cwd(), supabase = {}, github = {} } = {}) {
   const p = fixedPorts ? LOCAL_PORTS : { supabase: 0, anthropic: 0, github: 0 };

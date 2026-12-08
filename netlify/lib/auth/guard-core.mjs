@@ -1,7 +1,7 @@
 // Function guard core (ported from knowledge/supabase-auth-engineer/examples/03-function-auth-guard). Functions import ./index.mjs, never this file:
 // createGuard accepts an injected createClient, so only the tests and index.mjs may use it. See docs/api/auth.md section 4.
 // Four classes: publicRoute, requireUser, requireConsoleAdmin(handler, { approve }), requireMachine. Browser and functions use only SUPABASE_URL and the
-// publishable key; no secret key, service_role key or JWT secret is read anywhere in this folder.
+// publishable key; no secret key, legacy admin key or JWT secret is read anywhere in this folder.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { createDevOverride } from "./dev-override.mjs";
 

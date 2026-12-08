@@ -243,7 +243,7 @@ test("browser folder: no profiles writes, no cookie or localStorage, no console 
   assert.ok(files.length >= 6);
   for (const n of files) {
     const text = await readFile(path.join(dir, n), "utf8");
-    for (const [re, why] of [[/\.(update|insert|upsert|delete)\s*\(/, "a write call (the role is never written from the browser)"], [/document\.cookie|localStorage|indexedDB|caches\./, "token storage outside the library"],
+    for (const [re, why] of [[/\.from\([^)]*\)\s*\.(update|insert|upsert|delete)\b|\.rpc\s*\(/, "a profiles write or an RPC (the role is never written from the browser)"], [/document\.cookie|localStorage|indexedDB|caches\./, "token storage outside the library"],
       [/console\.\w+/, "console output"], [/innerHTML|outerHTML|insertAdjacentHTML|document\.write/, "HTML injection"], [/user_metadata|app_metadata/, "role from metadata"]]) assert.ok(!re.test(text), `${n}: ${why}`);
   }
 });
