@@ -112,3 +112,59 @@ export async function sha256Hex(text) {
   const buf = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+// ---------- Approve gate (Vera P2-13, flow 7.2) ----------
+// A folded part is a big-file fold, a "Show the rest" on a new or deleted file, or an unchanged-lines fold.
+// The count is known before anything is opened (a big file's inner folds count from the start), so it only goes down.
+
+/** How many folded parts this file has in total. A small file with no folds has 0 (it counts as opened). */
+export function foldCount(view) {
+  let n = view.big ? 1 : 0;
+  if (view.kind === "changed") n += foldUnchanged(view.lines).filter((item) => item.fold).length;
+  else if (view.lines.length > NEW_FILE_SHOWN) n += 1;
+  return n;
+}
+
+/** Tracks closed parts. open(key) counts each key once, so a double click can't skip a part. */
+export function createGate(total) {
+  const opened = new Set();
+  return {
+    total,
+    open(key) { if (opened.size < total) opened.add(key); return this.left(); },
+    left: () => Math.max(0, total - opened.size),
+  };
+}
+
+/** The caption slot above Approve and Reject. */
+export function gateCaption(left, nFiles) {
+  if (left === null) return "Checking the diff…";
+  if (left > 0) return `Open all folded parts to approve. ${left} left.`;
+  return nFiles === 1 ? "1 file goes to main when you approve." : `${nFiles} files go to main when you approve.`;
+}
+
+// ---------- Hidden characters (Vera P2-14, flow 7.2) ----------
+// Zero-width, control, direction-changing, line-separator and tag characters. Tab is ordinary text.
+// Tags (U+E0000 to U+E007F) can carry invisible ASCII, so they are marked too.
+export const HIDDEN_CHAR_RE = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\uFFF9-\uFFFB\u{E0000}-\u{E007F}]/u;
+const HIDDEN_ALL = new RegExp(HIDDEN_CHAR_RE.source, "gu");
+
+/** "U+202E": capitals, at least 4 hex digits. */
+export const codePointLabel = (ch) => `U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}`;
+
+export const hasHidden = (text) => HIDDEN_CHAR_RE.test(String(text ?? ""));
+
+/** Split a line for display: [{ text } | { hidden: "U+202E" }]. The hidden characters are left out of every text part. */
+export function splitHidden(text) {
+  const s = String(text ?? ""), out = [];
+  let last = 0;
+  for (const m of s.matchAll(HIDDEN_ALL)) {
+    if (m.index > last) out.push({ text: s.slice(last, m.index) });
+    out.push({ hidden: codePointLabel(m[0]) });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push({ text: s.slice(last) });
+  return out;
+}
+
+/** Lines in this file's diff (folded ones included) that contain a hidden character. */
+export const hiddenLineCount = (view) => view.lines.filter((l) => hasHidden(l.text)).length;

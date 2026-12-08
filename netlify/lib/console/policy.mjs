@@ -207,7 +207,7 @@ const SITE_FORBIDDEN = [
 export function contentReason(lowerPath, content) {
   if (!isPlainText(content)) return "only plain UTF-8 text files can be proposed";
   const hidden = hiddenCharReason(content, "new content");
-
+  if (hidden) return hidden;
   const secret = findSecret(content);
   if (secret) return `the new content looks like it contains a secret (${secret})`;
   if (under(lowerPath, "site")) {

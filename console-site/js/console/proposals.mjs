@@ -3,7 +3,7 @@
 // P2 parses the stored canonical text, draws the diff from that parsed object only, and hashes the same string. It never
 // re-fetches between drawing and hashing; Approve sends that hash.
 import { h, clear, icon, spinner, disclosure, focusTitle, uid, plural, timeText, vh } from "./dom.mjs";
-import { parseCanonical, fileView, foldUnchanged, sha256Hex, NEW_FILE_SHOWN } from "./diff.mjs";
+import { parseCanonical, fileView, foldUnchanged, sha256Hex, NEW_FILE_SHOWN, foldCount, createGate, gateCaption, splitHidden, hiddenLineCount } from "./diff.mjs";
 import { agentByName, personaOf } from "./agents.mjs";
 import { sheet } from "./sheet.mjs";
 import { codeField, readCode, busy, isBusy } from "./forms.mjs";
@@ -109,20 +109,24 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   const nFiles = views.length;
   const statusLive = h("p.visually-hidden", { role: "status", "aria-live": "polite" });
   const resultSlot = h("div");
-  const unopened = h("p.unopened", { hidden: true });
-  const opened = new Set(views.filter((v) => !v.big).map((v) => v.path));
 
+  // Approve waits until every folded part is open (Vera P2-13, flow 7.2). Reject is never gated.
+  const gate = createGate(views.reduce((n, v) => n + foldCount(v), 0));
+  const captionId = uid("decision-caption");
+  const caption = h("p.decision__caption", { id: captionId }, gateCaption(null, nFiles)); // "Checking the diff…" until drawn
   const rejectBtn = h("button.btn.btn--secondary", { type: "button" }, "Reject");
-  const approveBtn = h("button.btn.btn--primary", { type: "button" }, "Approve");
+  const approveBtn = h("button.btn.btn--primary", { type: "button", "aria-disabled": "true", "aria-describedby": captionId }, "Approve");
+  const openNextBtn = h("button.link.link--block", { type: "button", hidden: true }, "Open next");
   const decision = h("div.decision.decision--bar", { id: uid("decision") },
-    h("p.decision__caption", nFiles === 1 ? "1 file goes to main when you approve." : `${nFiles} files go to main when you approve.`),
+    caption,
     h("dl.decision__summary", h("div", h("dt", "Files"), h("dd", String(nFiles))), h("div", h("dt", "Added"), h("dd", String(added))), h("div", h("dt", "Removed"), h("dd", String(removed)))),
     h("div.decision__actions", rejectBtn, approveBtn),
-    unopened);
+    openNextBtn);
   // A link, not a button, so "Approve" alone names one button on the page. It never changes the hash route.
   const jump = h("a.skip-link", { href: `#/proposals/${encodeURIComponent(id)}`, onclick: (e) => { e.preventDefault(); rejectBtn.focus(); } }, "Jump to Approve and Reject");
 
-  const filesEl = h("div", views.map((v) => fileSection(v, () => { opened.add(v.path); updateUnopened(); })));
+  const onFoldOpened = (key) => { gate.open(key); updateGate(); };
+  const filesEl = h("div", views.map((v, i) => fileSection(v, i, onFoldOpened)));
   const review = h("div.review",
     h("div.review__main",
       h("div.page-head",
@@ -138,16 +142,32 @@ function drawReview(ctx, { id, proposal, hash, record }) {
       filesEl),
     h("aside.review__aside", { "aria-label": "Decision" }, decision));
   main.append(review, statusLive);
+  updateGate(true); // the diff is drawn: the count is known
   focusTitle(`Proposal: ${proposal.title.slice(0, 60)}`, main);
 
-  function updateUnopened() {
-    const left = views.filter((v) => !opened.has(v.path));
-    clear(unopened);
-    unopened.hidden = left.length === 0;
-    if (left.length) unopened.append(`${plural(left.length, "file")} ${left.length === 1 ? "hasn't" : "haven't"} been opened: ${left.map((v) => v.path).join(", ")}. `,
-      h("button.link", { type: "button", onclick: () => filesEl.querySelector(`[data-path="${CSS.escape(left[0].path)}"] .diff__fold`)?.click() }, "Open it"));
+  // Polite "{n} left." at most once a second; the last value wins. "Everything is open" is said once.
+  let lastSaid = 0, sayTimer = 0, doneSaid = false;
+  function sayLeft(text) {
+    clearTimeout(sayTimer);
+    const wait = Math.max(0, lastSaid + 1000 - Date.now());
+    sayTimer = setTimeout(() => { lastSaid = Date.now(); announce(text); }, wait);
   }
-  updateUnopened();
+  function updateGate(initial = false) {
+    const left = gate.left();
+    caption.textContent = gateCaption(left, nFiles);
+    openNextBtn.hidden = left === 0;
+    if (left > 0) approveBtn.setAttribute("aria-disabled", "true"); else approveBtn.removeAttribute("aria-disabled");
+    if (initial) return;
+    if (left > 0) sayLeft(`${left} left.`);
+    else if (!doneSaid) { doneSaid = true; sayLeft("Everything is open. You can approve."); }
+  }
+  // Open next: the first closed part in page order; focus goes to its first line.
+  openNextBtn.addEventListener("click", () => {
+    const b = filesEl.querySelector(".diff__fold");
+    if (!b) return;
+    const first = openFold(b);
+    if (first) { first.setAttribute("tabindex", "-1"); first.focus(); }
+  });
 
   // Status panels replace the bar (7.5 to 7.7). The diff stays readable.
   const announce = (t) => { statusLive.textContent = ""; setTimeout(() => { statusLive.textContent = t; }, 60); };
@@ -172,7 +192,7 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   }
   function statusPanel(status, rec = {}) {
     if (status === "approved") return approvedPanel(rec.commitSha, rec.repo);
-    if (status === "rejected") return panel("neutral", "Rejected", [`Rejected. ${persona} can send a new version.`], [], "xCircle");
+    if (status === "rejected") return panel("neutral", "Rejected", [`${persona} can send a new version.`], [], "xCircle");
     if (status === "stale") return panel("warning", "Out of date", [`The site changed since this was proposed. Nothing was committed. Ask ${persona} to redo it.`], [backToChat()], "arrowPath");
     if (status === "expired") return panel("neutral", "Expired", [`This proposal expired after 24 hours. Ask ${persona} to send it again.`], [backToChat()], "archiveBox");
     if (status === "failed") return panel("error", "Couldn't commit", ["Nothing was committed.", rec.reason ? String(rec.reason) : null].filter(Boolean), [back("Back to Proposals", "#/proposals")], "warning");
@@ -197,7 +217,11 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   });
 
   // ---------- Approve: C5 ----------
-  approveBtn.addEventListener("click", () => openApprove());
+  approveBtn.addEventListener("click", () => {
+    // aria-disabled, not disabled, so it stays focusable with its reason; a tap or Enter while gated goes to Open next
+    if (approveBtn.getAttribute("aria-disabled") === "true") { if (!openNextBtn.hidden) openNextBtn.focus(); return; }
+    openApprove();
+  });
   function openApprove() {
     const tid = uid("c5-title"), bid = uid("c5-body");
     const code = codeField(uid("c5-code"));
@@ -281,39 +305,68 @@ function drawReview(ctx, { id, proposal, hash, record }) {
   }
 }
 
-function fileSection(v, onOpen) {
+// Every fold button carries an opener; openFold() runs it (from a click or from Open next) and returns the first new line.
+const OPENERS = new WeakMap();
+function openFold(b) { const fn = OPENERS.get(b); return fn ? fn() : null; }
+function foldBtn(label, key, reveal, onFoldOpened) {
+  const b = h("button.diff__fold", { type: "button" }, label);
+  let done = false;
+  OPENERS.set(b, () => {
+    if (done) return null;
+    done = true;
+    const nodes = reveal();
+    b.replaceWith(...nodes);
+    onFoldOpened(key);
+    return nodes.find((n) => n instanceof Element && n.matches(".diff__line")) ?? nodes.find((n) => n instanceof Element) ?? null;
+  });
+  b.addEventListener("click", () => {
+    const first = openFold(b);
+    if (first) { first.setAttribute("tabindex", "-1"); first.focus(); } // the button is gone: keep focus in the diff
+  });
+  return b;
+}
+
+function fileSection(v, index, onFoldOpened) {
   const badge = { new: ["badge--new", "New file"], changed: ["badge--changed", "Changed"], deleted: ["badge--deleted", "Deleted"] }[v.kind];
   const counts = v.kind === "new" ? `${v.added} added` : v.kind === "deleted" ? `${v.removed} removed` : `${v.added} added, ${v.removed} removed`;
+  const hiddenLines = hiddenLineCount(v);
   const notOpened = h("span.chip.chip--neutral", "Not opened yet");
   const diff = h("div.diff");
   const meta = h("div.diff-file__meta", h(`span.badge.${badge[0]}`, badge[1]), h("span", counts), v.big ? notOpened : null);
-  const section = h("section.diff-file", { "data-path": v.path }, h("h3.diff-file__path.mono", v.path), meta, diff);
-  const draw = () => {
-    clear(diff);
+  const hiddenNote = hiddenLines > 0
+    ? h("p.diff-file__meta", icon("warning"), hiddenLines === 1 ? "1 line has hidden characters." : `${hiddenLines} lines have hidden characters.`)
+    : null;
+  const section = h("section.diff-file", { "data-path": v.path }, h("h3.diff-file__path.mono", v.path), meta, hiddenNote, diff);
+  let n = 0;
+  const key = () => `${index}:${n++}`;
+  const body = () => {
+    const out = [];
     if (v.kind === "changed") {
-      for (const item of foldUnchanged(v.lines)) diff.append(item.fold ? foldButton(item.fold) : line(item));
-    } else {
-      v.lines.slice(0, NEW_FILE_SHOWN).forEach((l) => diff.append(line(l)));
-      const rest = v.lines.slice(NEW_FILE_SHOWN);
-      if (rest.length) {
-        const b = h("button.diff__fold", { type: "button" }, `Show the rest (${rest.length} more lines)`);
-        b.addEventListener("click", () => { const frag = document.createDocumentFragment(); rest.forEach((l) => frag.append(line(l))); b.replaceWith(frag); });
-        diff.append(b);
+      for (const item of foldUnchanged(v.lines)) {
+        if (!item.fold) { out.push(line(item)); continue; }
+        const lines = item.fold;
+        out.push(foldBtn(`Show ${plural(lines.length, "unchanged line")}`, key(), () => lines.map(line), onFoldOpened));
       }
+    } else {
+      v.lines.slice(0, NEW_FILE_SHOWN).forEach((l) => out.push(line(l)));
+      const rest = v.lines.slice(NEW_FILE_SHOWN);
+      if (rest.length) out.push(foldBtn(`Show the rest (${rest.length} more lines)`, key(), () => rest.map(line), onFoldOpened));
     }
+    return out;
   };
   if (v.big) {
-    const b = h("button.diff__fold", { type: "button" }, `${v.added + v.removed} changed lines. Show the changes.`);
-    b.addEventListener("click", () => { notOpened.remove(); draw(); onOpen(); diff.querySelector(".diff__line, .diff__fold")?.setAttribute("tabindex", "-1"); });
-    diff.append(h("p.diff__fold-note", "This file has many changes, so it starts folded."), b);
-  } else draw();
+    const note = h("p.diff__fold-note", "This file has many changes, so it starts folded.");
+    const b = foldBtn(`${v.added + v.removed} changed lines. Show the changes.`, key(), () => { notOpened.remove(); note.remove(); return body(); }, onFoldOpened);
+    diff.append(note, b);
+  } else diff.append(...body());
   return section;
 }
 
-function foldButton(lines) {
-  const b = h("button.diff__fold", { type: "button" }, `Show ${plural(lines.length, "unchanged line")}`);
-  b.addEventListener("click", () => { const frag = document.createDocumentFragment(); lines.forEach((l) => frag.append(line(l))); b.replaceWith(frag); });
-  return b;
+// Hidden and direction-changing characters become a visible chip in place (Vera P2-14). The stored text is not touched.
+function lineText(text) {
+  return splitHidden(text).map((part) => (part.hidden
+    ? h("span.chip.chip--pending.hidden-char", icon("warning"), `Hidden character ${part.hidden}`)
+    : document.createTextNode(part.text)));
 }
 
 function line(l) {
@@ -321,5 +374,5 @@ function line(l) {
   return h(`div.diff__line${kind}`,
     h("span.diff__ln", { "aria-hidden": "true" }, l.newNo ?? ""),
     h("span.diff__mark", { "aria-hidden": "true" }, l.op === " " ? " " : l.op),
-    h("span.diff__text", l.op === "+" ? vh("Added: ") : l.op === "-" ? vh("Removed: ") : null, l.text));
+    h("span.diff__text", l.op === "+" ? vh("Added: ") : l.op === "-" ? vh("Removed: ") : null, lineText(l.text)));
 }
