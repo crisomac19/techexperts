@@ -208,9 +208,12 @@ test("chat hands off near the time limit: state saved for this user only, then t
   assert.equal((await handleJob(req(`/api/console/jobs/${jobId}`), { user: other }, deps)).status, 404);
   // Idempotent: the same jobId never runs twice (a Netlify retry writes nothing new once finished).
   const n = claude.requests().length;
-  const again = await handleRun(req("/api/console/run", { method: "POST", body: { jobId, resumeFrom: hand.resumeFrom } }), { user: ADMIN }, deps);
+  const again = await handleRun(req("/api/console/run", { method: "POST", body: { jobId, agent: "orchestrator", messages: [{ role: "user", content: "x" }] } }), { user: ADMIN }, deps);
   assert.equal(again.status, 409);
   assert.equal(claude.requests().length, n);
+  // P2-8: the resume state was deleted once the resumed run finished; resuming it again is 404.
+  assert.equal(await deps.stores.jobs.get(`${hand.resumeFrom}/state`), null);
+  assert.equal((await handleRun(req("/api/console/run", { method: "POST", body: { jobId: "99999999-9999-4999-8999-999999999999", resumeFrom: hand.resumeFrom } }), { user: ADMIN }, deps)).status, 404);
 });
 
 test("a fresh background run makes a proposal and reports it as an event; an interrupted retry writes error interrupted", async () => {
@@ -224,7 +227,8 @@ test("a fresh background run makes a proposal and reports it as an event; an int
 
   // Simulate a crashed first attempt: start exists, no terminal event.
   const crashed = "77777777-7777-4777-8777-777777777777";
-  await deps.stores.jobs.set(`${crashed}/0000`, JSON.stringify({ seq: 0, type: "start", data: { owner: ADMIN.id, agent: "orchestrator" }, at: "x" }), { onlyIfNew: true });
+  const threeMinAgo = new Date(deps.nowMs() - 3 * 60_000).toISOString();
+  await deps.stores.jobs.set(`${crashed}/0000`, JSON.stringify({ seq: 0, type: "start", data: { owner: ADMIN.id, agent: "orchestrator" }, at: threeMinAgo }), { onlyIfNew: true });
   const r = await handleRun(req("/api/console/run", { method: "POST", body: { jobId: crashed, agent: "orchestrator", messages: [{ role: "user", content: "x" }] } }), { user: ADMIN }, deps);
   assert.equal(r.status, 409);
   const ev = await (await handleJob(req(`/api/console/jobs/${crashed}`), { user: ADMIN }, deps)).json();

@@ -161,7 +161,7 @@ test.describe("sign up", () => {
     await page.getByLabel("Email").fill("new@hearthlist.test");
     await page.getByLabel("Password", { exact: true }).fill("short");
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText(AUTH.tooShort)).toBeVisible();
+    await expect(page.getByText(AUTH.tooShort, { exact: true })).toBeVisible();
     expect((await emailsFor("new@hearthlist.test")).length).toBe(0);
   });
 
@@ -189,7 +189,47 @@ test.describe("sign up", () => {
     await fillLogin(page, "new@hearthlist.test", "a-long-enough-pass");
     await page.getByRole("button", { name: "Log in" }).click();
     await expect(page.getByText(/Your email isn't confirmed yet/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Resend email" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Send it again" })).toBeVisible();
+  });
+
+  test("Send it again is on the log in page before any failed attempt, needs only an email, and answers the same for every address", async ({ page }) => {
+    await page.goto("/app/signup/");
+    await page.getByLabel("Email").fill("new@hearthlist.test");
+    await page.getByLabel("Password", { exact: true }).fill("a-long-enough-pass");
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(h1(page)).toHaveText(AUTH.checkEmail);
+    await page.goto("/app/login/");
+    const resend = page.getByRole("button", { name: "Send it again" });
+    await expect(resend).toBeVisible();
+    await resend.click(); // no email yet: a field error, no request
+    await expect(page.getByText(/Enter your email/i).first()).toBeVisible();
+    const sent = ["new@hearthlist.test", "nobody@hearthlist.test", seed().users.user.email];
+    const said = [];
+    for (const email of sent) {
+      await page.getByLabel("Email").fill(email);
+      await resend.click();
+      const status = page.locator("#resend-status");
+      await expect(status).not.toHaveText("");
+      said.push(await status.innerText());
+    }
+    expect(new Set(said).size).toBe(1); // T-ENUM-1: one answer for unconfirmed, unknown and confirmed
+    expect(said[0]).toMatch(/new link is on its way/);
+    expect((await emailsFor("new@hearthlist.test")).length).toBe(2); // sign-up mail and the resend
+    expect((await emailsFor("nobody@hearthlist.test")).length).toBe(0);
+    expect((await emailsFor(seed().users.user.email)).length).toBe(0); // already confirmed: nothing to resend
+    await expect(page.locator("#resend-status")).toHaveAttribute("aria-live", "polite");
+  });
+
+  test("the sign-up page does not keep the typed password after Check your email (no password in the page or storage)", async ({ page }) => {
+    await page.goto("/app/signup/");
+    const pw = "a-long-enough-pass";
+    await page.getByLabel("Email").fill("new@hearthlist.test");
+    await page.getByLabel("Password", { exact: true }).fill(pw);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(h1(page)).toHaveText(AUTH.checkEmail);
+    expect(await page.content()).not.toContain(pw);
+    expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(pw);
+    expect(await page.locator("input").evaluateAll((els) => els.map((e) => e.value))).not.toContain(pw);
   });
 
   test("the confirmation link (token_hash, type=email) confirms in a fresh browser context, then log in works", async ({ page, browser }) => {
@@ -204,6 +244,10 @@ test.describe("sign up", () => {
     await p2.goto(`/app/auth/callback/?token_hash=${mail.token_hash}&type=email`);
     await expect(p2.getByRole("heading", { level: 1 })).not.toHaveText(AUTH.expiredLink);
     expect(p2.url()).not.toContain(mail.token_hash); // stripped from the address bar
+    await expect(p2.getByRole("heading", { level: 1 })).toHaveText(SHELL.homeH1); // confirmed and signed in
+    await expect(p2.getByText("Email confirmed.")).toBeVisible(); // one-shot flash toast
+    await p2.reload();
+    await expect(p2.getByText("Email confirmed.")).toHaveCount(0); // shown once only
     await other.close();
     await logIn(page, "user"); // sanity: the seeded user still works
     await expect(h1(page)).toHaveText(SHELL.homeH1);
@@ -280,10 +324,12 @@ test.describe("forgot and reset (token_hash link)", () => {
     await page.goto(`/app/reset/?token_hash=${mail.token_hash}&type=recovery`);
     await page.getByLabel("New password").fill("short");
     await page.getByRole("button", { name: "Save password" }).click();
-    await expect(page.getByText(AUTH.tooShort)).toBeVisible();
+    await expect(page.getByText(AUTH.tooShort, { exact: true })).toBeVisible();
     await page.getByLabel("New password").fill("a-brand-new-password-1");
     await page.getByRole("button", { name: "Save password" }).click();
-    await expect(page.getByText(/Password updated\./)).toBeVisible();
+    await expect(page.getByText(/Password updated\./)).toBeVisible(); // the password_updated flash on Home
+    await page.reload();
+    await expect(page.getByText(/Password updated\./)).toHaveCount(0); // once only
     // the old password no longer works; the new one does
     const ctx = await page.context().browser().newContext({ baseURL: ORIGIN, serviceWorkers: "block" });
     const p2 = await ctx.newPage();

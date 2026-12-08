@@ -45,6 +45,13 @@ export function bearer(req) {
 export function listen(handler, port = 0) {
   assertDevOnly();
   const server = http.createServer(async (req, res) => {
+    // Real Supabase answers browsers with ACAO *: the app (localhost:8888) calls the mock (127.0.0.1:54321) cross-origin.
+    res.setHeader("access-control-allow-origin", "*");
+    res.setHeader("access-control-expose-headers", "*");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "access-control-allow-methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS", "access-control-allow-headers": String(req.headers["access-control-request-headers"] || "*"), "access-control-max-age": "600" });
+      return res.end();
+    }
     try {
       await handler(req, res);
     } catch (err) {

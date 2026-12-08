@@ -6,7 +6,7 @@ import { h, clear, logo, focusTitle } from "./dom.mjs";
 
 export const RESET_PATH = "/reset/";
 export const CONFIG_PATH = "/api/console/config";
-export const STORAGE_KEY = "hl-console-auth-token";      // sessionStorage only (A12a); never localStorage
+export const STORAGE_KEY = "hl-console-auth-token";      // sessionStorage only (A12a), so a new tab starts logged out
 export const EMAIL_KEY = "hl.console.email";              // to fill Email on C1 after a session ends (auth.md 11.8)
 export const DRAFT_PREFIX = "hl.console.draft.";          // unsent text per agent (Q16)
 export const JOB_PREFIX = "hl.console.job.";              // a background run being watched, per agent

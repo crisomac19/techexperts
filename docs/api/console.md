@@ -1,6 +1,6 @@
 # Agent Console API  (owner: agent-console-engineer, Ines)
 
-Status: built and tested against in-process stubs (card W1-IS, 2026-12-08). Nothing here has run against real Supabase, Claude or GitHub. **The console is not live**: `CONSOLE_ENABLED` stays unset in production until security-expert lifts the veto (D13). Design source: [`docs/04-agent-console.md`](../04-agent-console.md) §2 to §8. Guard: [`docs/api/auth.md`](auth.md) §0.2 and §4.2 (Iris). If this note and `auth.md` disagree on the guard, `auth.md` wins.
+Status: built and tested against in-process stubs (card W1-IS, 2026-12-08; review fixes W3-IF, 2026-12-08). Nothing here has run against real Supabase, Claude or GitHub. **The console is not live**: `CONSOLE_ENABLED` stays unset in production until security-expert lifts the veto (D13). Design source: [`docs/04-agent-console.md`](../04-agent-console.md) §2 to §8. Guard: [`docs/api/auth.md`](auth.md) §0.2 and §4.2 (Iris). If this note and `auth.md` disagree on the guard, `auth.md` wins.
 
 Host: every path is on `https://<console-host>` (the console's own Netlify site, D16; a free `*.netlify.app` name until the owner creates it, D30). Nothing here exists on `<main-host>`.
 
@@ -20,7 +20,9 @@ Host: every path is on `https://<console-host>` (the console's own Netlify site,
 
 **Headers on every response** (guard denials, handler JSON, the chat stream, the background 202, config): `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`, and no `Access-Control-*` header (A50, A18). One helper: `netlify/lib/console/respond.mjs`.
 
-**Handler errors** are `{"error":"<code>", ...}` with these codes: `bad_request` (400, may carry `message`), `method_not_allowed` (405, `Allow` header), `not_found` (404), `not_pending` (409, carries `status`), `hash_mismatch` (409), `stale` (409), `expired` (410), `policy_denied` (422, carries `message` and maybe `path`), `rate_limited` (429, `Retry-After` header), `server_error` (500), `github_error` (502), `github_busy` (503, `Retry-After` header).
+**Handler errors** are `{"error":"<code>", ...}` with these codes: `bad_request` (400, may carry `message`), `method_not_allowed` (405, `Allow` header), `not_found` (404), `not_pending` (409, carries `status`), `hash_mismatch` (409), `stale` (409), `expired` (410), `gone` (410, jobs only), `policy_denied` (422, carries `message` and maybe `path`), `rate_limited` (429, `Retry-After` header), `server_error` (500), `github_error` (502), `audit_unavailable` (503, `Retry-After` header, Approve only), `github_busy` (503, `Retry-After` header).
+
+**Housekeeping on every authenticated request** (after the guard, before the handler): up to 20 expired keys in `console-jobs` are deleted (§12). It never changes a response; a failure is logged and ignored; the request waits for it at most 2 s.
 
 **Writes need** `Origin: https://<console-host>` (the browser sends it on `fetch`); the guard refuses anything else.
 
@@ -28,7 +30,7 @@ Host: every path is on `https://<console-host>` (the console's own Netlify site,
 
 No token. `GET` only (405 otherwise). 404 unless host and `CONSOLE_ENABLED` pass.
 - 200 `{ "supabaseUrl": "https://<project-ref>.supabase.co", "publishableKey": "sb_publishable_..." }`, exactly these two keys.
-- 500 `server_error` if the URL fails `supabaseUrl()` (https only; http only on loopback in `CONTEXT=dev`) or the key is missing, does not start `sb_publishable_`, or starts `sb_secret_`.
+- 500 `server_error` if the URL fails `supabaseUrl()` (https only; http only on loopback in `CONTEXT=dev`) or the key is missing or fails `PUBLISHABLE_KEY_RE` (`/^sb_publishable_[A-Za-z0-9_-]+$/`, imported from `netlify/lib/auth/index.mjs`, the same rule the guard and `public-config` use; Iris P5-3). So `sb_secret_...`, a JWT-shaped legacy key, an empty suffix or stray whitespace all fail closed.
 
 Reads `SUPABASE_URL` (through `supabaseUrl()`) and `SUPABASE_PUBLISHABLE_KEY` only (plus the guard's `URL`, `CONTEXT`, `CONSOLE_ENABLED`).
 
@@ -89,13 +91,13 @@ Body (at most 256 KB):
 | `tool` | `name` (`read_file` or `list_files`), `path`, `ok` (bool), `reason` when not ok | "Read {path}" / "Looked in {path}/" |
 | `proposal` | `id`, `title`, `files` (count), `paths` | "Proposal ready" card; fetch §6 for counts |
 | `refused` | `tool: "propose_change"`, `reason`, `path?` | "A proposal was refused: {reason}." |
-| `handoff` | `resumeFrom` (UUID) | switch to the background run: `POST /api/console/run { jobId: <new uuid>, resumeFrom }` |
+| `handoff` | `resumeFrom` (UUID), `aborted: true` when a round in flight was cut off | switch to the background run: `POST /api/console/run { jobId: <new uuid>, resumeFrom }`. With `aborted`, the run produces the cut-off round again: the page may drop the text streamed since the last `tool` line (it will come again) |
 | `done` | `stopReason` (`end_turn`, `max_tokens`, `refusal`, `max_rounds`, `pause_turn`, ...), `usage` | `max_tokens`: "This reply was cut short."; `refusal`: "Wren didn't answer that one..."; `max_rounds`: stopped after 8 tool rounds, offer Continue |
-| `error` | `code`: `busy` (has `retryAfter` seconds), `spend_limit` (429 with no retry-after), `config`, `server_error` | Wren 5.7 rows |
+| `error` | `code`: `busy` (has `retryAfter` seconds), `spend_limit` (429 with no retry-after), `config` (key refused, or a 400 `invalid_request_error`: our request is wrong, a retry won't help), `server_error` | Wren 5.7 rows |
 
 The stream always ends with exactly one `done`, `handoff` or `error` line. A stream that ends without one dropped mid-way ("The connection dropped").
 
-Model and tools: the agent's own model (§2 map). At most **8 tool rounds per turn**. Tools (strict schemas): `list_files { path }`, `read_file { path }` (both read `main` at `baseSha`, the head when the turn started; read allow-list in `policy.mjs`; output with secret-looking strings redacted; files over 100,000 characters are cut), `propose_change { title, summary, files: [{ path, action, content }] }` (§6). No new model round starts once 45 s have passed since the request began (the platform limit is 60 s); the turn then stops with `handoff`. Each round uses `max_tokens` 4,096; the background run uses 16,000 and stops starting rounds after 11 minutes.
+Model and tools: the agent's own model (§2 map). At most **8 tool rounds per turn**. Tools (strict schemas): `list_files { path }`, `read_file { path }` (both read `main` at `baseSha`, the head when the turn started; read allow-list in `policy.mjs`; output with secret-looking strings redacted; files over 100,000 characters are cut), `propose_change { title, summary, files: [{ path, action, content }] }` (§6). **Time budget (Rafa P6-2; platform limit 60 s):** no new model round starts once **20 s** have passed since the request began; a round's request has a **25 s** timeout and **no retry** (a timeout hands off); a round still streaming at **55 s** is aborted through an `AbortSignal` and the turn hands off with `aborted: true`. The saved conversation always ends with a user turn. Each round uses `max_tokens` 4,096; the background run uses 16,000, a 5-minute timeout with 2 retries, and stops starting rounds after 11 minutes. Errors are logged with the HTTP status and the API's error `type` (for 400, 429 and 5xx), never the provider's message (Rafa P6-6).
 
 **Chats are never stored server-side** (Wren Q7: "Chats aren't saved." is true). The only server copy of a conversation is a handoff/resume state (§4), kept in Blobs `console-jobs` for 24 h, readable only by the same user id, and holding no secret. Proposals are stored (§6), and the audit log records ids, never chat text.
 
@@ -105,14 +107,18 @@ Model and tools: the agent's own model (§2 map). At most **8 tool rounds per tu
 - `{ "jobId": "<uuid v4>", "agent": "...", "messages": [...] }` (same rules as §3), or
 - `{ "jobId": "<uuid v4>", "resumeFrom": "<uuid>" }` (a chat `handoff`, or a run that paused with `resumable`).
 
-Always **202** with an empty body and the three headers (Netlify answers before the function runs). The guard runs inside the background invocation: a denied run writes nothing. The page treats "no `start` event within 20 s" as "didn't start" and calls `GET /api/console/agents` to learn why.
+Always **202** with an empty body (Netlify answers before the function runs). **The 202 comes before the guard (Iris P5-2):** the guard runs inside the background invocation, so a signed-out, `aal1`, wrong-role or disabled-console request also gets 202, and writes no event at all. **The page treats "no `start` event within about 10 s" as "couldn't start: sign in again"**; it may call `GET /api/console/agents` to show the exact reason (401/403/404 there). Netlify's own 429 (5 per 60 s per IP) is the only other answer the page can see.
+
+**Same `jobId` twice (Iris P5-1).** A second POST of a `jobId` that already has a `start` event runs nothing. It writes `error { code: "interrupted" }` only if that job has no `done`/`error` event **and** no event for 2 minutes (a crashed invocation that Netlify retried); a live run is left alone. A live run writes `progress { step: "working" }` when it wrote nothing for a minute (long thinking), so it never looks stale.
 
 `GET /api/console/jobs/:id?after=n` (poll every 3 s; `after` defaults to -1):
 - 200 `{ "events": [{ "seq": 0, "type": "start", "data": {...}, "at": "ISO" }, ...], "next": 7, "finished": false }`. `events` holds at most 100 events with `seq > after`; ask again with `after = next`. `finished` is true once a `done` or `error` event exists.
-- 200 with `events: []` while the job has not started (or does not exist yet).
+- 200 with `events: []` while the job has not started (or does not exist yet), when `after` is `-1`.
+- **410 `gone`** (Vera P2-8): the job expired (24 h after its start, or 1 h after its `done`/`error` event) and is deleted now, or `after >= 0` and the job no longer exists (the page saw it before). Stop polling; show "This run's results are no longer kept."
+- A job with no event for 16 minutes is closed on this read with `error { code: "interrupted" }` (no background function lives past 15 minutes), so the page stops polling.
 - 404 `not_found` if the job belongs to another user id. 400 for a malformed id or `after`.
 
-Event types are the same as §3 (`start`, `text`, `tool`, `proposal`, `refused`, `done`, `error`) plus `progress` (`{ step }`). Text is written in chunks, not per token. `done` may carry `resumable: true` and `resumeFrom` (the run hit its 12-minute budget; "Continue" posts a new run with that `resumeFrom`). An interrupted invocation that Netlify retries does not run twice: the retry writes `error { code: "interrupted" }` and stops.
+Event types are the same as §3 (`start`, `text`, `tool`, `proposal`, `refused`, `done`, `error`) plus `progress` (`{ step }`: `started` with `model` and `baseSha`, or `working`, a heartbeat; ignore unknown steps). Text is written in chunks, not per token. `done` may carry `resumable: true` and `resumeFrom` (the run hit its 12-minute budget; "Continue" posts a new run with that `resumeFrom`). An interrupted invocation that Netlify retries does not run twice: the retry writes `error { code: "interrupted" }` (only when the first run is stale, above) and stops. A resume state is deleted once the run it started ends with `done`; after an `error` it is kept (24 h), so "Try again" can post the same `resumeFrom` with a new `jobId`.
 
 **Cancel (Wren Q1):** there is no cancel endpoint in v1. Keep **Stop watching**. A run stops by itself at 8 tool rounds or 12 minutes.
 
@@ -131,11 +137,13 @@ Canonical text: `JSON.stringify` (no spaces) of, in this key order:
 
 ### `propose_change` (the tool that creates proposals)
 
-Checks, in order, all on the server: shape (title 1 to 100 characters on one line, summary up to 2,000, 1 to 20 files, unique paths, `action` `create|update|delete`, `content` a string for create/update and `null` for delete); path rules (`policy.mjs`: normalisation, the never-writable list, the allowed roots, the agent's own area); content rules (text only, secret patterns, nothing under `site/` with `serviceWorker`, `importScripts`, `respondWith`, `process.env`, `ANTHROPIC_API_KEY` or `api.anthropic.com`; at most 200 KB); then each file is read at `baseSha` (`create` must not exist; `update`/`delete` must exist and be text; an existing file that already looks like it holds a secret is refused). At most 3 proposals per turn. The model gets `Proposal <id> saved for the owner's review. Nothing is committed.` or `is_error` with the plain reason (which also goes to the page as `refused`). The id is server-generated; the model never supplies or edits an id.
+Schema (strict): `content` is `{ "anyOf": [{ "type": "string" }, { "type": "null" }] }` (Rafa P6-1: the array form `type: ["string","null"]` isn't listed for strict mode). Unverified until the first real run that the API accepts it (`docs/04-agent-console.md`, Not yet verified).
+
+Checks, in order, all on the server: shape (title 1 to 100 characters on one line, summary up to 2,000, 1 to 20 files, unique paths, `action` `create|update|delete`, `content` a string for create/update and `null` for delete); path rules (`policy.mjs`: normalisation, lowercase folder names, the never-writable list including all of `tests/**` and every page on the sign-in path, the allowed roots `site/app/**` and `docs/**`, the agent's own area; `docs/04-agent-console.md` §7.2); content rules (text only, secret patterns, nothing under `site/` with `serviceWorker`, `importScripts`, `respondWith`, `process.env`, `ANTHROPIC_API_KEY` or `api.anthropic.com`; at most 200 KB); then each file is read at `baseSha` (`create` must not exist; `update`/`delete` must exist and be text; an existing file that already looks like it holds a secret is refused). At most 3 proposals per turn. The model gets `Proposal <id> saved for the owner's review. Nothing is committed.` or `is_error` with the plain reason (which also goes to the page as `refused`). The id is server-generated; the model never supplies or edits an id.
 
 ## 7. `POST /api/console/proposals/:id/approve`
 
-Guard with `{ approve: true }` (fresh TOTP at most 5 min, one `getUser`). Body exactly `{ "sha256": "<64 lowercase hex>" }` (at most 1 KB). Steps: rate counter (10 attempts per user per clock hour, counted before anything else) → body → load → reconcile if `approving` > 2 min → status must be `pending` → 24 h → hash (stored bytes vs the creation hash vs the body) → policy re-check → `pending → approving` with a Blobs compare-and-set (`onlyIfMatch` on the status record's ETag) → Git database commit (ref, stale re-check, commit, tree, commit, `PATCH ... { force: false }`) → `approved` + audit.
+Guard with `{ approve: true }` (fresh TOTP at most 5 min, one `getUser`). Body exactly `{ "sha256": "<64 lowercase hex>" }` (at most 1 KB). Steps: rate counter (10 attempts per user per clock hour, counted before anything else) → body → load → reconcile if `approving` > 2 min → status must be `pending` → 24 h → hash (stored bytes vs the creation hash vs the body) → policy re-check → **required `approve_started` audit entry** (Vera P2-7; on failure 503 `audit_unavailable`, nothing changed, still `pending`) → `pending → approving` with a Blobs compare-and-set (`onlyIfMatch` on the status record's ETag; refused, never unconditional, when there is no etag: Vera P2-2) → Git database commit (ref, stale re-check of the touched files 10 at a time under a 15 s deadline, commit, tree, commit, `PATCH ... { force: false }`) → `approved` + audit.
 
 | Status | Body | Page |
 |---|---|---|
@@ -145,15 +153,18 @@ Guard with `{ approve: true }` (fresh TOTP at most 5 min, one `getUser`). Body e
 | 405 | `method_not_allowed` | |
 | 409 | `hash_mismatch` (audit, no GitHub call) | reload and read again |
 | 409 | `not_pending` with `status` | show the real chip |
-| 409 | `stale` | main changed: ask the agent to redo it |
+| 409 | `stale` | main changed (or the file re-check passed its 15 s deadline, Rafa P6-4), or the ref update said "not a fast forward": ask the agent to redo it |
 | 410 | `expired` | |
 | 422 | `policy_denied` with `message` | |
 | 429 | `rate_limited`, `Retry-After` seconds | "limit of 10 approvals an hour" |
 | 500 | `server_error` (also: `GITHUB_TOKEN` or repo settings missing) | |
-| 502 | `github_error` (token revoked or expired, or GitHub refused the tree or commit): status `failed` | check the token |
+| 502 | `github_error`. GitHub 401, or a 403 that isn't a rate limit (token revoked, expired or short of permission): status back to **`pending`** (Rafa P6-3), approve again once the token is fixed. GitHub 404 or 422 (including a ref-update 422 other than "not a fast forward", Rafa P6-5): status **`failed`** | check the token (pending) or ask the agent to redo it (failed) |
+| 503 | `audit_unavailable`, `Retry-After: 30` | the audit log couldn't be written; nothing changed, still `pending`; try again |
 | 503 | `github_busy`, `Retry-After` | try again later; status back to `pending` |
 
 Half-finished Approve: if the `PATCH` was sent but its answer is unknown (timeout, 5xx), the status stays `approving` and the response is 503 `github_busy`. Any read after 2 minutes reconciles: the last 20 commits on the branch are searched for `Console-Proposal: <id>` → `approved` with that SHA, else `failed`. If the failure happened before the `PATCH`, the status goes back to `pending`.
+
+**Proposals are not bound to the admin who created them (Iris P5-7).** Any `super_admin` on `CONSOLE_ADMIN_USER_IDS` can read, approve or reject any proposal; the audit log records the user id of each action. That is right for one admin. **Before a second admin is added**, decide the rule (four-eyes: approver ≠ creator, or creator-only), store the creator's id in `s/{id}` and check it in Approve and Reject.
 
 Commit message: `<title>\n\nProposed by agent <name> in the Agent Console; approved by owner.\n\nConsole-Proposal: <id>\nConsole-Proposal-SHA256: <hash>`.
 
@@ -201,11 +212,13 @@ Clients: Anthropic with explicit `apiKey`, `baseURL = devBaseUrl("DEV_ANTHROPIC_
 | Store | Keys | Notes |
 |---|---|---|
 | `console-proposals` | `p/{id}` (immutable canonical text, `onlyIfNew`), `s/{id}` (status JSON, updated with `onlyIfMatch`), `i/{createdAt}_{id}` (empty index for listing) | only `proposals.mjs` writes here |
-| `console-jobs` | `{jobId}/{seq:0000}` events (`onlyIfNew`), `{id}/state` (handoff/resume state) | |
+| `console-jobs` | `{jobId}/{seq:0000}` events (`onlyIfNew`), `{id}/state` (handoff/resume state), `x/{expiresAt ISO}_{job\|state}_{id}` (empty expiry index) | job: 24 h after start, or 1 h after its terminal event; state: 24 h after saving, or when its run ends with `done` |
 | `console-counters` | `approve/{userId}/{YYYY-MM-DDTHH}` | compare-and-set increment |
 | `console-audit` | `{ISO time}_{random}` | `{ at, action, userId, proposalId, sha256, commitSha, files, result }`; user ids only, never emails or chat text |
 
-No scheduled clean-up in v1: every file in `netlify/functions-console/` must be `requireConsoleAdmin` (T-GUARD-1), and a scheduled function has no user. Expiry is applied on read. Open item for Iris and Vera.
+No scheduled clean-up in v1: every file in `netlify/functions-console/` must be `requireConsoleAdmin` (T-GUARD-1), and a scheduled function has no user (Vera P2 ruling f). Instead (Vera P2-8): expired data is deleted on read (`loadState`; `GET /api/console/jobs/:id` answers 410 `gone`), and every authenticated console request sweeps up to 20 expired keys from the `x/` index, oldest first (a job with more keys continues on the next request). Proposals and the audit log are kept; a manual purge is a runbook item (Nico).
+
+Every compare-and-set (`s/{id}` and the counter) refuses to write when the etag to match is not a non-empty string, and treats a write that returns no etag as failed (Vera P2-2: `@netlify/blobs` 11.1.12 drops an empty `onlyIfMatch` and reports a missing ETag header as `""`).
 
 ## 13. Wren's questions (docs/design/flows/agent-console.md §9)
 
@@ -222,3 +235,4 @@ No scheduled clean-up in v1: every file in `netlify/functions-console/` must be 
 ## Changed
 
 2026-12-08 first version (W1-IS).
+2026-12-08 W3-IF review fixes: chat budget 20 s / 25 s timeout, no retry / 55 s abort, `handoff.aborted` (P6-2); 400 `invalid_request_error` is `config` (P6-6); `anyOf` content schema (P6-1); Approve: `approve_started` audit first and 503 `audit_unavailable` (P2-7), fail-closed compare-and-set (P2-2), parallel stale check with deadline (P6-4), 401/403 back to `pending` (P6-3), only "not a fast forward" is `stale` (P6-5); run: 202-before-guard note (P5-2), duplicate `jobId` rule and heartbeat (P5-1); jobs: 410 `gone`, 16-minute dead-run close, retention and sweep (P2-8); config route uses `PUBLISHABLE_KEY_RE` (P5-3); proposals not bound to their creator (P5-7); `tests/**`, the sign-in pages, uppercase folders, `docs/agent-brains.md` and the product document are never writable (P2-1, P2-3, P2-5, P2-6).

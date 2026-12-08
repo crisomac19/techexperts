@@ -175,13 +175,24 @@ test("policy re-check at Approve: a stored proposal that breaks today's rules is
   assert.equal((await ps.status(bad.id)).data.status, "failed");
 });
 
-test("GitHub 401 (token revoked) -> 502 github_error and failed; secondary rate limit -> 503 with Retry-After and pending again", async () => {
-  const a = await setup();
-  a.gh.failOn = (m, p) => (p === "/git/trees" ? new Response('{"message":"Bad credentials"}', { status: 401 }) : null);
-  const r1 = await a.approve();
-  assert.equal(r1.status, 502);
-  assert.deepEqual(await r1.json(), { error: "github_error" });
-  assert.equal((await a.ps.status(a.p.id)).data.status, "failed");
+test("P6-3: GitHub 401 or a plain 403 -> 502 github_error and pending again; 404 and 422 -> failed; secondary rate limit -> 503 pending", async () => {
+  for (const [status, msg] of [[401, "Bad credentials"], [403, "Resource not accessible by personal access token"]]) {
+    const a = await setup();
+    a.gh.failOn = (m, p) => (p === "/git/trees" ? new Response(JSON.stringify({ message: msg }), { status }) : null);
+    const r1 = await a.approve();
+    assert.equal(r1.status, 502, String(status));
+    assert.deepEqual(await r1.json(), { error: "github_error" });
+    assert.equal((await a.ps.status(a.p.id)).data.status, "pending", `${status}: the proposal is fine, the token is not`);
+    a.gh.failOn = null;
+    assert.equal((await a.approve()).status, 200, `${status}: approvable again once the token works`);
+  }
+  for (const status of [404, 422]) {
+    const a = await setup();
+    a.gh.failOn = (m, p) => (p === "/git/trees" ? new Response('{"message":"x"}', { status }) : null);
+    const r = await a.approve();
+    assert.equal(r.status, 502);
+    assert.equal((await a.ps.status(a.p.id)).data.status, "failed", String(status));
+  }
 
   const b = await setup();
   b.gh.failOn = (m, p) => (p === "/git/commits" && m === "POST" ? new Response('{"message":"You have exceeded a secondary rate limit"}', { status: 403, headers: { "retry-after": "42" } }) : null);

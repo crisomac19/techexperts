@@ -91,9 +91,13 @@ test("T-GUARD-2: console functions import only netlify/lib/console/**, netlify/l
   assert.deepEqual(importsOf('import x from "../../tests/mocks/a.mjs";\nimport { y } from "lodash";'), ["../../tests/mocks/a.mjs", "lodash"]);
 });
 
-test("T-GUARD-2: the packages console code imports are pinned to exact versions in package.json", { todo: "@anthropic-ai/sdk is ^1.17.0, not pinned: netlify-engineer to pin 1.17.0" }, async () => {
+test("T-GUARD-2: the packages console code imports are pinned to exact versions in package.json", async () => {
   const pkg = JSON.parse(await readFile(path.join(ROOT, "package.json"), "utf8"));
   for (const p of PACKAGES) assert.match(String(pkg.dependencies[p]), /^\d+\.\d+\.\d+$/, p);
+  // P2-4: ADR 0003 section 3's constructor guarantees were checked on 1.17.0 only. An upgrade re-reads the constructor first.
+  assert.equal(pkg.dependencies["@anthropic-ai/sdk"], "1.17.0");
+  const installed = JSON.parse(await readFile(path.join(ROOT, "node_modules/@anthropic-ai/sdk/package.json"), "utf8"));
+  assert.equal(installed.version, "1.17.0", "the installed SDK matches the pin");
 });
 
 // ---- the real default exports: deny paths and A50 headers --------------------------------------------------------------

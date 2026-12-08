@@ -38,7 +38,7 @@ test("T-PATH-2: outside the allowed column nothing is writable, even with no den
   for (const p of ["README.md", "netlify/functions/chat.mjs", "netlify/lib/system-prompt.mjs", "site/how-it-works/index.html", "scripts/x.sh", "index.html"]) assert.deepEqual(writableBy(p), [], p);
 });
 
-test("per-agent areas: each agent writes only its own folder; six agents have none", () => {
+test("per-agent areas: each agent writes only its own folder; eight agents have none", () => {
   assert.deepEqual(writableBy("site/app/js/views/home.js"), ["mobile-pwa-expert"]);
   assert.deepEqual(writableBy("site/app/css/app.css"), ["ui-designer-apple-liquid-glass"]);
   assert.deepEqual(writableBy("site/app/js/data/jobs.js"), []);
@@ -47,8 +47,8 @@ test("per-agent areas: each agent writes only its own folder; six agents have no
   assert.deepEqual(writableBy("docs/design/visual/tokens.md"), ["ui-designer-apple-liquid-glass"]);
   assert.deepEqual(writableBy("docs/agent-changelog.md"), ["orchestrator"]);
   assert.deepEqual(writableBy("docs/05-testing-and-accessibility.md").sort(), ["orchestrator", "software-architect"]);
-  assert.deepEqual(writableBy("tests/e2e/home.spec.mjs"), ["qa-engineer"]);
-  for (const a of ["agent-builder", "api-integration-expert", "netlify-engineer", "data-auth-engineer", "supabase-auth-engineer", "security-expert", "agent-console-engineer"]) {
+  assert.deepEqual(writableBy("tests/e2e/home.spec.mjs"), []); // P2-1: no tests from the console, qa-engineer included
+  for (const a of ["qa-engineer", "agent-builder", "api-integration-expert", "netlify-engineer", "data-auth-engineer", "supabase-auth-engineer", "security-expert", "agent-console-engineer"]) {
     assert.equal(checkWritePath("docs/x.md", a).ok, false, a);
   }
   assert.equal(checkWritePath("docs/x.md", "not-an-agent").ok, false);
@@ -85,7 +85,7 @@ test("content checks: front-end env reads and Claude calls, binary text, size an
   const many = Array.from({ length: 21 }, (_, i) => ({ path: `docs/f${i}.md`, action: "create", content: "x" }));
   assert.match(checkProposalFiles(many, "orchestrator").reason, /at most 20/);
   assert.match(checkProposalFiles([{ path: "docs/big.md", action: "create", content: "x".repeat(200 * 1024 + 1) }], "orchestrator").reason, /200 KB/);
-  assert.match(checkProposalFiles([{ path: "docs/a.md", action: "create", content: "x" }, { path: "DOCS/A.md", action: "create", content: "y" }], "orchestrator").reason, /twice/);
+  assert.match(checkProposalFiles([{ path: "docs/a.md", action: "create", content: "x" }, { path: "docs/A.md", action: "create", content: "y" }], "orchestrator").reason, /twice/);
   assert.match(checkProposalFiles([{ path: "docs/a.md", action: "delete", content: "x" }], "orchestrator").reason, /no content/);
   assert.match(checkProposalFiles([{ path: "docs/a.md", action: "move", content: "x" }], "orchestrator").reason, /action/);
   assert.match(checkProposalFiles([{ path: "docs/a.md", action: "update", content: "x", before: "old sk-" + "ant-abc" }], "orchestrator").reason, /current file/);

@@ -358,3 +358,12 @@ test("the mock listens on loopback only", async () => {
   assert.equal(server, null);
   assert.match(mock.url, /^http:\/\/127\.0\.0\.1:\d+$/);
 });
+
+test("browser access: a preflight is answered 204 with ACAO and the requested headers, and normal replies carry ACAO", async () => {
+  const pre = await fetch(`${mock.url}/auth/v1/token?grant_type=password`, { method: "OPTIONS", headers: { origin: "http://localhost:8888", "access-control-request-method": "POST", "access-control-request-headers": "apikey,content-type,x-client-info" } });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), "*");
+  assert.match(pre.headers.get("access-control-allow-headers"), /apikey/);
+  const r = await fetch(`${mock.url}/auth/v1/settings`, { headers: { apikey: mock.publishableKey } });
+  assert.equal(r.headers.get("access-control-allow-origin"), "*");
+});

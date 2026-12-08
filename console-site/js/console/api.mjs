@@ -17,10 +17,10 @@ export function denial(status, body) {
 }
 
 export function createApi({ getToken, fetchImpl = (...a) => globalThis.fetch(...a), onDenied = () => {} }) {
-  async function call(path, { method = "GET", body, token, signal, raw = false } = {}) {
+  async function call(path, { method = "GET", body, token, signal, raw = false, ownDenials = false } = {}) {
     if (globalThis.navigator && navigator.onLine === false) return { ok: false, offline: true, status: 0 };
     const t = token ?? (await getToken());
-    if (!t) { onDenied(DENIED.ENDED); return { ok: false, status: 401, denied: DENIED.ENDED }; }
+    if (!t) { if (!ownDenials) onDenied(DENIED.ENDED); return { ok: false, status: 401, denied: DENIED.ENDED }; }
     const headers = { accept: raw ? "application/x-ndjson" : "application/json", authorization: `Bearer ${t}` };
     if (body !== undefined) headers["content-type"] = "application/json";
     let res;
@@ -36,7 +36,7 @@ export function createApi({ getToken, fetchImpl = (...a) => globalThis.fetch(...
     const d = res.ok ? null : denial(res.status, json);
     const retryAfter = Number(res.headers.get("retry-after")) || null;
     // 404 from the guard (console off, wrong host) is S9; a handler's 404 for an unknown id is shown in place by the caller.
-    if (d && d !== DENIED.FRESH) onDenied(d);
+    if (d && d !== DENIED.FRESH && !ownDenials) onDenied(d);
     return { ok: res.ok, status: res.status, json, denied: d, retryAfter };
   }
   return {
@@ -44,7 +44,7 @@ export function createApi({ getToken, fetchImpl = (...a) => globalThis.fetch(...
     agents: () => call("/api/console/agents"),
     proposals: () => call("/api/console/proposals"),
     proposal: (id) => call(`/api/console/proposals/${encodeURIComponent(id)}`),
-    approve: (id, sha256, token) => call(`/api/console/proposals/${encodeURIComponent(id)}/approve`, { method: "POST", body: { sha256 }, token }),
+    approve: (id, sha256, token) => call(`/api/console/proposals/${encodeURIComponent(id)}/approve`, { method: "POST", body: { sha256 }, token, ownDenials: true }),
     reject: (id) => call(`/api/console/proposals/${encodeURIComponent(id)}/reject`, { method: "POST", body: {} }),
     chat: (agent, messages, signal) => call("/api/console/chat", { method: "POST", body: { agent, messages }, signal, raw: true }),
     run: (body) => call("/api/console/run", { method: "POST", body }),

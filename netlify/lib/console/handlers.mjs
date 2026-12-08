@@ -7,13 +7,19 @@ import { githubSettings, anthropicSettings } from "./settings.mjs";
 import { createGitHub, GitHubError } from "./github.mjs";
 import { createProposalStore, UUID_V4 } from "./proposals.mjs";
 import { makeClaudeClient, runTurn, mapClaudeError, validateMessages, MAX_ROUNDS } from "./claude.mjs";
-import { createJobLog, readEvents, saveState, loadState } from "./jobs.mjs";
+import { createJobLog, readEvents, saveState, loadState, deleteState, msSinceLast, jobExpired, purgeJob, RUN_STALE_MS, RUN_DEAD_MS } from "./jobs.mjs";
 import { approve, reject, refreshStatus } from "./approval.mjs";
 import { takeApproveSlot } from "./counters.mjs";
 import { audit } from "./audit.mjs";
 
 export const CHAT_BODY_MAX = 256 * 1024;
-export const CHAT_HANDOFF_MS = 45_000;       // no new round after this; the platform limit is 60 s
+// Chat time budget (Rafa P6-2; the platform's streaming limit is 60 s): a new round starts only while elapsed < 20 s, a round's
+// request times out at 25 s with no retry, and whatever is still streaming at 55 s is aborted. Both end in a handoff.
+export const CHAT_HANDOFF_MS = 20_000;        // no new round after this
+export const CHAT_ABORT_MS = 55_000;          // abort the round in flight and hand off
+export const CHAT_CLIENT = Object.freeze({ timeout: 25_000, maxRetries: 0 });
+export const RUN_CLIENT = Object.freeze({ timeout: 5 * 60_000, maxRetries: 2 }); // the background run keeps its own settings
+export const RUN_HEARTBEAT_MS = 60_000;       // a "progress: working" event when the run wrote nothing for a minute
 export const CHAT_MAX_TOKENS = 4096;          // a reply that finishes inside the 60 s stream
 export const RUN_MAX_TOKENS = 16_000;
 export const RUN_BUDGET_MS = 12 * 60 * 1000;  // long-running-jobs: stop at 12 minutes, resumable
@@ -73,34 +79,41 @@ export async function handleChat(req, ctx, deps) {
   const { agent, anthropic, gh } = prep;
   const started = deps.nowMs();
   const encoder = new TextEncoder();
+  const abortMs = deps.chatAbortMs ?? CHAT_ABORT_MS; // tests shorten it
 
   const out = new ReadableStream({
     async start(controller) {
       const send = (e) => controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), abortMs);
       try {
         let baseSha;
         try { baseSha = await gh.head(); } catch (err) { send(githubEvent(err)); return; }
         const { blocks } = await buildSystem(deps.agents, agent);
         send({ type: "start", model: agent.model, baseSha });
         const messages = body.messages.map((m) => ({ role: m.role, content: m.content }));
-        const client = deps.makeClaude(anthropic, { timeout: 50_000, maxRetries: 1 });
+        const client = deps.makeClaude(anthropic, { ...CHAT_CLIENT });
         const proposals = createProposalStore(deps.stores.proposals, { now: deps.now });
         const result = await runTurn({
           client, model: agent.model, effort: agent.effort ?? undefined, system: blocks, messages, maxTokens: CHAT_MAX_TOKENS,
           toolCtx: { agent, baseSha, gh, proposals, onEvent: async (e) => send(e), state: { proposals: 0 } },
           emit: async (e) => send(e),
-          shouldHandoff: () => deps.nowMs() - started > CHAT_HANDOFF_MS,
+          shouldHandoff: () => deps.nowMs() - started >= CHAT_HANDOFF_MS,
+          signal: ac.signal,
+          handoffOnAbort: true,
         });
         if (result.kind === "handoff") {
           const resumeFrom = deps.uuid();
           const ok = await saveState(deps.stores.jobs, resumeFrom, { owner: ctx.user.id, agent: agent.name, baseSha, messages, rounds: result.rounds }, deps.now);
-          send(ok ? { type: "handoff", resumeFrom } : { type: "error", code: "server_error" });
+          // aborted: the round in flight was dropped, so text streamed since the last tool line is produced again by the run.
+          send(ok ? { type: "handoff", resumeFrom, ...(result.aborted ? { aborted: true } : {}) } : { type: "error", code: "server_error" });
         } else {
           send({ type: "done", stopReason: result.stopReason, usage: result.usage });
         }
       } catch (err) {
         send(err instanceof GitHubError ? githubEvent(err) : { type: "error", ...mapClaudeError(err) });
       } finally {
+        clearTimeout(timer);
         controller.close();
       }
     },
@@ -137,7 +150,9 @@ export async function handleRun(req, ctx, deps) {
   // Idempotent start: if event 0 exists this jobId already ran (or Netlify retried us). Never run twice.
   if (!(await log.append("start", { owner: ctx.user.id, agent: start.agentName, resumedFrom: start.resumedFrom ?? null }))) {
     const existing = await readEvents(deps.stores.jobs, body.jobId, -1, 1);
-    if (!existing.finished && existing.start?.data?.owner === ctx.user.id) {
+    // Iris P5-1: a duplicate POST while the first run is alive must not end it. Only a run with no event for 2 minutes
+    // (a crashed invocation that Netlify retried) is closed with "interrupted".
+    if (!existing.finished && existing.start?.data?.owner === ctx.user.id && msSinceLast(existing, deps.nowMs()) >= RUN_STALE_MS) {
       await log.resumeAfterExisting();
       await log.append("error", { code: "interrupted" });
     }
@@ -148,21 +163,24 @@ export async function handleRun(req, ctx, deps) {
   const { agent, anthropic, gh } = prep;
   const started = deps.nowMs();
 
-  // Text is written in chunks (one Blobs write per ~2 s or 2,000 characters), not per token.
-  let buf = "", lastFlush = started;
-  const flush = async () => { if (buf) { const t = buf; buf = ""; lastFlush = deps.nowMs(); await log.append("text", { text: t }); } };
+  // Text is written in chunks (one Blobs write per ~2 s or 2,000 characters), not per token. Every write moves lastWrite, and a
+  // heartbeat goes out when nothing was written for a minute (long thinking), so a live run never looks stale to P5-1's check.
+  let buf = "", lastFlush = started, lastWrite = started;
+  const append = async (type, data) => { const ok = await log.append(type, data); lastWrite = deps.nowMs(); return ok; };
+  const flush = async () => { if (buf) { const t = buf; buf = ""; lastFlush = deps.nowMs(); await append("text", { text: t }); } };
   const emit = async (e) => {
     if (e.type === "text") { buf += e.text; if (buf.length >= 2000 || deps.nowMs() - lastFlush > 2000) await flush(); return; }
     await flush();
     const { type, ...data } = e;
-    await log.append(type, data);
+    await append(type, data);
   };
+  const onStreamEvent = async () => { if (deps.nowMs() - lastWrite >= RUN_HEARTBEAT_MS) await append("progress", { step: "working" }); };
 
   try {
     const baseSha = start.baseSha ?? (await gh.head());
-    await log.append("progress", { step: "started", model: agent.model, baseSha });
+    await append("progress", { step: "started", model: agent.model, baseSha });
     const { blocks } = await buildSystem(deps.agents, agent);
-    const client = deps.makeClaude(anthropic, { timeout: 5 * 60_000, maxRetries: 2 });
+    const client = deps.makeClaude(anthropic, { ...RUN_CLIENT });
     const proposals = createProposalStore(deps.stores.proposals, { now: deps.now });
     const messages = start.messages;
     const result = await runTurn({
@@ -170,20 +188,23 @@ export async function handleRun(req, ctx, deps) {
       toolCtx: { agent, baseSha, gh, proposals, onEvent: emit, state: { proposals: 0 } },
       emit,
       shouldHandoff: () => deps.nowMs() - started > RUN_LAST_ROUND_MS,
+      onStreamEvent,
     });
     await flush();
     if (result.kind === "handoff") {
       const resumeFrom = deps.uuid();
       const ok = await saveState(deps.stores.jobs, resumeFrom, { owner: ctx.user.id, agent: agent.name, baseSha, messages, rounds: result.rounds }, deps.now);
-      await log.append("done", ok ? { stopReason: "budget", resumable: true, resumeFrom, usage: result.usage } : { stopReason: "budget", resumable: false });
+      await append("done", ok ? { stopReason: "budget", resumable: true, resumeFrom, usage: result.usage } : { stopReason: "budget", resumable: false });
     } else {
-      await log.append("done", { stopReason: result.stopReason, usage: result.usage, roundsLimit: MAX_ROUNDS });
+      await append("done", { stopReason: result.stopReason, usage: result.usage, roundsLimit: MAX_ROUNDS });
     }
+    // Vera P2-8: a resume state is deleted once the run it started has finished (an error keeps it, so the owner can retry).
+    if (start.resumedFrom) await deleteState(deps.stores.jobs, start.resumedFrom).catch(() => {});
   } catch (err) {
     await flush().catch(() => {});
     const e = err instanceof GitHubError ? githubEvent(err) : { type: "error", ...mapClaudeError(err) };
     const { type, ...data } = e;
-    await log.append(type, data);
+    await append(type, data);
   }
   return json({ ok: true }, 202);
 }
@@ -196,8 +217,21 @@ export async function handleJob(req, ctx, deps) {
   const afterRaw = new URL(req.url).searchParams.get("after");
   const after = afterRaw === null ? -1 : Number(afterRaw);
   if (!Number.isInteger(after) || after < -1 || after > 100_000) return badRequest("after must be an integer.");
-  const r = await readEvents(deps.stores.jobs, id, after);
+  let r = await readEvents(deps.stores.jobs, id, after);
   if (r.start && r.start.data?.owner !== ctx.user.id) return notFound();
+  const nowMs = deps.nowMs();
+  // Gone: the page saw this job's start before (after >= 0) and it no longer exists, or it expired and is deleted now (P2-8).
+  if ((!r.start && after >= 0) || (r.start && jobExpired(r, nowMs))) {
+    if (r.start) await purgeJob(deps.stores.jobs, id);
+    return error(410, "gone");
+  }
+  // A run with no event for 16 minutes can't be alive (15-minute platform limit): close it so the page stops polling.
+  if (r.start && !r.finished && msSinceLast(r, nowMs) >= RUN_DEAD_MS) {
+    const log = createJobLog(deps.stores.jobs, id, { now: deps.now });
+    await log.resumeAfterExisting();
+    await log.append("error", { code: "interrupted" });
+    r = await readEvents(deps.stores.jobs, id, after);
+  }
   const events = r.start ? r.events.map((e) => (e.type === "start" ? { ...e, data: { agent: e.data.agent, resumedFrom: e.data.resumedFrom } } : e)) : [];
   return json({ events, next: r.start ? r.next : after, finished: r.start ? r.finished : false });
 }
@@ -252,7 +286,7 @@ export async function handleApprove(req, ctx, deps) {
   if (g.missing) console.error(`[console] not configured: ${g.missing.join(", ")}`);
   const r = await approve({
     id, rawBody, user: ctx.user, proposals: createProposalStore(deps.stores.proposals, { now: deps.now }),
-    gh: g.gh ?? null, ghSettings: g.settings ?? null, stores: deps.stores, nowMs: deps.nowMs(),
+    gh: g.gh ?? null, ghSettings: g.settings ?? null, stores: deps.stores, nowMs: deps.nowMs(), staleCheckMs: deps.staleCheckMs, // tests shorten it
   });
   return json(r.body, r.status, r.headers ?? {});
 }

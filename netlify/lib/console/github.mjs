@@ -1,17 +1,19 @@
 // GitHub REST client for the console: contents reads and the Git database commit flow (github-commits skill; knowledge 05, 06).
 // Serial calls, 8 s timeout each, the documented headers, never force. The token is a parameter; it is never logged or returned.
 export class GitHubError extends Error {
-  constructor(status, message, { retryAfter, rateLimited = false } = {}) {
+  constructor(status, message, { retryAfter, rateLimited = false, githubMessage = "" } = {}) {
     super(message);
     this.name = "GitHubError";
     this.status = status; // 0 = network error or timeout
     this.retryAfter = retryAfter;
     this.rateLimited = rateLimited;
+    this.githubMessage = githubMessage; // GitHub's own short "message" (first 200 chars), used only to classify; never logged or returned
   }
 }
 export class ConflictError extends Error { constructor(m) { super(m); this.name = "ConflictError"; } }
 
 const SHA = /^[0-9a-f]{40}$/;
+export const NOT_FAST_FORWARD = /not a fast[- ]forward/i; // GitHub's text: "Update is not a fast forward"
 const enc = (p) => p.split("/").map(encodeURIComponent).join("/");
 
 export function createGitHub({ token, owner, repo, branch, api, fetchImpl = fetch, timeoutMs = 8000 }) {
@@ -41,7 +43,7 @@ export function createGitHub({ token, owner, repo, branch, api, fetchImpl = fetc
     const msg = String(data?.message ?? "");
     const rateLimited = res.status === 429 || (res.status === 403 && (remaining === "0" || /rate limit/i.test(msg)));
     throw new GitHubError(res.status, `GitHub ${method} ${path.split("?")[0].replace(/\/contents\/.*/, "/contents/…")} -> ${res.status}`,
-      { retryAfter: Number.isFinite(ra) && ra > 0 ? ra : undefined, rateLimited });
+      { retryAfter: Number.isFinite(ra) && ra > 0 ? ra : undefined, rateLimited, githubMessage: msg.slice(0, 200) });
   }
 
   return {
@@ -69,12 +71,13 @@ export function createGitHub({ token, owner, repo, branch, api, fetchImpl = fetc
     },
     async createTree(baseTree, tree) { return call("POST", "/git/trees", { base_tree: baseTree, tree }); },
     async createCommit(message, tree, parents) { return call("POST", "/git/commits", { message, tree, parents }); },
-    // Fast-forward only. 409/422 means the branch moved: ConflictError, never retried with force.
+    // Fast-forward only, never retried with force. Only "the branch moved" is a ConflictError (stale): a 409, or a 422 whose message
+    // says "not a fast forward" (Rafa P6-5). Any other 422 (bad sha, protected branch rule, ...) stays a GitHubError: github_error.
     async updateRef(sha) {
       try {
         return await call("PATCH", `/git/refs/heads/${enc(branch)}`, { sha, force: false });
       } catch (err) {
-        if (err instanceof GitHubError && (err.status === 409 || err.status === 422)) throw new ConflictError("branch moved");
+        if (err instanceof GitHubError && (err.status === 409 || (err.status === 422 && NOT_FAST_FORWARD.test(err.githubMessage)))) throw new ConflictError("branch moved");
         throw err;
       }
     },

@@ -38,7 +38,8 @@ export const TOOLS = Object.freeze([
             properties: {
               path: { type: "string" },
               action: { type: "string", enum: ["create", "update", "delete"] },
-              content: { type: ["string", "null"], description: "Full new file content; null for delete" },
+              // anyOf, not type: ["string","null"] (Rafa P6-1: the array form isn't listed for strict mode). First real run: confirm accepted.
+              content: { anyOf: [{ type: "string" }, { type: "null" }], description: "Full new file content; null for delete" },
             },
             required: ["path", "action", "content"],
             additionalProperties: false,

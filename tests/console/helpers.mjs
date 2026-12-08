@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { createDevOverride } from "../../netlify/lib/auth/dev-override.mjs";
 import { createAgentSource } from "../../netlify/lib/console/agents.mjs";
+import Anthropic from "@anthropic-ai/sdk";
 import { makeClaudeClient } from "../../netlify/lib/console/claude.mjs";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
@@ -26,7 +27,8 @@ export function memoryStore() {
       this.writes.push({ key, opts });
       const cur = data.get(key);
       if (opts.onlyIfNew && cur) return { modified: false };
-      if (opts.onlyIfMatch !== undefined && (!cur || cur.etag !== opts.onlyIfMatch)) return { modified: false };
+      // As @netlify/blobs 11.1.12 (dist/main.js:379): a falsy onlyIfMatch is silently dropped, so the write is unconditional.
+      if (opts.onlyIfMatch && (!cur || cur.etag !== opts.onlyIfMatch)) return { modified: false };
       const etag = tag();
       data.set(key, { value: String(value), etag });
       return { modified: true, etag };
@@ -150,4 +152,61 @@ export function assertConsoleHeaders(assert, res, label = "") {
   assert.equal(res.headers.get("x-content-type-options"), "nosniff", `${label} nosniff`);
   assert.equal(res.headers.get("x-robots-tag"), "noindex", `${label} noindex`);
   for (const [k] of res.headers) assert.ok(!k.toLowerCase().startsWith("access-control-"), `${label} has ${k}`);
+}
+
+// A store whose records and writes carry no ETag, as @netlify/blobs 11.1.12 reports when the header is missing (etag: "").
+// Writes still go through the base store with Blobs' rule (a falsy onlyIfMatch is dropped), so a missed check shows as a write.
+export function noEtagStore(base = memoryStore()) {
+  return {
+    data: base.data, writes: base.writes,
+    get: (...a) => base.get(...a),
+    list: (...a) => base.list(...a),
+    delete: (...a) => base.delete(...a),
+    async getWithMetadata(key, o) { const r = await base.getWithMetadata(key, o); return r ? { ...r, etag: "" } : null; },
+    async set(key, value, opts = {}) { const r = await base.set.call(base, key, value, opts); return { ...r, etag: "" }; },
+  };
+}
+
+// A scripted Claude client for timing tests (no HTTP). rounds[i] = { text?, tool_use?: [{ name, input }], stop_reason?, hang?, gate?,
+// error? }. `hang` waits until the request's signal aborts, then throws APIUserAbortError as the SDK does; `gate` is a promise the
+// round waits on; `error` is thrown instead of a reply. onRound(i, phase) runs at "start" and at "final".
+export function fakeClaude(rounds, { onRound } = {}) {
+  const calls = [];
+  const client = {
+    messages: {
+      stream(params, opts = {}) {
+        const i = calls.length;
+        calls.push({ messages: params.messages.length, lastRole: params.messages.at(-1)?.role, opts });
+        const r = rounds[Math.min(i, rounds.length - 1)];
+        const content = [];
+        if (r.text) content.push({ type: "text", text: r.text });
+        for (const [k, tu] of (r.tool_use ?? []).entries()) content.push({ type: "tool_use", id: `toolu_fake_${i}_${k}`, name: tu.name, input: tu.input });
+        const final = { content, stop_reason: r.stop_reason ?? (r.tool_use ? "tool_use" : "end_turn"), usage: { input_tokens: 1, output_tokens: 1 } };
+        async function* events() {
+          onRound?.(i, "start");
+          yield { type: "message_start" };
+          if (r.text) yield { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: r.text } };
+          if (r.gate) await r.gate;
+          if (r.hang) {
+            if (!opts.signal) throw new Error("fakeClaude: a hanging round was called without an AbortSignal");
+            await new Promise((_, reject) => {
+              const fail = () => reject(new Anthropic.APIUserAbortError());
+              if (opts.signal?.aborted) fail(); else opts.signal?.addEventListener("abort", fail, { once: true });
+            });
+          }
+          if (r.error) throw r.error;
+        }
+        const it = events();
+        return { [Symbol.asyncIterator]: () => it, async finalMessage() { onRound?.(i, "final"); return final; } };
+      },
+    },
+  };
+  return { client, calls };
+}
+
+// Wait until cond() is true, yielding to the event loop (bounded).
+export async function until(cond, ms = 5000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 2));
+  if (!cond()) throw new Error("condition not reached");
 }

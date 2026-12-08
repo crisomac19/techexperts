@@ -14,9 +14,11 @@ test.describe("the main site does not serve the console", () => {
     });
   }
   for (const m of ["post", "put", "delete", "patch"]) {
-    test(`${m.toUpperCase()} /api/console/proposals/x/approve is 404 even with a valid admin token`, async ({ request }) => {
+    test(`${m.toUpperCase()} /api/console/proposals/x/approve is never served, even with a valid admin token`, async ({ request }) => {
       const r = await request[m]("/api/console/proposals/x/approve", { headers: consoleHeaders(await adminToken()), data: { sha256: "0".repeat(64) } });
-      expect(r.status()).toBe(404);
+      // Netlify answers 404 in production; the local static server answers 405 for non-GET on a missing path. Both mean "no function".
+      expect([404, 405]).toContain(r.status());
+      expect(await r.text()).not.toMatch(/hash_mismatch|forbidden|unauthorized|mfa_required/);
     });
   }
   test("a 404 on the main site reveals nothing about the console (no CORS, no console headers)", async ({ request }) => {

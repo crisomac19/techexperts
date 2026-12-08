@@ -3,9 +3,11 @@
 import { checkProposalFiles } from "./policy.mjs";
 import { sha256Hex, isExpired, needsReconcile } from "./proposals.mjs";
 import { GitHubError, ConflictError, commitUrl } from "./github.mjs";
-import { audit } from "./audit.mjs";
+import { audit, auditRequired } from "./audit.mjs";
 
 export const RECONCILE_DEPTH = 20;
+export const STALE_CHECK_CONCURRENCY = 10;  // Rafa P6-4: contents reads in parallel, 10 at a time
+export const STALE_CHECK_MS = 15_000;       // overall deadline for the stale check; hitting it answers 409 stale
 const HEX64 = /^[0-9a-f]{64}$/;
 
 export function commitMessage(p, sha256) {
@@ -43,8 +45,27 @@ export async function refreshStatus({ proposals, id, cur, gh, auditStore, nowMs 
   return cur;
 }
 
+// Compare every touched file at `head` with its blob sha at the proposal's base. Returns "same", "changed" or "deadline".
+// Reads run STALE_CHECK_CONCURRENCY at a time; a GitHub error rejects (handled by approve's catch like any other GitHub error).
+export async function staleCheck(gh, files, head, { concurrency = STALE_CHECK_CONCURRENCY, deadlineMs = STALE_CHECK_MS } = {}) {
+  let next = 0, changed = false;
+  const worker = async () => {
+    while (!changed && next < files.length) {
+      const f = files[next++];
+      const now = await gh.contents(f.path, head);
+      const nowSha = now && now.type === "file" ? now.sha : now ? "not-a-file" : null;
+      if (nowSha !== (f.beforeSha ?? null)) changed = true;
+    }
+  };
+  const work = Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, worker)).then(() => (changed ? "changed" : "same"));
+  work.catch(() => {}); // if the deadline wins, a later failure must not become an unhandled rejection
+  let timer;
+  const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve("deadline"), deadlineMs); });
+  try { return await Promise.race([work, deadline]); } finally { clearTimeout(timer); }
+}
+
 // Returns { status, body, headers? } for respond.json. user: { id }. gh may be null (settings missing -> 500 before any state change).
-export async function approve({ id, rawBody, user, proposals, gh, ghSettings, stores, nowMs }) {
+export async function approve({ id, rawBody, user, proposals, gh, ghSettings, stores, nowMs, staleCheckMs = STALE_CHECK_MS }) {
   const A = (entry) => audit(stores.audit, { userId: user.id, proposalId: id, ...entry });
 
   let body;
@@ -77,6 +98,11 @@ export async function approve({ id, rawBody, user, proposals, gh, ghSettings, st
   }
   if (!gh) return { status: 500, body: { error: "server_error" } };
 
+  // Audit first (Vera P2-7). Order: hash and policy checks -> required `approve_started` entry -> pending->approving -> GitHub.
+  // If the audit store can't take the entry, nothing has changed yet: answer 503 and leave the proposal pending.
+  const started = await auditRequired(stores.audit, { action: "approve_started", userId: user.id, proposalId: id, sha256: actual, files: p.files.map((f) => f.path) });
+  if (!started.ok) return { status: 503, body: { error: "audit_unavailable" }, headers: { "Retry-After": "30" } };
+
   // pending -> approving with compare-and-set: a second click or a parallel request loses here.
   const approving = await proposals.transition({ id, etag: cur.etag, from: ["pending"], to: "approving" });
   if (!approving) return { status: 409, body: { error: "not_pending", status: (await proposals.status(id))?.data.status ?? "unknown" } };
@@ -92,14 +118,11 @@ export async function approve({ id, rawBody, user, proposals, gh, ghSettings, st
   try {
     const head = await gh.head();
     if (head !== p.baseSha) {
-      for (const f of p.files) {
-        const now = await gh.contents(f.path, head);
-        const nowSha = now && now.type === "file" ? now.sha : now ? "not-a-file" : null;
-        if (nowSha !== (f.beforeSha ?? null)) {
-          await setStatus("stale", { reason: "main changed" });
-          await A({ action: "approve", result: "stale", sha256: actual, files });
-          return { status: 409, body: { error: "stale" } };
-        }
+      const check = await staleCheck(gh, p.files, head, { deadlineMs: staleCheckMs });
+      if (check !== "same") {
+        await setStatus("stale", { reason: check === "deadline" ? "main changed; the file check timed out" : "main changed" });
+        await A({ action: "approve", result: "stale", sha256: actual, files, ...(check === "deadline" ? { detail: "stale_check_deadline" } : {}) });
+        return { status: 409, body: { error: "stale" } };
       }
     }
     const headCommit = await gh.commit(head);
@@ -132,7 +155,16 @@ export async function approve({ id, rawBody, user, proposals, gh, ghSettings, st
       await A({ action: "approve", result: "github_rate_limited", sha256: actual, files });
       return { status: 503, body: { error: "github_busy" }, headers: { "Retry-After": String(err.retryAfter ?? 60) } };
     }
+    if (err instanceof GitHubError && (status === 401 || status === 403)) {
+      // Token expired, revoked or short of permission (Rafa P6-3): the proposal itself is fine. Back to pending, so the owner can
+      // approve it again once the token is fixed. A rate-limit 403 was handled above.
+      await setStatus("pending");
+      await A({ action: "approve", result: "github_auth", sha256: actual, files, detail: status });
+      console.error(`[console] GitHub refused the token (status=${status}): check the GitHub token setting on the console site`);
+      return { status: 502, body: { error: "github_error" } };
+    }
     if (err instanceof GitHubError && status >= 400 && status < 500) {
+      // 404, 422 (other than "not a fast forward", which is a ConflictError) and the rest: the proposal can't be applied as is.
       await setStatus("failed", { reason: `github ${status}` });
       await A({ action: "approve", result: "github_error", sha256: actual, files, detail: status });
       return { status: 502, body: { error: "github_error" } };

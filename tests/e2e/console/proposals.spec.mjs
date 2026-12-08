@@ -186,6 +186,11 @@ test.describe("deny: path and content rules refuse the proposal at the source", 
     "docs/decisions.md", "docs/security/x.md", "netlify/lib/auth/guard.mjs", "site/app/js/auth/x.js", "console-site/x.css", "console-site/x.js",
     "netlify/functions-console/x.mjs", "supabase/migrations/x.sql", "site/app/reset/index.html", "docs/api/x.md", "docs/auth/x.md", "docs/adr/x.md",
     "docs/qa/x.md", "knowledge/qa-engineer/x.md", "site/app/netlify.toml", "netlify.toml", "package.json", ".github/workflows/x.yml", ".env", "CLAUDE.md",
+    "tests/e2e/x.spec.mjs", "tests/security/x.mjs", "tests/playwright.config.mjs", // P2-1: tests/** never writable
+    "site/app/login/index.html", "site/app/signup/index.html", "site/app/forgot/index.html", "site/app/auth/callback/index.html", // P2-3: sign-in pages
+    "site/app/js/pages/login.mjs", "site/app/js/pages/signup.js", "site/app/js/pages/forgot.mjs", "site/app/js/pages/reset.mjs", "site/app/js/pages/callback.mjs", // P2-3: their scripts, by stem
+    "site/App/x.js", "Docs/x.md", "docs/Api/x.md", "Site/app/x.js", // P2-5: uppercase folder names
+    "docs/agent-brains.md", "docs/hearthlist-product-document.md", "DOCS/agent-brains.md", // P2-6: never-writable documents
     "site/app/sw.js", "site/app/vendor/x.js", "tests/security/x.mjs", "docs//x.md", "site/console/x.html",
   ];
   for (const p of FUZZ) {

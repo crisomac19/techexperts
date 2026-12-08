@@ -1,6 +1,6 @@
 // Small DOM helpers for the console. Every piece of data is written with textContent (through h()), never as HTML:
 // agent text, prompts, paths, proposal titles and diffs are all untrusted (docs/04-agent-console.md section 3 and 6.3).
-// There is no innerHTML, insertAdjacentHTML, outerHTML or document.write anywhere in console-site/js/console/.
+// No HTML-string APIs are used anywhere in console-site/js/console/ (checked by a test).
 
 const SVG = "http://www.w3.org/2000/svg";
 
