@@ -492,6 +492,50 @@ Reviewers: none
 
 Owner-only steps along the way: ~~accept ADR 0002~~ (done, D15); ~~choose the console layout~~ (Option A, D16); create the two Supabase projects in the Netlify Functions region (D19) and the Google client (main site only); create the console site and pick `<console-host>`; set up SMTP; create the dedicated console account in the dashboard and do one password reset from the console origin (D20); enrol TOTP and a second authenticator, keep the setup key offline; then run Ada's guarded promotion block (D12); move production Supabase to Pro before the first real household (D21).
 
+## v1 build: the PWA shell, info pages and the Agent Console (2026-12-08)
+
+Source: the owner's v1 goal (D24 to D28 in [decisions.md](decisions.md)); the orchestrator's wave plan, accepted 2026-12-08. These cards carry out AU-3 to AU-13 within the v1 scope. Settled facts and dev rules: D24 to D28 (the GitHub token env var is `GITHUB_TOKEN`, D28). Start each card as soon as its own dependencies are met; cards in the same wave write disjoint paths.
+
+| Card | Wave | Owner | May write | Depends on | Reviewers |
+|---|---|---|---|---|---|
+| W0-M | 0 | orchestrator (Maren) | `docs/decisions.md`, this file | none | none |
+| W0-T | 0 | software-architect (Theo) | `docs/adr/0003-v1-scope-local-mocks.md`, `docs/03-architecture.md` | none | security-expert |
+| W0-W | 0 | ux-designer-apple-hig (Wren) | `docs/design/flows/agent-console.md`, `docs/design/flows/app-shell.md`, `docs/design/flows/info-pages.md` | none | ui-designer, security-expert (console) |
+| W0-S | 0 | ui-designer-apple-liquid-glass (Sable) | `site/app/css/**`, `docs/design/visual/app.md` | none (uses `flows/auth.md`) | Wren, Juno |
+| W0-A | 0 | data-auth-engineer (Ada), AU-3 | `supabase/migrations/**`, `site/app/js/data/**`, `docs/api/data-profiles.md` (status lines) | none | security-expert, qa-engineer |
+| W0-I | 0 | supabase-auth-engineer (Iris), AU-5 + AU-6 | `netlify/lib/auth/**` (incl. `dev-override.mjs`), `site/app/js/auth/**` (incl. vendored supabase-js), `tests/auth/**`, `docs/api/auth.md`, `docs/auth/**` | none | security-expert, qa-engineer |
+| W0-N | 0 | netlify-engineer (Nico), AU-7 | `package.json`, `package-lock.json`, `netlify.toml`, `console-site/netlify.toml`, `docs/deployment-netlify.md` | none | security-expert |
+| W0-Q | 0 | qa-engineer (Quinn) | `tests/mocks/**`, `tests/local/**` | none | data-auth-engineer, security-expert |
+| W1-S2 | 1 | Sable | `docs/design/visual/console.md`, `docs/design/visual/info-pages.md` (ready-to-copy CSS) | W0-W | Wren |
+| W1-IS | 1 | agent-console-engineer (Ines), AU-10 server | `netlify/lib/console/**`, `netlify/functions-console/**`, `tests/console/**`, `docs/api/console.md`, `docs/04-agent-console.md` | W0-I, W0-N, W0-T | security-expert (veto), Rafa, Quinn, Theo |
+| W1-R | 1 | api-integration-expert (Rafa), AU-11 | `netlify/functions/**`, `netlify/lib/*` (not `auth/`, `console/`), `tests/functions/**`, `docs/api/public-config.md` | W0-I | security-expert, qa-engineer |
+| W1-JA | 1 | mobile-pwa-expert (Juno), AU-9 + PWA shell | `site/app/**` except `css/`, `js/data/`, `js/auth/` | W0-W, W0-S, W0-I, W0-A | Wren, Sable, Iris, security-expert, Quinn |
+| W1-Q2 | 1 | Quinn | `tests/e2e/**`, `tests/security/**`, `tests/playwright.config.mjs` | W0-W, W0-Q | security-expert |
+| W2-IC | 2 | Ines, AU-10 client | `console-site/**` except `netlify.toml` | W1-S2, W1-IS, W0-I | security-expert, Wren, Sable, Iris, Quinn |
+| W2-JP | 2 | Juno | `site/index.html`, `site/how-it-works/**`, `site/resources/**`, `site/guide/**`, `site/assets/**` | W1-S2, W0-W, W0-N | Wren, Sable, Quinn |
+| P1 to P10 | 3 (peer review, all at once) | Vera ×2 (`docs/security/v1-review-platform.md`, `docs/security/v1-review-console.md`), Wren, Sable, Iris, Rafa, Theo, Quinn, Ada, Nico (findings in their Handoff) | review files only | all wave 0 to 2 cards done | n/a |
+| Fixes | 3b | each author, in parallel | own area only | review findings | same reviewer re-checks; at most 2 rounds, then the owner decides |
+| I1 | 4 | Nico | `README.md` (deploy steps for both sites, env vars, local run) | fixes done | security-expert |
+| I2 | 4 | Quinn, AU-12 (local, mocked) | `tests/**` results, `docs/qa/v1-verdict.md` | fixes done | security-expert |
+| I3 | 5 | security-expert (Vera), AU-13 (local scope) | `docs/security/v1-review-console.md` (verdict) | I2 | none |
+| I4, I5 | 5 | orchestrator gate verdict and owner report; main session commits and pushes to `main` (owner asked) | `docs/decisions.md`; git | I3 | n/a |
+
+Peer reviews in wave 3:
+- **Vera:** the platform (Ada, Iris, Nico, Rafa, the mock gating) and the console (Ines).
+- **Wren and Sable:** every user-facing screen.
+- **Iris:** Juno's and Ines's use of the auth module and the guard.
+- **Rafa:** Ines's Anthropic and GitHub code.
+- **Theo:** conformance to the ADRs.
+- **Quinn:** every author-written test (can each one fail?).
+- **Ada:** the guard's RPC and profile calls, and the Supabase mock.
+- **Nico:** function config and env reads.
+
+What stays open after v1 (G1 blockers, not v1 blockers):
+- real-iPhone and WebKit runs;
+- every test that needs a real Supabase project (T-SESS-1, T-MFA-2, T-MFA-5, T-OAUTH-2, T-OAUTH-4);
+- T-KILL-2, T-KILL-3 and T-ENV-1 on real Netlify sites;
+- the console's production veto (D13). `CONSOLE_ENABLED` stays unset until Vera lifts it.
+
 ## Setup checklist
 
 Create these accounts before the agents start, using one email for all of them. Phase 1 needs only the first three.
