@@ -1,5 +1,5 @@
 // The cards that stand in for a screen's content: error, "being updated" (U1) and the not-in-a-household card (E1).
-import { h } from "../core/dom.mjs";
+import { h, icon } from "../core/dom.mjs";
 
 export function errorCard(title, text, onRetry) {
   const retry = h("button", { type: "button", class: "btn btn--secondary", text: "Try again" });
@@ -14,7 +14,8 @@ export function loadErrorCard(text, onRetry) {
 export function updatingCard(onRetry) {
   const retry = h("button", { type: "button", class: "btn btn--secondary", text: "Try again" });
   retry.addEventListener("click", onRetry);
-  return h("section", { class: "card", "aria-labelledby": "updating-title" },
+  return h("section", { class: "card updating", role: "group", "aria-labelledby": "updating-title" },
+    h("span", { class: "status-icon" }, icon("information-circle")),
     h("h2", { class: "card__title", id: "updating-title", role: "alert", text: "Hearthlist is being updated" }),
     h("p", { text: "This part is being updated. Nothing you did caused it. Try again in a little while." }), retry,
     h("details", {}, h("summary", { text: "Details" }), h("p", { text: "The shared job list isn't ready yet." })));

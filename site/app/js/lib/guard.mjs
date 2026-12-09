@@ -16,14 +16,15 @@ export function refreshWrites(root = document) {
     const id = (el.dataset.writeId ??= `w${++n}`);
     const why = document.getElementById(`why-${id}`);
     if (!blocked) {
-      if (el.hasAttribute("data-offline")) { el.removeAttribute("aria-disabled"); el.removeAttribute("data-offline"); }
+      if (el.hasAttribute("data-offline") || el.hasAttribute("data-updating")) { el.removeAttribute("aria-disabled"); el.removeAttribute("data-offline"); el.removeAttribute("data-updating"); }
       why?.remove();
       const left = (el.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((x) => x && x !== `why-${id}`);
       if (left.length) el.setAttribute("aria-describedby", left.join(" ")); else el.removeAttribute("aria-describedby");
       return;
     }
     el.setAttribute("aria-disabled", "true");
-    el.setAttribute("data-offline", "");
+    el.removeAttribute(updating ? "data-offline" : "data-updating");
+    el.setAttribute(updating ? "data-updating" : "data-offline", "");
     const text = reasonFor(el.dataset.write);
     if (why) { why.textContent = text; return; }
     const span = document.createElement("span");
@@ -40,7 +41,7 @@ export function refreshWrites(root = document) {
 // Capture-phase: runs before every other click handler on the page, so a dimmed control can never act.
 export function installGuard() {
   document.addEventListener("click", (e) => {
-    const el = e.target.closest?.("[data-write][data-offline]");
+    const el = e.target.closest?.("[data-write][data-offline], [data-write][data-updating]");
     if (!el) return;
     e.preventDefault();
     e.stopImmediatePropagation();

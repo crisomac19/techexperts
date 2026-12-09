@@ -1,7 +1,9 @@
 // What a person can do to a job: one function per row of flow spec 8.2, each a single RPC (ADR 0005 section 2).
 // Shared by the board (Claim, Mark done on a card) and the detail screen. `env` is supplied by the page:
 //   { sb, me, household, members, names, refresh(): Promise, afterRemove(): void }
-import { h, announce } from "../core/dom.mjs";
+import { h, announce, icon } from "../core/dom.mjs";
+import { bannerEl } from "../core/banner.mjs";
+import { initials } from "../lib/board-model.mjs";
 import { setBusy, isBusy } from "../core/form.mjs";
 import { toast } from "../core/toast.mjs";
 import { makeSheet, confirmSheet } from "./sheet.mjs";
@@ -36,49 +38,46 @@ export const check = (env, job) => simple(env, job, "check", () => verifyJob(env
 // ---- B7 Assign
 export function assign(env, job, opener) {
   const s = makeSheet({ title: "Assign this job", opener });
+  const alert = h("div", { role: "alert" });
   const rows = [
     ...(job.assignee_id !== env.me ? [[env.me, "Me"]] : []),
     ...env.members.filter((m) => m.user_id !== env.me && m.user_id !== job.assignee_id).sort((a, b) => a.display_name.localeCompare(b.display_name)).map((m) => [m.user_id, m.display_name]),
     ...(job.assignee_id ? [[null, "Nobody (open to anyone)"]] : []),
   ];
-  s.body.append(h("div", { class: "stack" }, rows.map(([uid, label]) => {
-    const b = h("button", { type: "button", class: "btn btn--secondary", dataset: { write: "who" }, text: label });
+  s.body.append(alert, h("ul", { class: "list" }, rows.map(([uid, label]) => {
+    const b = h("button", { type: "button", class: "list__row list__row--action", dataset: { write: "who", whyHidden: "" } },
+      uid ? h("span", { class: "avatar avatar--sm", "aria-hidden": "true", text: initials(label === "Me" ? env.names.name(env.me) : label) }) : h("span", { class: "avatar avatar--sm avatar--empty", "aria-hidden": "true" }, icon("user")), h("span", { text: label }));
     b.addEventListener("click", async () => {
       if (isBusy(b) || blockedWrite("who")) return;
-      setBusy(b, true, "Assigning…");
+      b.setAttribute("aria-busy", "true"); b.setAttribute("aria-disabled", "true");
       try { await assignJob(env.sb, job.id, uid); } catch (err) {
-        setBusy(b, false);
-        const text = explain(err, { where: "creator", creatorName: env.names.name(job.created_by) }); if (text) showAlert(alert, text);
-        if (err.code === "bad_state") { s.close(); toast(text); await env.refresh(); }
-        return;
+        b.removeAttribute("aria-busy"); b.removeAttribute("aria-disabled");
+        const text = explain(err, { where: "creator", creatorName: env.names.name(job.created_by) });
+        if (err.code === "bad_state") { s.close(); if (text) toast(text); await env.refresh(); return; }
+        showAlert(alert, text); return;
       }
       s.close();
       toast(uid === env.me ? `On your list: ${job.title}.` : uid ? `Assigned to ${env.names.name(uid)}.` : "Handed back to the board.");
       await env.refresh();
     });
-    return b;
+    return h("li", {}, b);
   })));
-  const alert = h("div", { role: "alert" }); s.body.prepend(alert);
-  const cancel = h("button", { type: "button", class: "btn btn--secondary", text: "Cancel" }); cancel.addEventListener("click", () => s.close());
-  s.actions.append(cancel);
   s.open();
 }
 
 // ---- B5 Mark done: an after photo is required
 export function markDone(env, job, opener) {
-  const s = makeSheet({ title: "Mark done", opener });
+  const s = makeSheet({ title: "Mark done", save: { label: "Mark done", form: "done-form", write: "done" }, opener });
   const picker = photoPicker({ label: "After photo (required)", hint: "A photo lets everyone see it's done, so nobody has to ask.", required: true });
   const note = h("textarea", { class: "field__input", id: "done-note", rows: 3, maxlength: 500 });
   const alert = h("div", { role: "alert" });
   const tipKey = "hl.ui.doneTip";
   let tip = null;
-  try { if (!localStorage.getItem(tipKey)) { tip = h("p", { class: "field__hint", text: "Tip: a clear photo of the finished job is all anyone needs." }); localStorage.setItem(tipKey, "1"); } } catch { /* skip */ }
-  const form = h("form", { id: "done-form", method: "post", novalidate: true, class: "stack" }, h("p", { class: "sheet__subject", text: job.title }), alert, picker.el,
+  try { if (!localStorage.getItem(tipKey)) { tip = bannerEl("info", "Tip: a clear photo of the finished job is all anyone needs."); tip.removeAttribute("role"); localStorage.setItem(tipKey, "1"); } } catch { /* skip */ }
+  const form = h("form", { id: "done-form", method: "post", novalidate: true, class: "sheet__form" }, h("p", { class: "sheet__subject", text: job.title }), alert, picker.el,
     h("div", { class: "field" }, h("label", { class: "field__label", for: "done-note", text: "Note (optional)" }), h("div", { class: "field__control" }, note)), tip);
   s.body.append(form);
-  const save = h("button", { type: "submit", form: "done-form", class: "btn btn--primary", dataset: { write: "done" }, text: "Mark done" });
-  const cancel = h("button", { type: "button", class: "btn btn--secondary", text: "Cancel" }); cancel.addEventListener("click", () => s.tryClose());
-  s.actions.append(save, cancel);
+  const save = s.save;
   s.guard = () => isBusy(save) ? false : true;
   let uploaded = null; // { photo, path }: a retry after a failed finish reuses the upload instead of adding another
   form.addEventListener("submit", async (e) => {
@@ -112,22 +111,20 @@ export function markDone(env, job, opener) {
 
 // ---- B6 Reopen
 export function reopen(env, job, opener) {
-  const s = makeSheet({ title: "Reopen this job", opener });
+  const s = makeSheet({ title: "Reopen this job", save: { label: "Reopen", form: "reopen-form", write: "reopen" }, opener });
   const reason = h("textarea", { class: "field__input", id: "reopen-reason", rows: 3, maxlength: 300, "aria-describedby": "reopen-hint reopen-err" });
   const err = h("p", { class: "field__error", id: "reopen-err" });
   const alert = h("div", { role: "alert" });
   const chips = ["Not finished yet", "Needs another look", "It came back"].map((t) => {
-    const b = h("button", { type: "button", class: "btn btn--secondary btn--compact", text: t });
+    const b = h("button", { type: "button", class: "suggest", text: t });
     b.addEventListener("click", () => { reason.value = t; reason.focus(); });
     return b;
   });
-  const form = h("form", { id: "reopen-form", method: "post", novalidate: true, class: "stack" }, h("p", { class: "sheet__subject", text: job.title }), alert,
+  const form = h("form", { id: "reopen-form", method: "post", novalidate: true, class: "sheet__form" }, h("p", { class: "sheet__subject", text: job.title }), alert,
     h("div", { class: "field" }, h("label", { class: "field__label", for: "reopen-reason", text: "What still needs doing?" }), h("span", { class: "field__hint", id: "reopen-hint", text: "A short note is plenty. It shows on the job." }), h("div", { class: "field__control" }, reason), err),
-    h("div", { class: "picker__actions" }, chips));
+    h("div", { class: "suggest-list" }, chips));
   s.body.append(form);
-  const save = h("button", { type: "submit", form: "reopen-form", class: "btn btn--primary", dataset: { write: "reopen" }, text: "Reopen" });
-  const cancel = h("button", { type: "button", class: "btn btn--secondary", text: "Cancel" }); cancel.addEventListener("click", () => s.tryClose());
-  s.actions.append(save, cancel);
+  const save = s.save;
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (isBusy(save) || blockedWrite("reopen")) return;
@@ -150,11 +147,10 @@ export function reopen(env, job, opener) {
 
 // ---- B8 Needs a pro (placeholder: Pro Match isn't built)
 export function needsAPro(env, job, opener) {
-  const s = makeSheet({ title: "Needs a pro", opener });
+  const s = makeSheet({ title: "Needs a pro", cancel: "Close", opener });
   const alert = h("div", { role: "alert" });
   s.body.append(alert, h("p", { text: "Pro Match isn't available yet." }), h("p", { text: "It's the part of Hearthlist that will help you find a local pro. For now, Hearthlist can't find or book one for you." }), h("p", { text: "You can keep this job on the board, marked Needs a pro, so it isn't forgotten." }));
   const keep = h("button", { type: "button", class: "btn btn--primary", dataset: { write: "job" }, text: "Keep on the board" });
-  const close = h("button", { type: "button", class: "btn btn--secondary", text: "Close" }); close.addEventListener("click", () => s.close());
   keep.addEventListener("click", async () => {
     if (isBusy(keep) || blockedWrite("job")) return;
     setBusy(keep, true, "Saving…");
@@ -166,7 +162,7 @@ export function needsAPro(env, job, opener) {
     }
     s.close(); toast("Marked as Needs a pro."); await env.refresh({ focusStatus: true });
   });
-  s.actions.append(keep, close);
+  s.body.append(keep);
   s.open();
 }
 
@@ -196,8 +192,6 @@ export function more(env, job, perms, opener) {
   if (perms.needsPro) list.push(item("Needs a pro", "job", () => needsAPro(env, job, opener)));
   if (perms.remove) list.push(item("Remove from board", "remove", () => remove(env, job, opener)));
   s.body.append(h("div", { class: "stack" }, list));
-  const cancel = h("button", { type: "button", class: "btn btn--secondary", text: "Cancel" }); cancel.addEventListener("click", () => s.close());
-  s.actions.append(cancel);
   s.open();
 }
 export const hasMore = (p) => p.edit || p.needsPro || p.remove;

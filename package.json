@@ -12,7 +12,8 @@
     "dev:main": "netlify dev --port 8888",
     "dev:console": "cd console-site && netlify dev --port 8888",
     "test": "node --test --experimental-test-module-mocks \"tests/**/*.test.mjs\"",
-    "test:e2e": "playwright test tests/e2e"
+    "test:e2e": "playwright test tests/e2e",
+    "test:db": "node --test --test-timeout=300000 \"tests/db/**/*.test.mjs\" tests/mocks/postgrest-pglite.test.mjs tests/mocks/postgrest-v2.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.17.0",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@electric-sql/pglite": "0.3.16",
     "@playwright/test": "1.63.0",
     "netlify-cli": "27.23.1"
   }

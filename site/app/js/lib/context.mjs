@@ -1,0 +1,25 @@
+// Who is signed in and which household they belong to, for every screen that needs one (my_household view, ADR 0005 section 10).
+// Online: read it and cache it. Offline, or when the network drops mid-load: the cached copy for this user, if there is one.
+import { getMyHousehold, listMembers, DataError } from "./board-data.mjs";
+import { readCache, saveCache, dropHousehold } from "./board-cache.mjs";
+import { currentUserId } from "../core/session.mjs";
+
+/** @returns {Promise<{me: string, household: object|null, members: object[], cached: boolean, savedAt: number|null}>} Throws DataError. */
+export async function loadHousehold(auth) {
+  const me = await currentUserId(auth);
+  const fromCache = () => {
+    const c = readCache(me);
+    if (!c?.household) throw new DataError("network");
+    return { me, household: c.household, members: c.members ?? [], cached: true, savedAt: c.savedAt ?? null };
+  };
+  if (navigator.onLine === false) return fromCache();
+  try {
+    const [household, members] = await Promise.all([getMyHousehold(auth.supabase), listMembers(auth.supabase)]);
+    if (!household) { dropHousehold(me); return { me, household: null, members: [], cached: false, savedAt: null }; }
+    saveCache(me, { household, members });
+    return { me, household, members, cached: false, savedAt: Date.now() };
+  } catch (err) {
+    if (err.code === "network") return fromCache();
+    throw err;
+  }
+}

@@ -15,13 +15,12 @@ export function jobCard(job, ctx) {
     const who = ctx.names.name(job.completed_by, { you: true });
     metaItems.push(h("li", {}, icon("check-circle"), job.status === "verified" ? `Checked ${dayStamp(job.verified_at ?? job.completed_at, ctx.tz)}` : `Done ${dayStamp(job.completed_at, ctx.tz)} by ${who}`));
   } else if (due) metaItems.push(h("li", { class: due.overdue ? "job__due--overdue" : false }, icon(due.overdue ? "exclamation-circle" : "calendar"), due.text));
-  metaItems.push(h("li", {}, icon("user"), assignee ?? "Nobody yet"));
 
   const nameParts = [job.title, job.room, due?.text, BAND_LABEL[job.urgency_band], STATUS_LABEL[job.status], assignee ?? "Nobody yet"].filter(Boolean);
   const link = h("a", { class: "job__link", href: `/app/job/?id=${encodeURIComponent(job.id)}`, "aria-label": nameParts.join(", ") }, job.title);
-  const avatar = assignee
-    ? h("span", { class: "avatar avatar--sm job__avatar", "aria-hidden": "true", text: initials(ctx.names.name(job.assignee_id)) })
-    : h("span", { class: "avatar avatar--sm avatar--empty job__avatar", "aria-hidden": "true" }, icon("user"));
+  const avatar = h("span", { class: "job__assignee" },
+    assignee ? h("span", { class: "avatar avatar--sm", "aria-hidden": "true", text: initials(ctx.names.name(job.assignee_id)) }) : h("span", { class: "avatar avatar--sm avatar--empty", "aria-hidden": "true" }, icon("user")),
+    assignee ?? "Nobody yet");
 
   const actions = [];
   if (!ctx.showDone) {

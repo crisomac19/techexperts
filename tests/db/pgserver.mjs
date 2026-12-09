@@ -50,6 +50,10 @@ export async function startPgServer() {
       return new Promise((resolve) => p.on("close", (code) => resolve({ code, out: out.trim(), err: err.trim() })));
     },
     emulationFile: path.join(here, "supabase-emulation.sql"),
-    async stop() { child.kill("SIGINT"); await new Promise((r) => child.on("close", r)); fs.rmSync(root, { recursive: true, force: true }); },
+    async stop() {
+      run(path.join(BIN, "pg_ctl"), ["-D", data, "-m", "immediate", "stop"]);
+      await Promise.race([new Promise((r) => child.on("close", r)), new Promise((r) => setTimeout(r, 5000))]);
+      fs.rmSync(root, { recursive: true, force: true });
+    },
   };
 }

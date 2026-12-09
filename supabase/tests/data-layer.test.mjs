@@ -102,7 +102,7 @@ describe("contract with the migrations", () => {
 describe("invite helpers", () => {
   test("normalise like the database and format for display", () => {
     assert.equal(data.normalizeInviteCode("abcde-fghjk"), "ABCDEFGHJK");
-    assert.equal(data.normalizeInviteCode(" o1ilo 1ilo "), "0111011110".replace(/1/g, "1")); // O to 0, I and L to 1
+    assert.equal(data.normalizeInviteCode(" o1ilo 1ilo1 "), "0111011101"); // O to 0, I and L to 1
     assert.equal(data.formatInviteCode("abcdefghjk"), "ABCDE-FGHJK");
     for (const bad of ["", null, undefined, "SHORT", "ABCDE-FGHJK-M", "ABCDE-FGHJU", "ABCDE FGHJ!"]) assert.equal(data.normalizeInviteCode(bad), "", String(bad));
   });
@@ -168,7 +168,7 @@ describe("photos", () => {
     assert.ok(data.isPhotoPath(p));
     for (const bad of ["../x", `household/${U1}/chore/${U2}/${U3}.png`, "", null]) assert.equal(data.isPhotoPath(bad), false);
     assert.throws(() => data.buildPhotoPath(U1, U2, "image/png"), (e) => e.code === "bad_input");
-    assert.throws(() => data.buildPhotoPath(U1.toUpperCase(), U2, "image/webp"), TypeError);
+    assert.throws(() => data.buildPhotoPath("AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA", U2, "image/webp"), TypeError);
   });
   test("upload refuses wrong types and sizes before any request, and never overwrites", async () => {
     const c = fakeClient();

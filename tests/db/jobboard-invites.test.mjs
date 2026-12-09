@@ -191,9 +191,7 @@ describe("redeem_invite", () => {
   });
 });
 
-describe("atomic single use under concurrency", () => {
-  test("two sessions redeeming one code at the same instant: exactly one joins (needs a real server: see tests/db/concurrency.test.mjs)", { skip: "PGlite is one connection; covered by concurrency.test.mjs when a local postgres can run" }, () => {});
-});
+// Atomic single use under real concurrency (two connections): tests/db/concurrency.test.mjs.
 
 describe("leave_household / remove_member", () => {
   test("leave: active jobs go back to open, the unfinished list is cleaned, the next-longest member becomes owner", async () => {

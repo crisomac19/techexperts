@@ -14,7 +14,7 @@ export function photoPicker({ label, hint, required = false, onChange } = {}) {
   const takeIn = input("take", true), chooseIn = input("choose", false);
   const takeBtn = h("label", { class: "btn btn--secondary picker__button", for: takeIn.id }, icon("camera"), "Take photo");
   const chooseBtn = h("label", { class: "btn btn--secondary picker__button", for: chooseIn.id }, icon("photo"), "Choose photo");
-  const row = h("div", { class: "picker__actions" }, takeIn, takeBtn, chooseIn, chooseBtn);
+  const row = h("div", { class: "picker__choices" }, takeIn, takeBtn, chooseIn, chooseBtn);
   const hintEl = h("span", { class: "field__hint", id: `${id}-hint`, text: hint ?? "" });
   const preview = h("div", { class: "picker__preview", hidden: true });
   const err = h("p", { class: "field__error", id: `${id}-err` });

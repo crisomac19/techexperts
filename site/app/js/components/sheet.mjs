@@ -1,27 +1,41 @@
-// Bottom sheets and alerts on <dialog> (flow spec 14): focus moves in, is trapped by showModal(), Escape means Cancel,
-// a tap on the backdrop means Cancel, focus returns to the opener. One sheet at a time; the page behind is inert.
+// Bottom sheets and alerts on <dialog> (flow spec 14, Sable's recipes). Sheets have a toolbar: Cancel (leading), title, Save (trailing).
+// Focus moves in, is trapped by showModal(), Escape means Cancel, a tap on the backdrop means Cancel, focus returns to the opener.
 import { h } from "../core/dom.mjs";
-import { refreshWrites } from "../lib/guard.mjs";
+import { refreshWrites, writesBlocked } from "../lib/guard.mjs";
+import { OFFLINE_LINE, UPDATING_BANNER } from "../lib/copy.mjs";
 
 let n = 0;
+const backdropHit = (dialog, e) => {
+  if (e.target !== dialog) return false;
+  const r = dialog.getBoundingClientRect();
+  return e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right;
+};
 
-export function makeSheet({ title, opener = document.activeElement } = {}) {
+/**
+ * @param {object} o  title; cancel: label of the leading button ("Cancel" or "Close"); save: { label, form, write } for the trailing button, or null
+ * @returns {{dialog, titleEl, body, save, guard, onClose, returnTo, tryClose, close, open}}
+ */
+export function makeSheet({ title, cancel = "Cancel", save = null, opener = document.activeElement } = {}) {
   const id = `sheet-${++n}`;
   const titleEl = h("h2", { class: "sheet__title", id: `${id}-t`, tabindex: "-1", text: title });
-  const body = h("div", { class: "sheet__body stack" });
-  const actions = h("div", { class: "sheet__actions" });
-  const dialog = h("dialog", { class: "sheet", "aria-labelledby": `${id}-t` }, h("div", { class: "sheet__handle", "aria-hidden": "true" }), titleEl, body, actions);
-  const api = { dialog, titleEl, body, actions, guard: null, onClose: null, returnTo: opener };
+  const cancelBtn = h("button", { type: "button", class: "btn btn--quiet btn--compact sheet__cancel", text: cancel });
+  const saveBtn = save ? h("button", { type: "submit", form: save.form, class: "btn btn--primary btn--compact sheet__save", dataset: { write: save.write, whyHidden: "" }, text: save.label }) : null;
+  const note = h("p", { class: "sheet__note", hidden: true });
+  const body = h("div", { class: "stack" });
+  const dialog = h("dialog", { class: "sheet", "aria-labelledby": `${id}-t` }, h("div", { class: "sheet__handle", "aria-hidden": "true" }),
+    h("div", { class: "sheet__bar" }, cancelBtn, titleEl, saveBtn), note, body);
+  const api = { dialog, titleEl, body, save: saveBtn, cancelBtn, guard: null, onClose: null, returnTo: opener };
   // `guard()` may return false to keep the sheet open (the "Discard this job?" check).
   api.tryClose = async () => { if (api.guard && (await api.guard()) === false) return; dialog.close(); };
   api.close = () => dialog.close();
+  cancelBtn.addEventListener("click", () => api.tryClose());
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); api.tryClose(); });
-  dialog.addEventListener("click", (e) => {
-    if (e.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) api.tryClose();
-  });
+  dialog.addEventListener("click", (e) => { if (backdropHit(dialog, e)) api.tryClose(); });
+  // The one line at the top of a sheet while changes are off (flow spec 11); the Save button also carries its own reason for screen readers.
+  const syncNote = () => { const on = writesBlocked(); note.hidden = !on || !save; note.textContent = on ? (navigator.onLine === false ? OFFLINE_LINE : UPDATING_BANNER) : ""; refreshWrites(dialog); };
+  window.addEventListener("online", syncNote); window.addEventListener("offline", syncNote);
   dialog.addEventListener("close", () => {
+    window.removeEventListener("online", syncNote); window.removeEventListener("offline", syncNote);
     dialog.remove();
     api.onClose?.();
     const back = api.returnTo;
@@ -30,31 +44,32 @@ export function makeSheet({ title, opener = document.activeElement } = {}) {
   api.open = (focusEl) => {
     document.body.append(dialog);
     dialog.showModal();
-    refreshWrites(dialog);
+    syncNote();
     (focusEl ?? titleEl).focus({ preventScroll: true });
     return api;
   };
   return api;
 }
 
-/** A confirm alert (HIG Alerts). Resolves true when the destructive/primary button is chosen. The safe choice has focus. */
-export function confirmSheet({ title, text, subject, confirm, cancel = "Cancel", destructive = false, info = false, opener } = {}) {
+/** A centred alert (HIG Alerts, Sable's dialog.alert). Resolves true when the confirm button is chosen. The safe choice has focus.
+ *  `info: true` shows one "Got it"-style button. */
+export function confirmSheet({ title, text, confirm, cancel = "Cancel", destructive = false, info = false, opener = document.activeElement } = {}) {
   return new Promise((resolve) => {
-    const s = makeSheet({ title, opener });
+    const id = `alert-${++n}`;
     let answer = false;
-    s.body.append(h("p", {}, text, subject ? [" ", h("span", { class: "sheet__subject", text: subject })] : null));
     const safe = h("button", { type: "button", class: "btn btn--secondary", text: info ? confirm : cancel });
-    if (info) { safe.addEventListener("click", () => s.close()); s.actions.append(safe); }
-    else {
+    const buttons = [safe];
+    if (!info) {
       const ok = h("button", { type: "button", class: `btn ${destructive ? "btn--destructive" : "btn--primary"}`, text: confirm });
-      ok.addEventListener("click", () => { answer = true; s.close(); });
-      safe.addEventListener("click", () => s.close());
-      s.actions.append(ok, safe);
+      ok.addEventListener("click", () => { answer = true; dialog.close(); });
+      buttons.unshift(ok);
     }
-    s.onClose = () => resolve(answer);
-    s.open(safe);
+    const dialog = h("dialog", { class: "alert", "aria-labelledby": `${id}-t`, "aria-describedby": `${id}-b` },
+      h("h2", { class: "alert__title", id: `${id}-t`, text: title }), h("p", { class: "alert__body", id: `${id}-b`, text }), h("div", { class: "alert__actions" }, buttons));
+    safe.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => { dialog.remove(); if (opener?.isConnected) opener.focus({ preventScroll: true }); resolve(answer); });
+    document.body.append(dialog);
+    dialog.showModal();
+    safe.focus();
   });
 }
-
-/** Busy state for sheet buttons without losing focus (aria-busy, not disabled). */
-export const alertSlot = () => h("div", { role: "alert", class: "sheet__alert" });
