@@ -7,7 +7,7 @@ Output: rows as stored (snake_case); RPCs return the updated row, an id, or a sm
 Errors: section 5. Every database error is a fixed code in `message`; the browser maps it with `site/app/js/data/errors.mjs`.
 Limits: 8 members per household, 500 active jobs, 10 photos per job, 3 MB per photo, 10 invites per household per day, 5 failed invite tries per user per 15 minutes.
 Side effects: transitions write one `chore_events` row each; completing a repeating job creates its next occurrence; leaving or removal returns the person's unfinished jobs to the board.
-Changed: 2026-12-09 first version. Shape: [ADR 0005](../adr/0005-v2-job-board.md) (proposed) including section 10. Migrations written, tested on PGlite (158 tests, section 9), **not yet run on a hosted Supabase project**.
+Changed: 2026-12-09 first version. Shape: [ADR 0005](../adr/0005-v2-job-board.md) (proposed) including section 10. Migrations written, tested on PGlite and a real PG16 (section 9), **not yet run on a hosted Supabase project**. 2026-12-09 fix batch: Vera's review JB-1 to JB-9, ADR section 11, Quinn F-1, Q-QA-1, JB-P2-2 (section 10).
 
 ## 1. Run order for the owner (SQL editor, dev project first, then production)
 
@@ -26,7 +26,7 @@ show server_version;   -- 15 or higher (views with security_invoker)
 select column_name from information_schema.columns
  where table_schema = 'storage' and table_name = 'objects' and column_name = 'owner_id';   -- one row
 ```
-If `owner_id` is missing, migration 2 prints a notice and `complete_chore` / `add_chore_photo` then check only that the object exists, not who uploaded it. Tell the developer.
+If `owner_id` (or `created_at`) is missing, migrations 2 and 3 **stop with an error** and apply nothing (JB-6: they fail closed rather than drop the uploader check). Tell the developer.
 
 **Production: run all three before the v2 front end is pushed to `main`** (auto-publish is on, D23). The v1 app does not touch the new objects, so running first is harmless. If the front end meets a project without the migrations, it gets `not_deployed` (PostgREST `PGRST202` or `42P01`).
 
@@ -78,7 +78,7 @@ All `security definer`, `search_path = ''`, `auth.uid()` required, execute for `
 | `revoke_invite(p_household_id)` | member | nothing | revokes the live invite |
 | `redeem_invite(p_code, p_display_name)` | signed in | JSON, **returned not raised** | `{ok:true, household_id, household_name}` or `{ok:false, error}`; see below |
 | `leave_household(p_household_id)` | member | `{household_deleted, new_owner}` | unfinished jobs go back to the board (`unassigned` events); the only owner leaving hands the role to the longest-standing member; the **last member may leave only if there are no jobs** (then the household is deleted), else `not_allowed` |
-| `remove_member(p_household_id, p_user_id)` | **owner** | nothing | **addition to ADR 0005**, see section 10 |
+| `remove_member(p_household_id, p_user_id)` | **owner** | nothing | **awaiting owner acceptance** (ADR 0005 section 11.1); isolated, see section 10 |
 
 `redeem_invite` outcomes: `too_many_attempts` (+ `retry_after_seconds`; 5 failures in 15 minutes; checked first and not recorded), `bad_input` (display name; not recorded), `invalid_code` (**wrong, expired, used and revoked all look the same**; recorded), `household_full`, `already_in_household` (the caller is in a household with other members or any job; an **empty household of their own is deleted** and the redeem continues). Outcomes are returned, not raised, so the failed-attempt row commits (an exception would roll it back). The code is accepted in any case, with spaces or hyphens, `O` as `0`, `I` or `L` as `1`.
 
@@ -126,10 +126,10 @@ Repeats: created **on done** (not verify), once (`unique repeat_of`), same detai
 ## 6. Storage
 
 - Bucket `chore-photos`: private, 3 MB, `image/webp` and `image/jpeg`.
-- Policies on `storage.objects` (exactly two): **read** for members of the household in path segment 2; **upload** for members when segment 4 is a chore of that household and still active. **No update (so no upsert), no delete**: members cannot delete or replace photos in v2.
+- Policies on `storage.objects` (exactly two): **read** for members of the household in path segment 2; **upload** for members when segment 4 is a chore of that household and still active, **and within the caps (JB-3): at most 12 objects in the chore's folder and 60 objects per uploader in 24 hours** (`private.upload_within_caps`, a definer helper that only counts). **No update (so no upsert), no delete**: members cannot delete or replace photos in v2.
 - Members **view with `download()` and an object URL**, not signed URLs (`createPhotoLoader` does this and revokes the URLs on close).
 - **CSP for Nico:** `img-src 'self' data: blob:` (blob: is also the local preview of the picked photo). **Do not add the Supabase host to `img-src`.** `connect-src` already needs the exact host for supabase-js. No `createSignedUrl` is used anywhere.
-- Orphans: if an upload succeeds and the RPC then fails, the object stays (no delete). Rare; clean-up comes with account deletion (mine, before G4). Photos of a household that has jobs can't be removed by SQL; v2 does not delete households that have jobs.
+- Orphans: the caps bound them (12 per job, 60 per person per day); if an upload succeeds and the RPC then fails, the object stays (no delete). Rare; clean-up comes with account deletion (mine, before G4). Photos of a household that has jobs can't be removed by SQL; v2 does not delete households that have jobs.
 - Pros: no policy yet (pro access is still held, ADR 0002 section 9 row c).
 
 ## 7. Front-end data layer: `site/app/js/data/`
@@ -152,32 +152,52 @@ Offline (ADR 0005 section 7): reads can come from the app's cache; every write f
 
 ## 8. Harness needs (Quinn)
 
-The test harness must emulate what Supabase provides and the migrations rely on. `supabase/tests/support/supabase-stubs.sql` is a working example (PGlite):
+The test harness must emulate what Supabase provides and the migrations rely on. The shared harness is `tests/db/harness.mjs` with `tests/db/supabase-emulation.sql` (PGlite, plus a real PG16 for the concurrency tests); the old `supabase/tests/support/supabase-stubs.sql` is gone:
 - Roles `anon` and `authenticated`; **default privileges granting execute on new functions in `public` (and `private`) to both**, as Supabase does. Without that, the revoke-from-anon tests cannot fail.
 - `auth.users (id uuid)` and `auth.uid()` reading `request.jwt.claim.sub`. Each request runs `set local role authenticated` plus `set_config('request.jwt.claim.sub', <uuid>, true)` inside a transaction.
-- `storage.buckets (id, name, public, file_size_limit, allowed_mime_types)` and `storage.objects (bucket_id, name, owner_id text default <sub>)` with RLS enabled and `select, insert, update, delete` granted to `authenticated`. Policies only use `bucket_id` and `name`; the RPCs read `owner_id`.
+- `storage.buckets (id, name, public, file_size_limit, allowed_mime_types)` and `storage.objects (bucket_id, name, owner_id text default <sub>, created_at)` with RLS enabled and `select, insert, update, delete` granted to `authenticated`. Policies use `bucket_id` and `name`; the RPCs and the upload caps read `owner_id` and `created_at`. Hosted Storage fills `owner_id` from the caller's JWT, so the emulation must default it that way.
 - `pg_timezone_names` (PGlite has it), `sha256()`, `gen_random_uuid()` and `uuid_send()` (core Postgres 15+). No `pgcrypto`, no `extensions` schema needed.
 - Postgres 15+ for `security_invoker` views (PGlite 0.6 is 17).
 - A JS mock of supabase-js is **not** enough for these tests: the rules live in SQL. A mock of the data layer's client can reuse `fakeClient` in `supabase/tests/data-layer.test.mjs`, which also checks every RPC name, argument name and selected column against the migrations.
 
 ## 9. Tests and what is verified
 
-Run: `node --test supabase/tests/job-board.test.mjs supabase/tests/data-layer.test.mjs` (needs `@electric-sql/pglite`, already in `node_modules`).
+Run: `npm test` (it includes `supabase/tests/**` and `tests/db/**`). Counts from the real run of 2026-12-09 after this batch: `supabase/tests/job-board.test.mjs` **150 of 150**, `supabase/tests/data-layer.test.mjs` **18 of 18**, `tests/db/concurrency.test.mjs` **4 of 4** on a real PG16 (not skipped). Whole `npm test`: see the handback for the totals.
 
-- `job-board.test.mjs`, 141 tests on the real migration files: RLS on every table; every definer function pins `search_path`; anon cannot execute any RPC; no client write grants; two-household isolation for tables, views, events, photos and storage; every chore RPC answers `not_found` to another household (and to a missing id); the **transition matrix** (10 actions x 8 statuses); who may do what, including "the completer cannot check their own work" and "verified cannot be reopened"; invites (hash only stored, single use, expired / revoked / reused / wrong all identical, normalisation, brute force lock and recovery, full household, empty-household removal); repeats; urgency score and band boundaries and floors; timezone; fair share; storage path isolation (15 malformed or foreign paths), no object into a finished chore, bucket settings; event log; re-running the migrations.
-- `data-layer.test.mjs`, 17 tests: contract with the migrations, invite helpers, error mapping, photo loader, board grouping.
-- **Mutation checks** (each makes the suite fail): chore lock without membership check; storage upload without the active-chore check; failed attempts not recorded; hash column granted; anon revoke removed; completer allowed to verify. The suite also caught a real bug while I wrote it: `not (creator or assignee = uid)` is NULL when there is no assignee, so the guard let any member through on `assign_chore` and `update_chore`; fixed with `coalesce(..., false)`.
+- `job-board.test.mjs` runs the real migration files on PGlite (Postgres 17) on the shared emulation: RLS on every table; every definer function pins `search_path`; anon cannot execute any RPC; no client write grants; every public view is `security_invoker` (T-JB-8b); two-household isolation for tables, views, events, photos and storage; every chore RPC answers `not_found` to another household and to a missing id; the **transition matrix** (10 actions x 8 statuses); who may do what; invites (hash only stored, single use, **expiry on its own** (T-JB-8a), expired / revoked / reused / wrong all identical, normalisation, brute-force lock and recovery, **a success does not clear failures** (T-JB-4), full household, empty-household removal); **rejoin with an old code after leave or removal is refused** (T-JB-1); repeats and the `created` event of the next occurrence; urgency boundaries and floors; timezone; fair share; storage path isolation, **upload caps 12 per job and 60 per person per day** (T-JB-3), no object into a finished chore; **migration 2 stops without `owner_id`** (T-JB-6); re-running the migrations.
+- `data-layer.test.mjs`: contract with the migrations, invite helpers, error mapping, photo loader, **`downloadPhoto` refuses any blob that is not image/webp or image/jpeg** (T-JB-P2-2), board grouping.
+- **Mutation checks** (each makes the suite fail): chore lock without membership check; storage upload without the active-chore check; failed attempts not recorded; hash column granted; anon revoke removed; completer allowed to verify. The suite also caught a real bug while I wrote it: `not (creator or assignee = uid)` is NULL when there is no assignee, so the guard let any member through on `assign_chore` and `update_chore`; fixed with `coalesce(..., false)`. Vera's pass 1 added mutants for expiry and `security_invoker` on `my_household`; both are now caught.
 - **Not verified here** (needs a hosted project; owner or Quinn on the dev project): the real `auth` and `storage` schemas (owner_id name and type, whether the `postgres` role may read `storage.objects` from a definer function); `show server_version` is 15+; PostgREST role switching and the exact HTTP status of each error; `download()` through the real bucket policy; true concurrency (two simultaneous claims); a real `pg_timezone_names` list; the SQL editor accepting `create policy ... on storage.objects`. A pgTAP port for `supabase test db` is not written.
 
-## 10. Where this differs from ADR 0005 (for Theo and the owner)
+## 10. Reconciled with ADR 0005 section 11 (2026-12-09)
 
-1. **`remove_member(p_household_id, p_user_id)` is added** (owner only). The ADR gives every member equal rights, which leaves no way to remove a partner who has moved out, and they would keep seeing the home's jobs and photos. One function, easy to drop.
-2. **Invite code generator:** `gen_random_uuid()` bytes instead of `extensions.gen_random_bytes`. Same strength (50 bits, uniform), no `pgcrypto` dependency, runs the same in the test harness.
-3. **Argument order** of `create_chore` and `update_chore`: required arguments first (PostgREST uses names, so callers are not affected). `update_chore` requires `p_category` and `p_severity` so a call cannot silently reset them.
-4. **Fair share is the 30-day view only**, as the ADR says; the task brief's `fair_share(household, days)` RPC is not built.
-5. **Storage policy count:** two (read, upload), as the ADR describes, not "four".
-6. **`create_invite` is allowed to any member and `leave_household` takes no delete flag**, per the ADR; the brief's owner-only invite and `p_delete_if_last` are dropped.
-7. `private.is_member` is the helper name (ADR and skill); no `private.is_household_member`.
-8. `complete_chore` also works from `needs_pro` (ADR: "active"); `mark_needs_pro` has no way back except `assign_chore(null)` by the creator or assignee (reaches `open`).
+All eight differences I listed are accepted in ADR section 11. Where code and ADR differed, the ADR won:
+1. **`remove_member` (owner only): accepted by Theo, still awaiting the owner.** Kept isolated: it is one function at the end of migration 1, marked with a banner, plus its revoke/grant lines. To drop it: delete that function and its two privilege lines, and run `drop function if exists public.remove_member(uuid, uuid);` on projects where it already ran. Rules: not yourself (`bad_input`; use `leave_household`), non-member target `not_found`, plain member `not_allowed`; the target's active jobs return to the board with one `unassigned` event each; **every live invite of the household is revoked (JB-1)**.
+2. **Invite code from `gen_random_uuid()`:** bits only from random positions (whole bytes 6 and 8, which hold the version and variant, are skipped).
+3. Required arguments first; `update_chore` requires `p_category` and `p_severity`.
+4. Fair share is the 30-day view only.
+5. Two storage policies (read, upload); the upload policy now also enforces the JB-3 caps.
+6. `create_invite` open to any member; `leave_household` has no delete flag.
+7. `private.is_member`.
+8. `complete_chore` works from `needs_pro`.
+9. **Who may do what** follows ADR section 11: `update_chore` and `assign_chore` for the creator **or the current assignee** (or any member once the creator has left); `cancel_chore` for the creator (or any member once the creator has left); verify and reopen for any member except `completed_by`. The code already did this; my earlier note in this section had read it as creator-only and is withdrawn.
 
-Open points for the owner or Vera: Postgres version and `owner_id` (section 1); no photo delete means an orphaned object after a failed RPC; the last member with jobs cannot leave (deliberate until account deletion exists); `redeem_invite` is limited per user, not per IP, so many throw-away accounts could try more codes (Confirm email stays on; 50 bits with one live invite per household; Supabase Auth's CAPTCHA before launch limits sign-ups).
+### Review fixes (docs/security/v2-review-job-board.md, pass 1 and 2)
+| ID | Fix |
+|---|---|
+| JB-1 high | `private.detach_member` revokes all live invites of the household (leave and remove). Tests T-JB-1 (leave, remove; the other household's invite is untouched; remaining members can make a new one). |
+| JB-3 medium | Upload policy caps: 12 objects per chore folder, 60 per uploader per 24 h. Needs `owner_id` and `created_at` on `storage.objects`. Test T-JB-3. |
+| JB-4 | A successful redeem no longer clears the caller's failures. Test T-JB-4. |
+| JB-5 | `create_invite` locks the household row first. `redeem_invite` looks the code up, then locks the joined and the caller's own household **in id order**, re-checks the invite under the lock, and re-reads the caller's household before the emptiness check, so a join racing the auto-delete waits and then sees a household that is gone or no longer empty. Lock order everywhere: households (by id), then invites. Concurrency tests on a real PG16: `tests/db/concurrency.test.mjs` (Quinn). |
+| JB-6 | `private.photo_object_ok` fails closed: migration 2 raises an error when `storage.objects.owner_id` is missing. Test T-JB-6. |
+| JB-7 | **Decision: accept.** `create_chore` with an existing chore id of **another** household answers `bad_input`, while a fresh id succeeds. It tells only someone who already holds a 122-bit chore id that the id is taken. Not worth a second code path; written down here. Test pins the behaviour. |
+| JB-8 | Expiry tested on its own (the revoke in the old test had masked it); every public view must be `security_invoker`. |
+| JB-9 | `leave_household` checks membership **before** taking the household lock. |
+| JB-P2-2 | `downloadPhoto` refuses any blob that is not `image/webp` or `image/jpeg` (`bad_input`): hosted Storage does not sniff content. Test T-JB-P2-2. |
+| Quinn F-1 | `revoke all on sequence public.chore_events_id_seq from public, anon, authenticated`. |
+| Quinn F-2 | Migration 1 revokes execute on `private.handle_new_user()` from `public, anon, authenticated` by name (guarded: skipped if the profiles migrations are absent). |
+| Q-QA-1 | When `complete_chore` creates the next occurrence it writes a `created` event for it, actor = the completer. |
+
+`private.upload_within_caps(text)` is a `security definer` function that clients can execute: the storage upload policy runs as the caller and must call it. It only counts rows in `storage.objects` and returns a boolean; it takes a path, reads nothing it returns. It is on the allow-list in `tests/db/jobboard-isolation.test.mjs`.
+
+Open points for the owner or Vera: Postgres version and `owner_id` (section 1); no photo delete means an orphaned object after a failed RPC (bounded by the caps); the last member with jobs cannot leave (deliberate until account deletion exists); `redeem_invite` is limited per user, not per IP, so many throw-away accounts could try more codes (Confirm email on; 50 bits; one live invite per household; Supabase Auth's CAPTCHA before launch); the person who created a household and moved out cannot be removed by the one who stays (Vera section 3.3 point 2, Theo to decide).

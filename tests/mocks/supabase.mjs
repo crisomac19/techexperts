@@ -622,6 +622,12 @@ export async function startSupabaseMock(opts = {}) {
       profiles.set(id, { id, role: "user", created_at: iso(t) });
       return sendJson(res, 200, { id, email });
     }
+    if (path === "/sql" && req.method === "POST" && db) { // admin SQL for test setup only (e.g. dropping a function to simulate "not deployed"); 127.0.0.1 only
+      await syncDb();
+      const r = await db.adminQuery(String(body.sql ?? ""));
+      pgrest.invalidate();
+      return sendJson(res, 200, { rows: r.rows ?? [] });
+    }
     if (path === "/emails" && req.method === "GET") {
       const to = url.searchParams.get("to");
       return sendJson(res, 200, emails.filter((e) => !to || e.to === to.toLowerCase()));
