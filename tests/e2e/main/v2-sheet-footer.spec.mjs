@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 import { resetMocks } from "../helpers/mock.mjs";
 import { hydrated } from "../helpers/console.mjs";
 import { ORIGIN } from "../helpers/env.mjs";
-import { axe, makeUser, logIn, createHousehold, makeInvite, joinWithCode, addJob, openJob, card } from "../helpers/v2.mjs";
+import { axe, makeUser, logIn, createHousehold, makeInvite, adminSql, restoreSchema, joinWithCode, addJob, openJob, card } from "../helpers/v2.mjs";
 
 test.beforeEach(async ({ page }, info) => { test.skip(info.project.name !== "phone-chromium", "phone layout only"); hydrated(page); await resetMocks(); });
 
@@ -228,3 +228,29 @@ for (const scheme of ["light", "dark"]) {
     await axe(page, `Add a job, offline reason line, ${scheme}`);
   });
 }
+
+// "Being updated" (J12 style): the create function is missing, so Save fails once and the footer then shows the visible reason under the dimmed Save.
+test.describe("being updated", () => {
+  test.afterEach(async () => { await restoreSchema(); });
+  test("the footer Save turns off with the being-updated line visible under it, and a focused field stays clear (2.4.11, axe)", async ({ page }) => {
+    await logIn(page, await makeUser("sam"));
+    await createHousehold(page);
+    const sheet = await openAddJob(page);
+    await adminSql("do $$ declare r record; begin for r in select oid::regprocedure as f from pg_proc where proname = 'create_chore' and pronamespace = 'public'::regnamespace loop execute 'drop function ' || r.f; end loop; end $$");
+    await sheet.getByLabel("What needs doing?").fill("Update attempt");
+    await sheet.locator(".sheet__footer").getByRole("button", { name: "Save" }).click();
+    const save = sheet.locator(".sheet__footer").getByRole("button", { name: "Save" });
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    const why = sheet.locator(".sheet__footer .btn__why");
+    await expect(why).toBeVisible();
+    await expect(why).toHaveText(/being updated|try again in a little while/i);
+    await expect(save).toHaveAccessibleDescription(/little while|being updated/i);
+    await page.setViewportSize(SHORT);
+    await settled(sheet);
+    const first = sheet.getByLabel("What needs doing?");
+    await first.focus();
+    const [f, ft] = await Promise.all([first.boundingBox(), sheet.locator(".sheet__footer").boundingBox()]);
+    expect(f.y + f.height, "focused field is clear of the footer").toBeLessThanOrEqual(ft.y + 0.5);
+    await axe(page, "Add a job, being-updated reason line");
+  });
+});
