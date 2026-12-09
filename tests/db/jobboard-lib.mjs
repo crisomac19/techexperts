@@ -3,6 +3,7 @@
 //
 // World (fixed ids from harness USERS):
 //   H1 "Home One"  : A (owner, creates most jobs), B (member, joined by invite), D (member, joined by invite)
+//   Jobs: A creates; B is the doer (assignee) unless a test says otherwise; "verified" = B completed, D checked (ADR 0005 s10 Q1)
 //   H2 "Home Two"  : C (owner)
 //   E              : signed in, in no household
 import crypto from "node:crypto";
@@ -58,7 +59,7 @@ export async function upload(w, who, household, chore, ext = "webp") {
 /** Make a chore in H1 and drive it to `state` through the RPCs. creator A, assignee B where the state needs one. */
 export async function choreIn(w, state, over = {}) {
   const id = uuid();
-  const assignee = ["assigned", "in_progress", "done", "reopened"].includes(state) ? B : null;
+  const assignee = ["assigned", "in_progress", "done", "reopened", "verified"].includes(state) ? B : null;
   const c = await rpc(w.A, "create_chore", { p_household_id: w.H1, p_title: `Job ${state}`, p_id: id, p_category: "plumbing", ...over });
   if (!c.ok) throw new Error(`choreIn(${state}) create: ${c.error}`);
   const step = async (who, fn, args = {}) => { const r = await rpc(who, fn, { p_id: id, ...args }); if (!r.ok) throw new Error(`choreIn(${state}) ${fn}: ${r.error}`); return r; };
@@ -69,7 +70,7 @@ export async function choreIn(w, state, over = {}) {
     case "in_progress": await step(w.A, "assign_chore", { p_assignee_id: assignee }); await step(w.B, "start_chore"); break;
     case "done": await step(w.A, "assign_chore", { p_assignee_id: assignee }); await complete(w.B); break;
     case "reopened": await step(w.A, "assign_chore", { p_assignee_id: assignee }); await complete(w.B); await step(w.A, "reopen_chore", { p_reason: "Still dripping" }); break;
-    case "verified": await complete(w.A); break; // creator completes: nobody else to verify
+    case "verified": await step(w.A, "assign_chore", { p_assignee_id: assignee ?? B }); await complete(w.B); await step(w.D, "verify_chore"); break; // ADR 0005 s10 Q1: anyone but the doer checks
     case "needs_pro": await step(w.A, "mark_needs_pro"); break;
     case "cancelled": await step(w.A, "cancel_chore"); break;
     default: throw new Error(`unknown state ${state}`);

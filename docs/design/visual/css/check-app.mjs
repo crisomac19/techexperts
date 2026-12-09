@@ -113,7 +113,6 @@ T('--color-text','--color-success-bg','Copied button text on success tint'); T('
 // members, critical button
 T('--color-error','--color-surface','Remove (critical quiet button) on card'); T('--color-link','--color-surface','quiet button on card');
 // fair share
-T('--color-primary','--color-surface-sunken','fair-share bar fill vs track (3:1)',3); T('--color-surface-sunken','--color-surface','fair-share track vs card (info)',1);
 T('--color-text','--color-surface','fair-share name and count on card'); T('--color-text-muted','--color-surface','fair-share total on card');
 // offline banner (sticky): text and icon on sunken, border
 T('--color-text','--color-surface-sunken','offline banner text'); T('--color-text-muted','--color-surface-sunken','offline banner icon (3:1)',3); T('--color-text-muted','--color-surface-sunken','banner meta text on sunken');
@@ -128,6 +127,23 @@ for (const th of ['light','dark']) {
   glass(th,'toast Undo action on glass-inverse','--glass-inverse','--glass-text-inverse');
 }
 T('--color-text','--color-surface-sunken','offline-disabled button label on sunken'); T('--color-field-border','--color-surface','offline-disabled button dashed edge vs card (3:1)',3); T('--color-text-muted','--color-surface','btn__why text on card'); T('--color-text-muted','--color-bg','btn__why text on page'); T('--color-text','--glass-opaque','disabled FAB label'); T('--color-field-border','--glass-opaque','disabled FAB ring (3:1)',3);
+// v2 screens (flow spec job-board.md)
+T('--color-on-primary','--color-primary','selected filter chip label'); T('--color-primary','--color-bg','selected filter chip fill vs page (3:1)',3); T('--color-primary','--color-surface','selected filter chip fill vs card (3:1)',3);
+T('--color-text','--color-surface','unselected filter chip label'); T('--color-field-border','--color-bg','unselected filter chip edge vs page (3:1)',3); T('--color-text','--color-surface-sunken','suggest chip label');
+T('--color-text-muted','--color-surface-sunken','dimmed button label on sunken'); T('--color-text-muted','--color-bg','dimmed quiet button label on page'); T('--color-text-muted','--color-surface','dimmed list row on card'); T('--color-field-border','--color-surface-sunken','dimmed button dashed edge vs its fill (3:1)',3);
+T('--color-error','--color-surface','Leave household row text on card'); T('--color-text-muted','--color-bg','freshness line on page'); T('--color-text-muted','--color-surface','fair-share note on card');
+T('--color-text','--color-surface','choice-card title'); T('--color-text-muted','--color-surface','choice-card text'); T('--color-text','--color-surface','radio choice label'); T('--color-primary','--color-surface','checked choice ring vs card (3:1)',3); T('--color-field-border','--color-surface','unchecked choice edge (3:1)',3);
+T('--color-text','--color-surface','job detail fact value'); T('--color-text-muted','--color-surface','job detail fact label on card'); T('--color-text-muted','--color-bg','job detail fact label on page');
+T('--color-error','--color-surface','field error on card');
+for (const th of ['light','dark']) {
+  glass(th,'alert title and body text','--glass-surface-strong','--glass-text'); glass(th,'alert body muted','--glass-surface-strong','--color-text-muted'); glass(th,'alert focus ring (3:1)','--glass-surface-strong','--glass-focus',3);
+  glass(th,'sheet toolbar link (Cancel)','--glass-surface-strong','--color-link'); glass(th,'sheet field border (3:1)','--glass-surface-strong','--color-field-border',3);
+  glass(th,'dimmed button label inside sheet (sunken is opaque; this is its edge vs glass, 3:1)','--glass-surface-strong','--color-field-border',3);
+  check(th,'alert opaque fallback text','--glass-text','--glass-opaque',4.5);
+}
+// photo viewer: fixed dark in both themes
+{ const pairs=[['--hl-light-gray','--hl-dark-blue','viewer caption (light gray) on dark',4.5],['--hl-mist','--hl-dark-blue','viewer caption (mist) on dark',4.5],['--hl-dark-blue','--hl-light-gray','viewer Close label',4.5],['--hl-soft-mint','--hl-dark-blue','viewer focus ring (3:1)',3]];
+  for (const [f,b,l,m] of pairs) { const r=ratio(col(themes.light,f),col(themes.light,b)); const ok=r>=m; if(!ok)fails++; rows.push(`${ok?'PASS':'FAIL'} both  ${r.toFixed(2).padStart(5)} (min ${m}) ${l}`); } }
 // FAB must also stay distinct from the tab bar glass: ring colour vs tab bar fill (info, > 1)
 // literal-colour audit: only tokens.css may contain colour literals
 for (const f of ['app.css','board.css']) {

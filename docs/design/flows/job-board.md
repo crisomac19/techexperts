@@ -25,7 +25,7 @@ What is Jessica trying to get done right now? Usually one of three things: get a
 | 2 | **Add is a labelled button above the tab bar, not a tab.** | HIG: tab bars are for navigation, not actions. Add opens a sheet |
 | 3 | First run is its own screen with no tab bar, with **Log out** in the top bar. | Setup is a task; a wrong account must be escapable |
 | 4 | Status words: Open, In progress, Done, Checked, Reopened, Needs a pro. The assignee is shown separately. `open` and `assigned` both read "Open". | ADR §2 |
-| 5 | **Only the person who added a job checks it** (or any member if they have left). A creator who finishes their own job has it checked at once. | ADR §2. Fairness concern in Q1 |
+| 5 | **Any member except the person who finished a job can check or reopen it** (`can_check`). Even a creator's own finished job waits for their partner. Only a one-member household checks automatically. | ADR §2 and §10 Q1 |
 | 6 | Offline: the board reads from cache, every change button is dimmed with one plain line, nothing is queued. | ADR §7, section 11 |
 | 7 | Mark done always needs an after photo. There is no undo: Done only moves forward, or back through **Reopen** by the person who added the job. | ADR §2 has no "undo done" |
 | 8 | Fair share is counts only, in a fixed order that is never ranked. | Section 9.4 |
@@ -201,10 +201,10 @@ The two choices are equal-weight cards (a real fork). Each is one control, 44 px
 
 The band comes from the database: the `chore_board` view returns `urgency_band` (`urgent`, `soon` or none), `urgency_rank` and `is_overdue`, and never the score (ADR §3). The browser shows the word, never a number. Groups, in order, each an `h2` with a real count:
 
-1. **Ready to check**: Done jobs the viewer may check (she added them, or the person who did has left). Oldest first. Hidden if none.
+1. **Ready to check**: Done jobs where the row's `can_check` is true (she is a member and did not finish it herself). Oldest first. Hidden if none.
 2. **Urgent**, 3. **Soon**, 4. **Everything else**: active jobs (Open, In progress, Reopened, Needs a pro) by `urgency_rank`, then due date (no date last), then created time. Same order as the ADR's board order.
 
-Done jobs that someone else must check are not on All; they live in the Done filter (so nobody sees a pile of jobs they can do nothing about). "Today" and "overdue" use the household's time zone (the view's `is_overdue`, and the same rule for "Due today" and "Due tomorrow"), not the phone's.
+A Done job she finished herself is not on All (she can't check it); it lives in the Done filter, so nobody sees a pile of jobs they can do nothing about. "Today" and "overdue" use the household's time zone (the view's `is_overdue`, and the same rule for "Due today" and "Due tomorrow"), not the phone's.
 
 A job with no band shows no band chip. A band is never the only cue (icon plus word).
 
@@ -355,7 +355,7 @@ When a Safety first category is picked, a calm note appears under it (`role="not
 | Every 6 months | `month`, 6 |
 | Every year | `month`, 12 |
 
-(Theo to confirm `month` with `repeat_every` above 1 is fine, Q6; the ADR's column check allows 1 to 365.) A repeat needs a due date; without one the error "Pick a due date so we know when to repeat it." opens the section.
+(ADR §10 Q6: any `month` 1 to 12, `week` 1 to 52, `day` 1 to 365, so these are all allowed.) A repeat needs a due date; without one the error "Pick a due date so we know when to repeat it." opens the section.
 
 **Monthly drift.** Month steps use database date arithmetic, so a series that starts on the 31st falls on the 28th after February and stays there (ADR §1). When the repeat is in months and the due day is the 29th, 30th or 31st, a note shows under Repeat: "Short months move this earlier. A job due on the 31st lands on the 28th after February and stays there." (no fix is offered in v2).
 
@@ -435,7 +435,7 @@ The primary action sits in the content near the top, not in a sticky bar, so it 
 
 ### 8.2 What each person can do, by status
 
-Actors: **Creator** (`created_by`; if the creator has left the household, any member counts as creator), **Assignee**, **Any member**. Rules are ADR §2, one RPC per action. First names only.
+Actors: **Creator** (`created_by`), **Assignee**, **Any member**, and for checking, **a checker** (any member except the one who finished the job, `can_check`). Rules are ADR §2 and §10, one RPC per action. First names only.
 
 | Status | Primary | Other buttons | In More |
 |---|---|---|---|
@@ -443,7 +443,7 @@ Actors: **Creator** (`created_by`; if the creator has left the household, any me
 | **Open or Reopened, assigned to me** | **Mark done** (B5) | **I'm on it** (starts it), **Hand back**, **Assign to…** (the assignee may assign) | Edit, Needs a pro; Remove if I am also the creator |
 | **In progress, mine** | **Mark done** | **Hand back**, **Assign to…** | As above |
 | **Assigned to someone else** | none | **Assign to…** if I am the creator | Needs a pro (any member); Edit and Remove if I am the creator |
-| **Done** (someone else did it) | For the creator: **Looks good** | For the creator: **Reopen** (B6). Everyone else sees "{Creator} can check this off." and no button | none |
+| **Done** | For a checker: **Looks good** | For a checker: **Reopen** (B6). The person who finished it sees "Someone else in the household can check this off." and no button | none |
 | **Checked** | none | none | none |
 | **Needs a pro** | none | **I'll handle it** (any member, if nobody has it: it takes the job on). **Assign to…** (creator or the assignee; "Nobody" puts it back to Open). **Mark done** (the assignee, or anyone if nobody has it) | Remove from board (creator) |
 | **Removed** | The page says "This job was removed." with **Back to jobs** | | |
@@ -452,12 +452,12 @@ Consequences I designed around:
 
 - **Mark done goes from any active job** (ADR §2). **I'm on it** is optional and exists only for a job that is assigned or reopened.
 - **Only the assignee finishes an assigned job.** A partner who wants to help uses **Assign to…** (as creator) or asks for it to be handed back. This is stricter than I first drew it, and it is the ADR's rule; it also means credit in fair share always goes to the person who had the job.
-- **A creator who marks their own job done has it Checked at once** (nobody else to check it). The toast is the normal "done" toast; History shows both lines.
-- **Done only moves forward.** There is no "Not done yet". Because a mis-tap on **Mark done** can't be taken back by the person who tapped it, B5 needs a deliberate photo, which already makes it hard to do by accident. If the creator thinks it isn't finished, **Reopen** with a reason does it (B6).
-- **Checked and Removed are final in v2** (ADR §2). `[Q4]`
+- **Checking never needs the creator.** A creator's own finished job waits for their partner like any other. Only in a one-member household is a job Checked at once, because nobody else exists (ADR §10 Q1); the toast is still the normal "done" toast and History shows both lines.
+- **Done only moves forward.** There is no "Not done yet". Because a mis-tap on **Mark done** can't be taken back by the person who tapped it, B5 needs a deliberate photo, which already makes it hard to do by accident. If a checker thinks it isn't finished, **Reopen** with a reason does it (B6).
+- **Checked and Removed are final in v2** (ADR §2 and §10 Q4). A mis-tap on **Looks good** can't be undone, so the button's label is plain and the toast says what happened.
 - **Hand back** needs no reason. The assignee can always give a job back without explaining.
 - **Edit** (title, room, category, severity, due date, repeat, notes) is allowed to the creator and the assignee. It reuses B2 with **Cancel** and **Save**, titled "Edit job". It never changes status or people.
-- **Fairness note on checking.** Only the creator checks and reopens. In a couple, the person who adds most jobs would check most of the other's work. That is the ADR's rule; I've asked for the alternative in Q1 and kept the wording neutral ("can check this off", never "waiting for approval").
+- **Fairness on checking.** Nobody checks their own work, and nobody's checking power depends on who added the job, so a travelling partner never stalls the board. Wording stays neutral ("can check this off", never "waiting for approval"). Repeats and fair share don't wait for checking either (ADR §3, §4).
 
 ### 8.3 Photos
 
@@ -499,21 +499,26 @@ The first time a person opens this sheet, a tip shows once: "Tip: a clear photo 
 ### 8.5 Repeat, notes and History on the detail screen
 
 - **Repeats** row: "Every 3 months. The next one is added when this one is marked done." After it is done and the next exists: "Next: {Dec 19}", a link to it.
-- **History** shows only what the job's own record keeps (the ADR has no event log): when it was added and by whom; when it was marked done and by whom; when it was checked and by whom; the latest reopening with its reason; and when it was removed. Newest first:
+- **History** lists the job's events, newest first, from `chore_events` (ADR §10 Q5). Each line is a name and a fact, plus the date and time. There is no free text in events.
 
-| Fact | Line |
+| Event | Line |
 |---|---|
-| added | {Name} added this job. {date, time} |
-| done | {Name} marked it done, with a photo. |
-| checked | {Name} checked it off. |
-| reopened | {Name} reopened it: "{reason}" (only the latest; the person is the creator, the only one who can) |
-| removed | {Name} removed it from the board. (shown only on the removed page) |
+| `created` | {Name} added this job. · with an assignee: {Name} added this job for {Name2}. · for themselves: {Name} added this job and took it. |
+| `claimed` | {Name} claimed it. |
+| `assigned` | {Name} assigned it to {Name2}. |
+| `unassigned` | {Name} handed it back. |
+| `started` | {Name} started it. |
+| `done` | {Name} marked it done, with a photo. |
+| `verified` | {Name} checked it off. |
+| `reopened` | {Name} reopened it. (the latest reopening also shows its reason underneath: "{reason}") |
+| `needs_pro` | {Name} marked it Needs a pro. |
+| `cancelled` | {Name} removed it from the board. (only on the removed page) |
 
-Who claimed, assigned or started it is not recorded, so History never shows it; the current assignee is in the header line. `[Q5]` Dates in the person's locale, `<time datetime>`. The reopen reason is plain text, never HTML. A member who left shows as "A former member".
+Edits and photo additions are not events, so History doesn't show them. The person's own lines say "You". Dates in the locale, `<time datetime>`. The reopen reason is plain text, never HTML. A member who left shows as "A former member". History is neutral about assignment: it says what happened and never who "dumped" a job.
 
 ### 8.6 B6 Reopen (sheet)
 
-Only for the creator, from Done. Reopening is where partners can feel blamed, so it asks "What still needs doing?", not "what went wrong". Title "Reopen this job"; **Cancel** and **Reopen** (prominent); required multi-line reason, up to 300 characters; three fill-in chips (Not finished yet, Needs another look, It came back) that put their text in the field. Helper: "A short note is plenty. It shows on the job." Empty reason: "Add a short note so the next person knows what's left." Result: status Reopened, the assignee stays, the photos stay, a note at the top of B4: "Reopened by {Name}: "{reason}"", toast "Reopened. The note is on the job." Nothing says "notified" or "told": there are no notifications in v2. The assignee finds it on **Mine**.
+For any checker (any member except the one who finished it), from Done. Reopening is where partners can feel blamed, so it asks "What still needs doing?", not "what went wrong". Title "Reopen this job"; **Cancel** and **Reopen** (prominent); required multi-line reason, up to 300 characters; three fill-in chips (Not finished yet, Needs another look, It came back) that put their text in the field. Helper: "A short note is plenty. It shows on the job." Empty reason: "Add a short note so the next person knows what's left." Result: status Reopened, the assignee stays, the photos stay, a note at the top of B4: "Reopened by {Name}: "{reason}"", toast "Reopened. The note is on the job." Nothing says "notified" or "told": there are no notifications in v2. The assignee finds it on **Mine**.
 
 ### 8.7 B7 Assign (sheet)
 
@@ -536,7 +541,7 @@ A `<dialog>` with the photo fit to the screen, a 44 px **Close** button, Escape 
 | Offline | Text from cache with "Last updated {time}"; photos "Photos need a connection."; buttons dimmed with the one line |
 | Permission denied | Not a member: E1. Job removed, or `not_found`: "This job was removed." Session ended: S8 |
 | Job changed meanwhile (`bad_state`) | "This job changed while you were looking. Here's the latest." The screen refreshes, focus on the status chip |
-| Not allowed (`not_allowed`) | "You can't do that on this job. {Name} added it, so {Name} can." (no name: first sentence only). The screen refreshes |
+| Not allowed (`not_allowed`) | The matching line in 12.11. The screen refreshes |
 | Updating | U1 |
 | Success | Status chip and buttons update, toast |
 
@@ -809,7 +814,7 @@ The camera copy shows when the browser reports the camera as blocked (Permission
 | Nav | Jobs · More |
 | Assignment line | Nobody has this yet. · {Name} has this. · You have this. |
 | Buttons | Claim · I'll handle it · Assign to… · Mark done · I'm on it · Hand back · Looks good · Reopen |
-| Done, others | {Name} can check this off. |
+| Done, the person who finished it | Someone else in the household can check this off. |
 | More | Edit job · Needs a pro · Remove from board · Cancel |
 | Details labels | Room · Category · Severity · Due · Repeats · Added by · Notes |
 | Repeat line | {Every 3 months}. The next one is added when this one is marked done. · Next: {Dec 19} |
@@ -874,7 +879,9 @@ The client maps each code to words; the raw code is never shown. Always paired w
 |---|---|---|
 | `not_found` | A job | This job was removed. (the page, with **Back to jobs**) |
 | `not_found` | Anything else (the ADR also uses it for "not your household") | We can't find that. It may have been removed. |
-| `not_allowed` | An action on a job | You can't do that on this job. {Name} added it, so {Name} can. (Without the name: You can't do that on this job.) |
+| `not_allowed` | Edit, assign or remove | You can't do that on this job. {Name} added it, so {Name} can. |
+| `not_allowed` | Check or reopen | Someone else in the household checks the jobs you finish. |
+| `not_allowed` | Anything else | You can't do that on this job. |
 | `not_allowed` | Leave (last member, jobs left) | The "can't be closed yet" alert (9.5) |
 | `bad_state` | Any job action | This job changed while you were looking. Here's the latest. |
 | `bad_input` | A form (usually caught first on the device) | Something didn't look right. Check what you entered and try again. |
@@ -951,7 +958,7 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 
 **Fairness**
 - The same screens for every member. No "owner", "admin" or role badge anywhere (the first member's `owner` role in the ADR never shows).
-- The one asymmetry is the ADR's: only the person who added a job checks, reopens or removes it, and only the assignee (or creator) reassigns it. Copy says "can check this off", never "waiting for approval". I have raised Q1 because in a couple this favours whoever adds more jobs.
+- The one asymmetry protects fairness: you can't check your own work. Only the person who added a job edits, reassigns or removes it (with the assignee), and anyone else can still claim a job nobody has. Copy says "can check this off", never "waiting for approval".
 - Nothing can be handed to someone with a reason demanded: **Hand back** needs none. A job given to someone shows on their **Mine** with "Added by {Name}".
 - Reopen asks "what still needs doing?", not "what went wrong".
 - Fair share shows counts in a fixed order, unranked, and says it isn't a score.
@@ -977,8 +984,12 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 | §1 data model, limits, 8 members, 500 active jobs, 10 photos | Field limits in 7.2; `limit_reached` and `household_full` copy |
 | §1 categories | 7.3 labels for every key |
 | §1 repeat rule, monthly drift | 7.4, with a note under Repeat |
-| §2 transitions and who | 8.2 (stricter than my first draft: only the assignee finishes an assigned job; only the creator checks, reopens, removes; no "Not done yet") |
-| §2 creator's own completion goes straight to Checked | 8.2 |
+| §2 transitions and who | 8.2 (only the assignee finishes an assigned job; the creator edits, reassigns and removes; any non-finisher checks and reopens; no "Not done yet") |
+| §10 Q1: any member except the finisher checks; auto-check only for a one-member household | 6.2, 8.2 |
+| §10 Q4: Checked is final | 8.2 |
+| §10 Q5: `chore_events` | 8.5 |
+| §10 Q6: repeat ranges | 7.4 |
+| §10 `my_household` view | 16 |
 | §2 error vocabulary | 12.11 |
 | §3 band, floors, fair share | 6.2, 7.5, 9.4. I agree with both floors |
 | §4 repeat on done | 7.4, 8.5 |
@@ -987,23 +998,20 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 | §7 offline | 11 |
 | §9 "being updated" | U1, 12.12 |
 
-Asks for Theo (none blocks Juno):
-1. **Q1, who checks.** Creator-only check and reopen. Would "any member except the person who did it" be acceptable? It also fixes a travelling creator, and the ADR already lets any member act if the creator left. Repeats and fair share don't wait for checking either way (§3, §4).
-2. **Q5, history.** With no event log, History shows only five facts. If assignment history matters for fairness, an `events` table would restore it; I can live without it in v2.
-3. **Q6, repeat units.** Confirm `month` with `repeat_every` 3, 6 and 12 is allowed.
-4. **Q4, Checked.** Final in v2, so a mis-tap on **Looks good** can't be fixed. Fine for now; say if you'd allow Reopen from Checked.
-5. `get my household` needs: member count and whether the household has any job (for the leave alert), the household name, and whether she may check each Done job (or the creator's id).
+Settled by ADR §10 (2026-12-09): who checks (any member except the finisher), Checked is final, a minimal event log, repeat ranges, and the household view. No asks for Theo remain from me.
+
+**`public.my_household`** (one row, or none before the first household): `household_id`, `name`, `timezone`, `my_role`, `my_display_name`, `member_count`, `has_chores`. The UI uses `name` for G1's heading and the join toast; `my_display_name` for the Account Name row; `member_count` for the invite card, the empty Household state and the leave alert; `has_chores` for the leave alert (9.5). "May I check this job?" comes from each `chore_board` row's `can_check`, never from the household.
 
 ## 17. Open questions
 
 | # | Question | Who |
 |---|---|---|
-| Q1 | Creator-only check and reopen: acceptable fairness, or any member except the doer? | Theo, owner |
+| Q1 | Creator-only check and reopen: acceptable fairness, or any member except the doer? | Settled (ADR §10) |
 | Q2 | Keep **Add** a button in the final five-tab bar? Recommended yes | Owner, later |
 | Q3 | Where does Household live in the final bar? | Owner, later |
-| Q4 | Is Checked reopenable? Default no | Theo |
-| Q5 | Do we want an event log so History can show claims and assignments? | Theo, owner |
-| Q6 | `month` with `repeat_every` above 1 | Theo |
+| Q4 | Is Checked reopenable? Default no | Settled (ADR §10) |
+| Q5 | Do we want an event log so History can show claims and assignments? | Settled (ADR §10) |
+| Q6 | `month` with `repeat_every` above 1 | Settled (ADR §10) |
 | Q7 | Rename household in v2? Left out | Owner |
 | Q8 | Camera blocked on an installed iPhone web app: the real recovery path | Quinn (real device), Juno |
 | Q9 | Is Edit job in v2? It costs one existing form and an existing RPC (`update_chore`); recommended yes | Maren, Juno |
@@ -1021,8 +1029,8 @@ Asks for Theo (none blocks Juno):
 1. First run: sign in with no household; Log out works; create with the default name; empty name error; Google prefill edited; U1 when migrations are missing.
 2. Join: paste a full link; paste only a code; spaces, hyphens and lower case; O/0 and I/1 typos; wrong code; expired or used (same message); 5 failures then `too_many_attempts`; household full; already in a household with people (card); her own empty household replaced on joining; signed-out link then log in; confirmation in another browser (code lost, link reused); the fragment is gone from the address bar after reading.
 3. Add: title only under 10 seconds; with camera and library photos; prepare failure; repeat without a date; monthly note on the 31st; safety category shows the note; discard confirmation; offline: **Save** dimmed with the line and the draft kept; double tap adds one job; 500-job limit.
-4. Board: grouping and sort (Urgent, Soon, Everything else; due date; no date last; a new gas job shows Soon; gas plus Serious shows Urgent); Ready to check only for the person who can check; every filter and empty state; offline cache with "Last updated"; two devices after Refresh.
-5. Actions: every row of 8.2 for each actor (creator, assignee, other member); Mark done without a photo refused; upload failure keeps the photo; `bad_state` when two people tap Claim at once; `not_allowed` message with the creator's name; creator finishing their own job goes straight to Checked; Reopen needs a reason and the assignee keeps the job; Checked has no buttons; Remove confirm, Keep job, repeat stops.
+4. Board: grouping and sort (Urgent, Soon, Everything else; due date; no date last; a new gas job shows Soon; gas plus Serious shows Urgent); Ready to check only where `can_check` is true; every filter and empty state; offline cache with "Last updated"; two devices after Refresh.
+5. Actions: every row of 8.2 for each actor (creator, assignee, other member); Mark done without a photo refused; upload failure keeps the photo; `bad_state` when two people tap Claim at once; `not_allowed` messages; the finisher can't check or reopen (their own Done job shows the "Someone else…" line); a creator's own finished job waits for the partner; in a one-member household it goes straight to Checked; Checked can't be reopened; Reopen needs a reason and the assignee keeps the job; Checked has no buttons; Remove confirm, Keep job, repeat stops.
 6. Repeats: marking a repeating job done creates the next with the right date, once; a long-lapsed series skips past dates.
 7. Needs a pro: Keep on the board; Close; I'll handle it; no wording promises pros, quotes or dates.
 8. Household: members on both devices; Copy link, Copy code, Share (where available), clipboard blocked, code shown once, new invite stops the old, Cancel invite; Leave with others; alone with no jobs (delete); alone with jobs (information alert); fair-share counts, 30-day cutoff, reopened job stops counting, order never by count.
@@ -1030,12 +1038,12 @@ Asks for Theo (none blocks Juno):
 10. Content: search shipped screens for "notified", "reminder", "vetted", "chore", "task", "Oops", exclamation marks, raw error codes.
 
 ## Handoff
-Status: done (aligned with ADR 0005, which is still "proposed")
+Status: done (aligned with ADR 0005 including §10, still "proposed")
 Changed: `docs/design/flows/job-board.md` (new); `docs/design/flows/app-shell.md` (v2 update)
 Verified: read against the v2 brief, `01` §2.1 and §3.1, `app-shell.md`, `auth.md`, the product document's voice section, my HIG notes and ADR 0005 (all 162 lines). Not built, so nothing was run.
 Needs: ui-designer-apple-liquid-glass → visuals for every id in section 4 (see 18)
 Needs: mobile-pwa-expert → build per 3, 5 to 11, 14 and the copy in 12
 Needs: qa-engineer → scenarios in section 19 and the two real-device checks
-Needs: software-architect → the five asks in section 16 (Q1 above all)
+Needs: software-architect → none from this spec (ADR §10 settled Q1, Q4, Q5, Q6 and the household view)
 Needs: security-expert → the photo-privacy line in 8.3, and that the join page keeps the fragment out of everything
-Risks / open questions: Q1 to Q9 above. Knowledge file `knowledge/ux-designer-apple-hig/docs/01-hig-navigation-sheets-alerts.md` still says Home and Account only and lists Add as a tab; example 1 says the after photo is optional and offers a toast Undo. Both conflict with this brief and the ADR (agent-builder to update).
+Risks / open questions: Q2, Q3, Q7, Q8, Q9 remain (Q1, Q4, Q5, Q6 settled by ADR §10). Knowledge file `knowledge/ux-designer-apple-hig/docs/01-hig-navigation-sheets-alerts.md` still says Home and Account only and lists Add as a tab; example 1 says the after photo is optional and offers a toast Undo. Both conflict with this brief and the ADR (agent-builder to update).

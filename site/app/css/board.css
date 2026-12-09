@@ -31,11 +31,10 @@
 }
 .chip .icon { width: 1rem; height: 1rem; color: var(--chip-accent); }
 /* Status (value = the database status, set as data-status) */
-.chip[data-status="open"] { --chip-accent: var(--color-text-muted); }                                                                                 /* outline only: waiting for someone */
-.chip[data-status="assigned"] { --chip-bg: var(--color-primary-bg); --chip-accent: var(--color-primary); --chip-ring: transparent; }
+.chip[data-status="open"], .chip[data-status="assigned"] { --chip-accent: var(--color-text-muted); }                                                       /* both read "Open" (ADR 0005): outline only. Who has it is shown separately */
 .chip[data-status="in_progress"] { --chip-bg: var(--color-primary-bg); --chip-accent: var(--color-primary); --chip-ring: var(--color-primary); }      /* assigned + ring: started */
 .chip[data-status="done"] { --chip-bg: var(--color-success-bg); --chip-accent: var(--color-success); --chip-ring: transparent; }
-.chip[data-status="verified"] { --chip-bg: var(--color-success-bg); --chip-accent: var(--color-success); --chip-ring: var(--color-success); --chip-ring-w: 2px; }   /* done + 2 px ring: someone checked it */
+.chip[data-status="verified"] { --chip-bg: var(--color-success-bg); --chip-accent: var(--color-success); --chip-ring: var(--color-success); --chip-ring-w: 2px; }   /* words: "Checked". done + 2 px ring: someone checked it */
 .chip[data-status="reopened"] { --chip-bg: var(--color-surface-sunken); --chip-accent: var(--color-text); --chip-ring: var(--color-text); --chip-ring-w: 1px; }   /* neutral, strong ring: look again; not a warning colour */
 .chip[data-status="needs_pro"] { --chip-bg: var(--color-info-bg); --chip-accent: var(--color-info); --chip-ring: transparent; }
 .chip[data-status="cancelled"] { --chip-bg: var(--color-surface-sunken); --chip-accent: var(--color-text-muted); --chip-ring: transparent; font-weight: 500; }
@@ -153,20 +152,15 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 .invite--expired .invite__code { color: var(--color-text-muted); text-decoration: line-through; text-decoration-thickness: 2px; }   /* + the word "Expired" in .invite__meta */
 .btn[data-copied="true"] { background: var(--color-success-bg); border-color: var(--color-success); }               /* label changes to "Copied" too */
 
-/* ------------------------------------------------------------------ fair share (counts as text, bars decorative) */
-.fair { display: grid; gap: var(--space-3); }
-.fair__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
-.fair__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); }
-.fair__name { font-weight: 600; overflow-wrap: anywhere; }
+/* ------------------------------------------------------------------ fair share: names and counts only (Wren 9.4: no bars, no rank, no colour difference) */
+.fair { display: grid; gap: var(--space-2); }
+.fair__list { list-style: none; margin: 0; padding: 0; }
+.fair__row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; }
+.fair__row + .fair__row { border-top: 1px solid var(--color-border); }
+.fair__name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .fair__count { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
-.fair__bar {                                                         /* <progress aria-hidden="true">: the text beside it is the data */
-  grid-column: 1 / -1; width: 100%; height: 0.75rem; border: 0; border-radius: var(--radius-full); overflow: hidden;
-  -webkit-appearance: none; appearance: none; background: var(--color-surface-sunken); color: var(--color-primary);
-}
-.fair__bar::-webkit-progress-bar { background: var(--color-surface-sunken); border-radius: var(--radius-full); }
-.fair__bar::-webkit-progress-value { background: var(--color-primary); border-radius: var(--radius-full); }
-.fair__bar::-moz-progress-bar { background: var(--color-primary); border-radius: var(--radius-full); }
-.fair__total { color: var(--color-text-muted); font-size: var(--text-small); }
+.fair__note { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* "Counts jobs marked done. ... isn't a score." */
+/* Dropped on purpose: .fair__bar and .fair__total no longer exist. */
 
 /* ------------------------------------------------------------------ confirm sheet and toast additions */
 .sheet__subject { color: var(--color-text); font-weight: 600; overflow-wrap: anywhere; }   /* the job or person being affected, quoted in the body */
@@ -177,10 +171,18 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 .banner--offline { box-shadow: inset 4px 0 0 var(--banner-accent), inset 0 0 0 1px var(--color-border); }
 .banner--sticky { position: sticky; top: calc(var(--navbar-h) + var(--safe-top)); z-index: 15; }
 .banner--sticky.banner--offline { box-shadow: inset 4px 0 0 var(--banner-accent), inset 0 0 0 1px var(--color-border), var(--shadow-1); }
-.banner__meta { margin-top: var(--space-1); color: var(--color-text-muted); }   /* "2 changes waiting" */
+.banner__meta { margin-top: var(--space-1); color: var(--color-text-muted); }   /* "Last updated 9:41 p.m." */
 
 /* ------------------------------------------------------------------ offline: writes are off (ADR 0005) */
-/* Disabled-offline button: stays focusable (aria-disabled="true"), keeps full-contrast text, loses its fill, and says why in .btn__why. */
+/* Dimmed button (offline, or "being updated"): stays focusable (aria-disabled="true", never `disabled`), text stays >= 4.5:1,
+   fill goes away, edge goes dashed, cursor says no. Say why in .btn__why. Attribute data-offline or data-updating. */
+.btn[aria-disabled="true"][data-offline], .btn[aria-disabled="true"][data-updating],
+.btn--primary[aria-disabled="true"][data-offline], .btn--primary[aria-disabled="true"][data-updating] {
+  background: var(--color-surface-sunken); color: var(--color-text-muted); box-shadow: inset 0 0 0 1px var(--color-field-border); border: 1px dashed var(--color-field-border); cursor: not-allowed; transform: none;
+}
+.btn--quiet[aria-disabled="true"][data-offline], .btn--quiet[aria-disabled="true"][data-updating] { background: transparent; box-shadow: none; border-color: transparent; }
+.list__row--action[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; }
+.btn__why. */
 .btn[aria-disabled="true"][data-offline], .btn--primary[aria-disabled="true"][data-offline] {
   background: var(--color-surface-sunken); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-field-border); border-style: dashed; cursor: not-allowed;
 }
@@ -189,28 +191,126 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 /* "Being updated": a backend function is missing. Calm info banner, no alarm; actions stay disabled-offline style. */
 .banner--updating { background: var(--color-info-bg); --banner-accent: var(--color-info); }
 
+/* ------------------------------------------------------------------ v2 screens: B1 to B10, F1 to F4, G1 to G4, E1, U1 */
+/* Filter chips (radiogroup of buttons, role="radio" aria-checked). Selected = filled + bold + ring, never colour alone. */
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.filter { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: var(--target); min-width: var(--target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-field-border); font-size: var(--text-small); font-weight: 500; line-height: 1.2; -webkit-tap-highlight-color: transparent; transition: background-color var(--dur-fast) var(--ease-out); }
+.filter[aria-checked="true"] { background: var(--color-primary); color: var(--color-on-primary); box-shadow: inset 0 0 0 2px var(--color-primary); font-weight: 700; }
+.filter:active { transform: scale(0.98); }
+@media (hover: hover) { .filter[aria-checked="false"]:hover { background: var(--color-surface-sunken); } }
+.board__fresh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); }   /* "Updated 9:41 p.m." + Refresh (btn--quiet btn--compact) */
+.job__assignee { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: auto; font-size: var(--text-small); color: var(--color-text); min-width: 0; overflow-wrap: anywhere; }   /* initials circle (aria-hidden) + first name, or dashed circle + "Nobody yet" */
+.suggest-list { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: center; }
+.suggest { min-height: var(--target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: var(--color-surface-sunken); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-field-border); font-size: var(--text-small); font-weight: 500; }   /* idea chips, fill-in chips: they put text in a field */
+.card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }   /* invite card and install card: primary + quiet "Not now" */
+
+/* Sheet toolbar: Cancel (leading), title, Save (trailing, prominent). Stacks the title above when the sheet is narrow for its text size. */
+.sheet { container-type: inline-size; container-name: sheet; }
+.sheet__bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "cancel title save"; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); }
+.sheet__bar .sheet__title { grid-area: title; text-align: center; overflow-wrap: anywhere; }
+.sheet__cancel { grid-area: cancel; justify-self: start; }
+.sheet__save { grid-area: save; justify-self: end; }
+.sheet__bar .btn { width: auto; }
+@container sheet (max-width: 17rem) {
+  .sheet__bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "title title" "cancel save"; }
+}
+.sheet__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.sheet__note { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+
+/* Form bits the sheets need */
+.field__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }   /* label + "Clear" */
+select.field__input { appearance: auto; -webkit-appearance: menulist; padding-right: var(--space-2); }
+textarea.field__input { min-height: 6rem; padding: var(--space-2) var(--space-3); line-height: var(--lh-body); resize: vertical; }
+.field__input--code { font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+.field__count { text-align: right; color: var(--color-text-muted); font-size: var(--text-caption); }
+.disclosure > summary { display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); font-weight: 600; color: var(--color-link); }   /* "More details" */
+.choices { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; min-width: 0; }   /* radio group: Open to anyone / Me / Sam */
+.choice { display: flex; align-items: center; gap: var(--space-3); min-height: var(--target); padding: var(--space-2) var(--space-3); border-radius: var(--radius-field); background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--color-field-border); cursor: pointer; overflow-wrap: anywhere; }
+.choice input { width: 1.25rem; height: 1.25rem; margin: 0; flex: none; accent-color: var(--color-primary); }
+.choice:has(input:checked) { box-shadow: inset 0 0 0 2px var(--color-primary); font-weight: 600; }
+.choice:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.picker__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--space-2); }   /* Take photo + Choose photo */
+.photo--empty .photo__frame { background: transparent; box-shadow: inset 0 0 0 2px var(--color-field-border); border-radius: var(--radius-card); }   /* "The after photo appears when the job is done." (use .photo--private markup, other words) */
+.photo--empty .photo__frame, .photo--offline .photo__frame { aspect-ratio: auto; min-height: 9rem; }
+.photo--empty .photo__placeholder, .photo--offline .photo__placeholder { position: static; }
+.photo--offline .photo__frame { background: var(--color-surface-sunken); }                                       /* "Photos need a connection." */
+
+/* Job detail (B4) */
+.detail__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.detail__actions { display: grid; gap: var(--space-2); }   /* one primary button, then text buttons (btn--secondary or btn--quiet), each 44 px+ */
+.facts { display: grid; margin: 0; }
+.facts__row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; }
+.facts__row + .facts__row { border-top: 1px solid var(--color-border); }
+.facts dt { flex: 1 1 6rem; margin: 0; color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-body); }
+.facts dd { flex: 3 1 10rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.history li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.history time { color: var(--color-text-muted); font-size: var(--text-small); }
+
+/* Household (G1) */
+.list__row--critical { color: var(--color-error); font-weight: 500; }   /* Leave household: plain row, error text plus icon */
+.list__row--action .icon:first-child { color: currentColor; }
+.invite__link { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-field); background: var(--color-surface-sunken); color: var(--color-text); font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+
+/* First run (F1) and "not in a household" (E1) */
+.choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); }   /* two equal cards, stacked on a phone */
+.choice-card { display: grid; gap: var(--space-1); align-content: start; position: relative; min-height: 5.5rem; padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); text-decoration: none; transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); -webkit-tap-highlight-color: transparent; }
+.choice-card__title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-h5); font-weight: 500; line-height: 1.4; }
+.choice-card__text { color: var(--color-text-muted); }
+@media (hover: hover) { .choice-card:hover { box-shadow: var(--shadow-2); } }
+.choice-card:active { background: var(--color-surface-sunken); }
+.updating { display: grid; justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-4) min(var(--space-3), 4vw); }   /* U1 "Hearthlist is being updated": .status-icon + h2 + text + Try again + details */
+.updating .btn { max-width: min(22rem, 100%); }
+
+/* Alert (HIG Alerts): centred modal for a confirm or for information only. Replaces the bottom sheet for B9 and G3.
+   <dialog class="alert" aria-labelledby aria-describedby>: .alert__title, .alert__body, .alert__actions. Information only: one .btn--secondary "Got it". */
+.alert {
+  position: fixed; inset: 0; margin: auto; z-index: 45; height: fit-content;
+  width: min(22rem, calc(100% - 2rem)); max-height: 85vh; max-height: 85dvh; overflow: auto;
+  padding: var(--space-4) min(var(--space-4), 5vw); border: 0; border-radius: var(--radius-lg);
+  background: var(--glass-surface-strong); color: var(--glass-text);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: inset 0 0 0 1px var(--glass-border), var(--shadow-3);
+}
+.alert[open] { animation: toast-in var(--dur-slow) var(--ease-out); }
+.alert::backdrop { background: var(--color-scrim); }
+.alert__title { font-size: var(--text-h5); font-weight: 600; line-height: 1.4; text-align: center; overflow-wrap: anywhere; }
+.alert__body { margin-top: var(--space-2); color: var(--color-text-muted); text-align: center; overflow-wrap: anywhere; }
+.alert__actions { display: grid; gap: var(--space-2); margin-top: var(--space-4); }   /* destructive first, then the safe button (focused) */
+.alert :focus-visible { outline-color: var(--glass-focus); }
+
+/* Photo viewer (B10): always dark, in both themes, like a photo app. */
+.viewer { position: fixed; inset: 0; width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: max(var(--space-3), var(--safe-top)) max(var(--space-3), var(--safe-right)) max(var(--space-3), var(--safe-bottom)) max(var(--space-3), var(--safe-left)); border: 0; background: var(--hl-dark-blue); color: var(--hl-light-gray); display: none; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--space-2); }
+.viewer[open] { display: grid; }
+.viewer__close { justify-self: end; min-height: var(--target); min-width: var(--target); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-full); background: var(--hl-light-gray); color: var(--hl-dark-blue); font-weight: 700; display: inline-flex; align-items: center; gap: var(--space-1); }
+.viewer__img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+.viewer__caption { color: var(--hl-mist); font-size: var(--text-small); text-align: center; overflow-wrap: anywhere; }
+.viewer :focus-visible { outline-color: var(--hl-soft-mint); }
+
 /* ------------------------------------------------------------------ fallbacks */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .fab { background: var(--glass-opaque); } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .fab, .alert { background: var(--glass-opaque); } }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .fab { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-opaque); }
+  .fab, .alert { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-opaque); }
 }
 @media (prefers-contrast: more) {
   .fab { box-shadow: inset 0 0 0 3px var(--color-text), var(--shadow-3); color: var(--color-text); }
-  .job, .photo__frame, .invite__code { box-shadow: inset 0 0 0 1px var(--color-text); }
+  .job, .photo__frame, .invite__code, .choice-card { box-shadow: inset 0 0 0 1px var(--color-text); }
+  .alert { box-shadow: inset 0 0 0 2px var(--color-text), var(--shadow-3); }
+  .filter, .choice, .suggest { box-shadow: inset 0 0 0 2px var(--color-text); }
   .job--urgent { box-shadow: inset 4px 0 0 var(--color-error), inset 0 0 0 1px var(--color-text); }
   .job--soon { box-shadow: inset 4px 0 0 var(--color-warning), inset 0 0 0 1px var(--color-text); }
   .chip, .chip[data-status], .chip[data-band] { box-shadow: inset 0 0 0 2px var(--color-text); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .fab:active, .fab:hover { transform: none; }
+  .fab:active, .fab:hover, .filter:active { transform: none; }
+  .alert[open] { animation: fade-in var(--dur-reduced) linear; }
   .photo--loading .photo__frame::after { animation: none; transform: none; background: none; }
 }
 @media (forced-colors: active) {
   .fab, .job, .chip, .tag, .photo__frame, .invite__code, .avatar--empty { border: 1px solid CanvasText; }
   .photo__label { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
-  .fair__bar::-webkit-progress-value { background: Highlight; }
-  .fair__bar::-moz-progress-bar { background: Highlight; }
-  .fair__bar { border: 1px solid CanvasText; }
+  .alert, .filter, .choice, .suggest, .choice-card, .viewer__close { border: 1px solid CanvasText; }
+  .filter[aria-checked="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .job__link:focus-visible::after, .fab:focus-visible { outline-color: Highlight; }
 }
 
