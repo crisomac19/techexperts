@@ -1,0 +1,133 @@
+// The OneSignal wrapper with a fake SDK (ADR 0007 section 5, security review NT-SEC-1, NT-SEC-6, NT-SEC-7, NT-SEC-10).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { createPush, WORKER_PATH, WORKER_SCOPE, MARKER_KEY, LINKED_KEY, SDK_URL } from "../../site/app/js/core/push.mjs";
+
+const APP = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ME = "11111111-1111-4111-8111-111111111111", OTHER = "22222222-2222-4222-8222-222222222222";
+const mem = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+function fakeSdk(win, { grant = "granted", externalId = "" } = {}) {
+  const log = [];
+  const sdk = {
+    log, User: { externalId, addEventListener: (n) => log.push(`listen:${n}`), PushSubscription: { optIn: async () => { log.push("optIn"); } } },
+    init: async (o) => { log.push("init"); sdk.initOptions = o; },
+    login: async (id, token) => { log.push(`login:${id}:${token}`); sdk.User.externalId = id; },
+    logout: async () => { log.push("logout"); sdk.User.externalId = ""; },
+    updateUserJwt: async () => {},
+    Notifications: { requestPermission: () => { log.push("request"); win.Notification.permission = grant; return Promise.resolve(grant === "granted"); } },
+  };
+  return sdk;
+}
+function make({ appId = APP, perm = "default", pathname = "/app/account/", sdkOpts, token = async () => "jwt-1" } = {}) {
+  const storage = mem(); const win = { Notification: { permission: perm }, PushManager: {}, navigator: { serviceWorker: {} }, location: { pathname }, matchMedia: () => ({ matches: false }) };
+  const sdk = fakeSdk(win, sdkOpts); let loads = 0;
+  const push = createPush({ appId, storage, win, ua: "Android", loadSdk: async () => { loads += 1; return sdk; }, fetchToken: token });
+  return { push, sdk, storage, win, loads: () => loads };
+}
+
+test("init uses Custom Code settings: worker path and scope, no auto prompt, no welcome message, no bell", async () => {
+  const t = make(); await t.push.ready();
+  const o = t.sdk.initOptions;
+  assert.equal(o.appId, APP); assert.equal(o.serviceWorkerPath, WORKER_PATH); assert.deepEqual(o.serviceWorkerParam, { scope: WORKER_SCOPE });
+  assert.equal(WORKER_PATH, "push/onesignal/OneSignalSDKWorker.js"); assert.equal(WORKER_SCOPE, "/push/onesignal/");
+  assert.equal(o.promptOptions.slidedown.prompts[0].autoPrompt, false); assert.equal(o.welcomeNotification.disable, true); assert.equal("notifyButton" in o, false);
+  await t.push.ready(); assert.equal(t.loads(), 1); // one init
+});
+test("kill switch (no app ID): the SDK loader is never called", async () => {
+  const t = make({ appId: null });
+  await assert.rejects(t.push.ready()); assert.equal(t.loads(), 0);
+  assert.equal(await t.push.turnOn(ME), "link_failed"); assert.equal(t.loads(), 0);
+});
+test("never loads on the sign-in, sign-up, reset and join pages", async () => {
+  for (const p of ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/callback/", "/app/join/"]) {
+    const t = make({ pathname: p }); await assert.rejects(t.push.ready(), /not_here/); assert.equal(t.loads(), 0, p);
+  }
+});
+test("the tap asks for permission before any other await, when the SDK is already initialised", async () => {
+  const t = make(); await t.push.ready();
+  const p = t.push.turnOn(ME);
+  assert.ok(t.sdk.log.includes("request"), "requestPermission ran synchronously inside the call"); // nothing awaited yet
+  assert.equal(await p, "on");
+  const order = t.sdk.log.filter((x) => x === "request" || x.startsWith("login"));
+  assert.deepEqual(order, ["request", `login:${ME}:jwt-1`]);
+});
+test("allowed: logs in with the user id and the token, then sets both markers; the token is never stored", async () => {
+  const t = make(); await t.push.ready(); await t.push.turnOn(ME);
+  assert.equal(t.storage.getItem(MARKER_KEY), ME); assert.equal(t.storage.getItem(LINKED_KEY), "1");
+  assert.ok(![...t.storage.m.values()].some((v) => String(v).includes("jwt-1")));
+  assert.equal(LINKED_KEY, "hl.push.linked"); assert.equal(t.storage.getItem(LINKED_KEY).includes(ME), false);
+});
+test("denied, closed with no answer, and token failure", async () => {
+  const d = make({ sdkOpts: { grant: "denied" } }); await d.push.ready(); assert.equal(await d.push.turnOn(ME), "denied"); assert.equal(d.storage.getItem(MARKER_KEY), null);
+  const l = make({ sdkOpts: { grant: "default" } }); await l.push.ready(); assert.equal(await l.push.turnOn(ME), "later");
+  const f = make({ token: async () => { throw new Error("token_503"); } }); await f.push.ready();
+  assert.equal(await f.push.turnOn(ME), "link_failed"); assert.equal(f.storage.getItem(LINKED_KEY), null); assert.ok(!f.sdk.log.some((x) => x.startsWith("login")));
+});
+test("already allowed: no new system prompt, it only links", async () => {
+  const t = make({ perm: "granted" }); await t.push.ready();
+  assert.equal(await t.push.turnOn(ME), "on"); assert.ok(!t.sdk.log.includes("request"));
+});
+test("turn off: logout, then the device marker clears; permission stays", async () => {
+  const t = make(); await t.push.ready(); await t.push.turnOn(ME);
+  await t.push.turnOff();
+  assert.ok(t.sdk.log.includes("logout")); assert.equal(t.storage.getItem(LINKED_KEY), null); assert.equal(t.storage.getItem(MARKER_KEY), null); assert.equal(t.win.Notification.permission, "granted");
+});
+test("sign-out: loads the SDK if needed, calls logout, clears the marker only after logout resolves; a failed logout leaves the marker", async () => {
+  const t = make({ perm: "granted" }); t.storage.setItem(LINKED_KEY, "1"); t.storage.setItem(MARKER_KEY, ME);
+  await t.push.signOutCleanup();
+  assert.ok(t.sdk.log.includes("logout")); assert.equal(t.storage.getItem(LINKED_KEY), null); assert.equal(t.storage.getItem(MARKER_KEY), null);
+  const bad = make({ perm: "granted" }); bad.storage.setItem(LINKED_KEY, "1"); bad.sdk.logout = async () => { throw new Error("offline"); };
+  await bad.push.signOutCleanup(); assert.equal(bad.storage.getItem(LINKED_KEY), "1");
+  const none = make(); await none.push.signOutCleanup(); assert.equal(none.loads(), 0); // nothing linked: the SDK is not even loaded
+});
+test("boot check: linked with nobody signed in, or a person who is not opted in, is logged out before any login", async () => {
+  const a = make({ perm: "granted" }); a.storage.setItem(LINKED_KEY, "1");
+  assert.equal(await a.push.reconcile(""), "logged_out"); assert.ok(!a.sdk.log.some((x) => x.startsWith("login"))); assert.equal(a.storage.getItem(LINKED_KEY), null);
+  const b = make({ perm: "granted" }); b.storage.setItem(LINKED_KEY, "1"); b.storage.setItem(MARKER_KEY, OTHER);
+  assert.equal(await b.push.reconcile(ME), "logged_out");
+});
+test("boot check: an opted-in person whose SDK External ID differs is logged out, then logged in", async () => {
+  const t = make({ perm: "granted", sdkOpts: { externalId: OTHER } }); t.storage.setItem(LINKED_KEY, "1"); t.storage.setItem(MARKER_KEY, ME);
+  assert.equal(await t.push.reconcile(ME), "relinked");
+  const seq = t.sdk.log.filter((x) => x === "logout" || x.startsWith("login")); assert.deepEqual(seq, ["logout", `login:${ME}:jwt-1`]);
+  const ok = make({ perm: "granted", sdkOpts: { externalId: ME } }); ok.storage.setItem(LINKED_KEY, "1"); ok.storage.setItem(MARKER_KEY, ME);
+  assert.equal(await ok.push.reconcile(ME), "ok"); assert.ok(!ok.sdk.log.some((x) => x.startsWith("login")));
+  const idle = make(); assert.equal(await idle.push.reconcile(ME), "idle"); assert.equal(idle.loads(), 0); // never opted in: no SDK
+});
+test("SIGNED_IN links once per page, only for an opted-in device", async () => {
+  const t = make({ perm: "granted" }); t.storage.setItem(MARKER_KEY, ME);
+  await t.push.onSignedIn(ME); await t.push.onSignedIn(ME);
+  assert.equal(t.sdk.log.filter((x) => x.startsWith("login")).length, 1);
+  const n = make({ perm: "granted" }); await n.push.onSignedIn(ME); assert.equal(n.loads(), 0);
+});
+
+// ---- static rules from the security review
+const root = path.resolve(import.meta.dirname, "../..");
+const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+test("only js/core/push.mjs names the OneSignal CDN under site/app/js (NT-SEC-1 b, NT-SEC-11)", () => {
+  const hits = walk(path.join(root, "site/app/js")).filter((f) => /\.(m?js)$/.test(f) && fs.readFileSync(f, "utf8").includes("cdn.onesignal.com"));
+  assert.deepEqual(hits.map((f) => path.relative(root, f)), ["site/app/js/core/push.mjs"]);
+  assert.equal(SDK_URL, "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js");
+  const src = fs.readFileSync(path.join(root, "site/app/js/core/push.mjs"), "utf8");
+  assert.equal((src.match(/createElement\("script"\)/g) ?? []).length, 1);
+});
+test("the OneSignal worker file is exactly one importScripts line (NT-SEC-2 a), and nothing else lives in site/push", () => {
+  const files = walk(path.join(root, "site/push")).map((f) => path.relative(root, f));
+  assert.deepEqual(files, ["site/push/onesignal/OneSignalSDKWorker.js"]);
+  assert.equal(fs.readFileSync(path.join(root, files[0]), "utf8"), 'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");\n');
+});
+test("the service worker precaches every new file and is on 2.3.0; no new file is missing from disk", () => {
+  const sw = fs.readFileSync(path.join(root, "site/app/sw.js"), "utf8");
+  assert.match(sw, /const VERSION = "2\.3\.0"/);
+  const list = [...sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE"))).matchAll(/"(\/app\/[^"]+)"/g)].map((m) => m[1]);
+  for (const f of ["/app/css/notify.css", "/app/js/core/push.mjs", "/app/js/lib/push-model.mjs", "/app/js/lib/notify-api.mjs", "/app/js/lib/notify-copy.mjs", "/app/js/lib/notify-prefs.mjs", "/app/js/components/notify-section.mjs", "/app/js/components/notify-card.mjs", "/app/js/components/install-help.mjs", "/app/js/data/notify-prefs.mjs"]) assert.ok(list.includes(f), f);
+  for (const f of list.filter((f) => !f.endsWith("/"))) assert.ok(fs.existsSync(path.join(root, "site", f)), `${f} is precached but missing`);
+  assert.ok(!sw.includes("onesignal"), "the worker for /app/ never imports OneSignal (no combined-worker fallback)");
+});
+test("no inline style in the new components", () => {
+  for (const f of ["components/notify-section.mjs", "components/notify-card.mjs", "components/install-help.mjs", "lib/notify-api.mjs", "core/push.mjs"]) {
+    const src = fs.readFileSync(path.join(root, "site/app/js", f), "utf8");
+    assert.doesNotMatch(src, /\.style\b|"style"|style=|cssText/, f);
+  }
+});

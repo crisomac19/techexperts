@@ -83,37 +83,46 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Seconds until a new alert by this actor / in this household is allowed again. 0 = allowed now.
--- Limits (ADR 0007 section 3, D34): 20 per actor per rolling hour, 60 per household per rolling 24 hours.
+-- Limits (ADR 0007 section 3 and D34, plus security review NT-SEC-4 (c)): 20 per actor per rolling hour, 30 per actor per
+-- rolling 24 hours (so one member cannot use up the household's day), 60 per household per rolling 24 hours.
 -- Only claims that had at least one recipient count. Called only by notify_begin, after it holds the household lock.
 create or replace function private.notify_wait(p_actor uuid, p_household uuid) returns int
 language plpgsql security definer set search_path = '' as $$
 declare
+  r record;
   v_n int;
   v_at timestamptz;
   v_wait int := 0;
   v_hit boolean := false;
 begin
-  select count(*) into v_n from private.notify_sends s
-   where s.actor_id = p_actor and cardinality(s.recipients) > 0 and s.claimed_at > now() - interval '1 hour';
-  if v_n >= 20 then
-    -- the (n - limit + 1)th oldest row must age out before there is room again
-    select s.claimed_at into v_at from private.notify_sends s
-     where s.actor_id = p_actor and cardinality(s.recipients) > 0 and s.claimed_at > now() - interval '1 hour'
-     order by s.claimed_at offset (v_n - 20) limit 1;
-    v_hit := true;
-    v_wait := greatest(v_wait, ceil(extract(epoch from (v_at + interval '1 hour' - now())))::int);
-  end if;
-  select count(*) into v_n from private.notify_sends s
-   where s.household_id = p_household and cardinality(s.recipients) > 0 and s.claimed_at > now() - interval '1 day';
-  if v_n >= 60 then
-    select s.claimed_at into v_at from private.notify_sends s
-     where s.household_id = p_household and cardinality(s.recipients) > 0 and s.claimed_at > now() - interval '1 day'
-     order by s.claimed_at offset (v_n - 60) limit 1;
-    v_hit := true;
-    v_wait := greatest(v_wait, ceil(extract(epoch from (v_at + interval '1 day' - now())))::int);
-  end if;
+  for r in select * from (values ('actor', 20, interval '1 hour'), ('actor', 30, interval '1 day'), ('household', 60, interval '1 day'))
+             as t (scope, lim, win)
+  loop
+    select count(*) into v_n from private.notify_sends s
+     where cardinality(s.recipients) > 0 and s.claimed_at > now() - r.win
+       and case r.scope when 'actor' then s.actor_id = p_actor else s.household_id = p_household end;
+    if v_n >= r.lim then
+      -- the (n - limit + 1)th oldest row must age out before there is room again
+      select s.claimed_at into v_at from private.notify_sends s
+       where cardinality(s.recipients) > 0 and s.claimed_at > now() - r.win
+         and case r.scope when 'actor' then s.actor_id = p_actor else s.household_id = p_household end
+       order by s.claimed_at offset (v_n - r.lim) limit 1;
+      v_hit := true;
+      v_wait := greatest(v_wait, ceil(extract(epoch from (v_at + r.win - now())))::int);
+    end if;
+  end loop;
   return case when v_hit then greatest(v_wait, 1) else 0 end;
 end
+$$;
+
+-- Of these recipients: the ones who have not already had 10 alerts from this household in the last rolling hour
+-- (NT-SEC-4 (c)). Applied silently by notify_begin: a person over the cap is dropped, never named in an error.
+create or replace function private.notify_under_recipient_cap(p_users uuid[], p_household uuid) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(u order by u), '{}'::uuid[])
+    from unnest(p_users) as u
+   where (select count(*) from private.notify_sends s
+           where s.household_id = p_household and u = any (s.recipients) and s.claimed_at > now() - interval '1 hour') < 10;
 $$;
 
 -- ---------------------------------------------------------------------------------------------
@@ -141,7 +150,8 @@ $$;
 -- notify_begin: the Netlify function calls it BEFORE it talks to OneSignal, as the caller. The browser names only a job and
 -- an event kind; the recipients, the text inputs and the idempotency key all come from here.
 --   {ok:true, recipients:[uuid,...], idempotency_key, title, actor_name}
---   {ok:true, recipients:[],         skip: self | opted_out | stale | no_recipients | already_sent}
+--   {ok:true, recipients:[],         skip: self | stale | no_recipients | recipient_limit | already_sent}
+--   (an opted-out recipient is folded into no_recipients on purpose: security review NT-SEC-4 (b))
 --   {ok:false, error: not_found | no_event | rate_limited (+retry_after_seconds)}
 -- bad_input (unknown p_event) and not_authenticated are RAISED; everything else is returned so the claim row commits.
 --
@@ -163,29 +173,32 @@ declare
   v_name text;
   v_cands uuid[];
   v_recips uuid[];
+  v_capped uuid[];
   v_skip text;
   v_wait int;
 begin
   if v_uid is null then raise exception 'not_authenticated' using errcode = '28000'; end if;
   if p_event is null or p_event not in ('assigned', 'done') then raise exception 'bad_input' using errcode = '22023'; end if;
 
-  -- 1. the job, and the caller's membership ("missing" and "not yours" are one answer), then the household lock
+  -- 1. the cheap checks, BEFORE any lock (NT-SEC-4 (e)): the job and the caller's membership ("missing" and "not yours" are one
+  -- answer), then the event: the newest of its kind, by the caller, in the last 10 minutes. A member with no event takes no lock.
   select ch.household_id into v_h from public.chores ch where ch.id = p_chore_id;
   if v_h is null or not private.is_member(v_h) then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
-  perform 1 from public.households h where h.id = v_h for no key update;
-  if not found or not private.is_member(v_h) then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
-  select * into c from public.chores ch where ch.id = p_chore_id;
-  if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
-
-  -- 2. the event: newest of its kind, by the caller, in the last 10 minutes
   select x.* into e from public.chore_events x
-   where x.chore_id = c.id
+   where x.chore_id = p_chore_id
      and ( (p_event = 'assigned' and (x.event = 'assigned' or (x.event = 'created' and x.assignee_id is not null)))
         or (p_event = 'done' and x.event = 'done') )
    order by x.id desc limit 1;
   if not found or e.actor_id is distinct from v_uid or e.created_at <= now() - interval '10 minutes' then
     return jsonb_build_object('ok', false, 'error', 'no_event');
   end if;
+
+  -- 2. the household lock (ADR 0005/0006 lock order), then read everything again: the job and the membership may have
+  -- changed while we waited. The event itself cannot change (chore_events is append-only and clients cannot write it).
+  perform 1 from public.households h where h.id = v_h for no key update;
+  if not found or not private.is_member(v_h) then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
+  select * into c from public.chores ch where ch.id = p_chore_id;
+  if not found then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
   select m.display_name into v_name from public.household_members m where m.household_id = v_h and m.user_id = v_uid;
 
   -- 3. idempotency: an event is claimed once. A repeat gets the same key and the same (still eligible) recipients, at most 3 times.
@@ -228,14 +241,21 @@ begin
     end if;
   end if;
   v_recips := private.notify_eligible(v_cands, v_h, p_event);
+  -- a person who already had 10 alerts from this household this hour is dropped silently (NT-SEC-4 (c))
+  v_capped := private.notify_under_recipient_cap(v_recips, v_h);
 
-  -- 5. nobody to tell: settle the event (so it is not re-examined) without spending any limit
-  if cardinality(v_recips) = 0 then
-    if v_skip is null then v_skip := case when cardinality(v_cands) > 0 then 'opted_out' else 'no_recipients' end; end if;
+  -- 5. nobody to tell: settle the event (so it is not re-examined) without spending any limit.
+  -- "Everyone switched it off" and "nobody else is here" are ONE answer, no_recipients (NT-SEC-4 (b)): the caller must not
+  -- be able to tell from this call whether another member has the alert off.
+  if cardinality(v_capped) = 0 then
+    if v_skip is null then
+      v_skip := case when cardinality(v_recips) > 0 then 'recipient_limit' else 'no_recipients' end;
+    end if;
     insert into private.notify_sends (event_id, household_id, actor_id, kind, recipients)
     values (e.id, v_h, v_uid, p_event, '{}');
     return jsonb_build_object('ok', true, 'recipients', '[]'::jsonb, 'skip', v_skip);
   end if;
+  v_recips := v_capped;
 
   -- 6. limits, then the claim
   v_wait := private.notify_wait(v_uid, v_h);
@@ -255,6 +275,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 revoke all on function private.notify_eligible(uuid[], uuid, text) from public, anon, authenticated;
 revoke all on function private.notify_wait(uuid, uuid) from public, anon, authenticated;
+revoke all on function private.notify_under_recipient_cap(uuid[], uuid) from public, anon, authenticated;
 revoke all on function public.set_notification_prefs(boolean, boolean) from public, anon;
 revoke all on function public.notify_begin(uuid, text) from public, anon;
 grant execute on function public.set_notification_prefs(boolean, boolean) to authenticated;
@@ -262,7 +283,7 @@ grant execute on function public.notify_begin(uuid, text) to authenticated;
 
 do $done$
 begin
-  raise notice 'Hearthlist v2.3 notify migration applied: notification_prefs, private.notify_sends, 2 private helpers and 2 RPCs (set_notification_prefs, notify_begin).';
+  raise notice 'Hearthlist v2.3 notify migration applied: notification_prefs, private.notify_sends, 3 private helpers and 2 RPCs (set_notification_prefs, notify_begin).';
   raise notice 'Next (owner): add ONESIGNAL_REST_API_KEY and the other variables in Netlify (docs/adr/0007-job-notifications.md section 6), then ship the front end.';
 end
 $done$;

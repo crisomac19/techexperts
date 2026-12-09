@@ -11,6 +11,8 @@ import { watchOffline } from "../lib/offline.mjs";
 import { makeSheet } from "../components/sheet.mjs";
 import { explain, showAlert } from "../components/report.mjs";
 import { installKind, installContent, onInstallChange, runInstall } from "../core/install.mjs";
+import { getPush } from "../core/push.mjs";
+import { mountNotifySection } from "../components/notify-section.mjs";
 
 const $ = (s) => document.querySelector(s);
 const auth = await boot();
@@ -43,6 +45,14 @@ if (auth && (await requireSession(auth))) {
     list.hidden = false;
   }
 
+  // v2.3: the Notifications section. Only with a household, and only when the feature is live (app ID set); otherwise it renders nothing.
+  let notifyMounted = false;
+  async function mountNotify() {
+    if (notifyMounted) return;
+    notifyMounted = true;
+    try { mountNotifySection({ root: $("#notify-slot"), auth, push: getPush(), userId: await auth.getUserId(), hasHousehold: Boolean(hctx?.household) }); } catch { /* the section is an extra: the rest of Account works without it */ }
+  }
+
   function editName(opener) {
     const input = h("input", { class: "field__input", id: "edit-name-input", name: "name", type: "text", autocomplete: "nickname", maxlength: "40", "aria-describedby": "edit-name-hint", value: hctx.household.my_display_name || "" });
     const slot = h("div", { role: "alert" });
@@ -71,7 +81,7 @@ if (auth && (await requireSession(auth))) {
     } catch { view("error"); return; }
     renderDevice();
     view("content");
-    renderName();
+    renderName().then(mountNotify);
     enterScreen("Account");
     // "Version" comes from the shell cache name the service worker made (hl-shell-<version>); left out when there is none.
     try {

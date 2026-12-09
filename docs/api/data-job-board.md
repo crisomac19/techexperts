@@ -11,6 +11,8 @@ Changed: 2026-12-09 first version. Shape: [ADR 0005](../adr/0005-v2-job-board.md
 
 **v2.2 "Find pros nearby"** adds `households.zip`, `chore_pros`, the `pro_saved` and `pro_removed` events and 5 RPCs in `20261210100000_pros.sql`: see [data-pros.md](data-pros.md). It runs after the three files below.
 
+**v2.3 "Job notifications"** adds `notification_prefs`, `private.notify_sends` and 2 RPCs (`set_notification_prefs`, `notify_begin`) in `20261211100000_notify.sql`: see [data-notify.md](data-notify.md). It runs after `20261210100000_pros.sql`.
+
 ## 1. Run order for the owner (SQL editor, dev project first, then production)
 
 | Step | File | What it does |
@@ -149,6 +151,7 @@ Every function takes a supabase-js client (publishable key + the member's sessio
 | `fair-share.mjs` | `getFairShare` |
 | `profile.mjs` | unchanged (v1) |
 | `pros.mjs` | v2.2: `setHouseholdZip`, `getChorePro`, `listChorePros`, `saveChorePro`, `removeChorePro`, `isZip`, `isPlaceId` (see [data-pros.md](data-pros.md)) |
+| `notify-prefs.mjs` | v2.3: `getNotificationPrefs`, `setNotificationPrefs`, `DEFAULT_NOTIFICATION_PREFS` (see [data-notify.md](data-notify.md)) |
 
 Photo flow for a screen: `createChore` (pass `id: newChoreId()` so a retry is safe) -> `attachPhoto({kind:'before'})`; to finish: `uploadChorePhoto` -> `completeChore(id, {photoPath, note})`. Resizing and re-encoding (long edge 1600 px, WebP, JPEG when the browser returns PNG) happens in the browser **before** these calls and is not in this layer.
 

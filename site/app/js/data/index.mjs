@@ -7,3 +7,4 @@ export * from "./chores.mjs";
 export * from "./photos.mjs";
 export * from "./fair-share.mjs";
 export * from "./pros.mjs";
+export * from "./notify-prefs.mjs";

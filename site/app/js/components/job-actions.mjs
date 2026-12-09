@@ -14,6 +14,7 @@ import { blockedWrite } from "../lib/guard.mjs";
 import { CHECK_COPY } from "../lib/copy.mjs";
 import { COPY } from "../lib/pros-copy.mjs";
 import { setFlash } from "../core/flash.mjs";
+import { notifyAfter } from "../lib/notify-api.mjs";
 import { claimJob, assignJob, startJob, completeJob, verifyJob, reopenJob, needsPro, removeJob, uploadPhoto } from "../lib/board-data.mjs";
 
 const ERR_WHERE = { check: "check", reopen: "check", assign: "creator", remove: "creator", edit: "creator", who: "creator" };
@@ -58,6 +59,7 @@ export function assign(env, job, opener) {
         if (err.code === "bad_state") { s.close(); if (text) toast(text); await env.refresh(); return; }
         showAlert(alert, text); return;
       }
+      if (uid && uid !== env.me) { notifyAfter({ choreId: job.id, event: "assigned", members: env.members }); env.afterAssign?.(uid); } // not for taking it yourself or handing it back
       s.close();
       toast(uid === env.me ? `On your list: ${job.title}.` : uid ? `Assigned to ${env.names.name(uid)}.` : "Handed back to the board.");
       await env.refresh();
@@ -108,6 +110,7 @@ export function markDone(env, job, opener) {
       if (err.code === "bad_state" || err.code === "not_found") { s.close(); if (text) toast(text); await env.refresh(); return; }
       showAlert(alert, text); return;
     }
+    notifyAfter({ choreId: job.id, event: "done", members: env.members }); // the server decides who is told; a one-member household sends nothing
     picker.destroy(); s.close();
     toast(`${job.title}: done. That's one less thing.`);
     env.afterDone?.(job); // the board moves focus to the next card, because this one is about to leave the list (M1)

@@ -39,6 +39,10 @@ Netlify environment variables only. Values are never committed and never put in 
 | `CHAT_ENABLED` | no | optional | Set only to `false` to turn the chat off (takes effect on the next deploy) |
 | `GOOGLE_MAPS_API_KEY` | yes | yes (Find a pro) | Google key for Places API (New), restricted to that API only. Used by `/api/pros/search` and `/api/pros/saved`. Production value only; never on the console site. Setup: `docs/deployment-netlify.md` section 14 |
 | `PROS_ENABLED` | no | optional | Kill switch for Find a pro. Unset means on. Set only to `false` to turn it off (503 `unavailable`, no Google call); takes effect on the next deploy |
+| `ONESIGNAL_APP_ID` | no (public by design) | yes (push) | OneSignal app ID, returned by `/api/public-config`. Production value only. Setup: `docs/deployment-netlify.md` section 15 |
+| `ONESIGNAL_REST_API_KEY` | yes | yes (push) | OneSignal **App** API key (`os_v2_app_...`). Sends job alerts from `/api/notify`. Production value only; never on the console site |
+| `ONESIGNAL_IDV_PRIVATE_KEY` | yes | yes (push) | Base64 of the OneSignal Identity Verification PEM, one line. Signs login tokens in `/api/notify/token`. Production value only |
+| `NOTIFY_ENABLED` | no | optional | Push kill switch. Unset means on. Only `false` turns it off (503 `unavailable`, no OneSignal call, opt-in hidden) |
 | `NPM_FLAGS` | no | yes | `--ignore-scripts` |
 
 **Console site**
@@ -55,7 +59,7 @@ Netlify environment variables only. Values are never committed and never put in 
 | `CONSOLE_GITHUB_BRANCH` | no | optional | Default `main` |
 | `NPM_FLAGS` | no | yes | `--ignore-scripts` |
 
-Never set: the Supabase secret key, `service_role` key or JWT secret (none exist in this project). `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` are never set. `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` and `DEV_SUPABASE_URL` are never set in Netlify (the dev overrides are read only in local runs, and there is no `DEV_SUPABASE_URL`). `CONSOLE_GITHUB_TOKEN` is not used. The name is `GITHUB_TOKEN` (D28). `GOOGLE_MAPS_API_KEY` is never set on the console site (ADR 0006 §6), and `DEV_GOOGLE_PLACES_URL` is never set in Netlify.
+Never set: the Supabase secret key, `service_role` key or JWT secret (none exist in this project). `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` are never set. `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` and `DEV_SUPABASE_URL` are never set in Netlify (the dev overrides are read only in local runs, and there is no `DEV_SUPABASE_URL`). `CONSOLE_GITHUB_TOKEN` is not used. The name is `GITHUB_TOKEN` (D28). `ONESIGNAL_*` and `NOTIFY_ENABLED` are never set on the console site (ADR 0007, NT-SEC-10 (b)); `DEV_ONESIGNAL_URL` is never set anywhere in Netlify (D34). `GOOGLE_MAPS_API_KEY` is never set on the console site (ADR 0006 §6), and `DEV_GOOGLE_PLACES_URL` is never set in Netlify.
 
 ## Placeholders to replace before the first deploy
 

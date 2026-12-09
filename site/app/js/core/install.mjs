@@ -1,6 +1,8 @@
 // Install help (flow spec app-shell.md section 6). Android and desktop Chromium: the real prompt from beforeinstallprompt.
 // iPhone and iPad: instructions only, there is no install API. Installing is not a permission; nothing here asks for one.
 import { h, icon } from "./dom.mjs";
+import { getOnesignalAppId } from "./config.mjs";
+import { NT } from "../lib/notify-copy.mjs";
 
 const DISMISS_KEY = "hl.install.dismissed";
 const DAYS_30 = 30 * 24 * 3600 * 1000;
@@ -52,7 +54,8 @@ export function installContent(kind, { onInstall } = {}) {
         h("li", {}, "Tap Share (or open the page menu, then tap Share). ", icon("arrow-up-on-square")),
         h("li", { text: "Scroll down and tap Add to Home Screen." }),
         h("li", { text: "Leave Open as Web App on, if you see it, then tap Add." }),
-        h("li", { text: "Open Hearthlist from your Home Screen." }))],
+        h("li", { text: "Open Hearthlist from your Home Screen." }),
+        getOnesignalAppId() ? h("li", { text: NT.installStep }) : null)], // NT-52: only once job notifications are live
     };
   }
   if (kind === "prompt") {

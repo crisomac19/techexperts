@@ -6,6 +6,7 @@ import { photoPicker } from "./photo-picker.mjs";
 import { explain, showAlert } from "./report.mjs";
 import { blockedWrite } from "../lib/guard.mjs";
 import { CATEGORIES, SAFETY_KEYS, SEVERITY, REPEATS } from "../lib/copy.mjs";
+import { notifyAfter } from "../lib/notify-api.mjs";
 import { createJob, updateJob, uploadPhoto, addPhotoRow } from "../lib/board-data.mjs";
 
 const ROOMS = ["Kitchen", "Bathroom", "Bedroom", "Living room", "Laundry", "Basement", "Attic", "Garage", "Yard", "Outside", "Whole home"];
@@ -113,6 +114,7 @@ export function openJobForm({ sb, household, members, me, job = null, title = ""
       if (text) showAlert(alert, text);
       return;
     }
+    if (!edit && data.assigneeId && data.assigneeId !== me) notifyAfter({ choreId: data.id, event: "assigned", members }); // created for someone else
     let photoFailed = false;
     const photo = picker?.get();
     if (photo) {

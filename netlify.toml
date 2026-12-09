@@ -37,10 +37,71 @@
 
 # Full CSP for the installable app. It also matches the /* rule above; the worker-src here repeats the /* value so that
 # /app/ carries the same worker allow-list whichever rule wins (Netlify's merge behaviour is unverified, see the runbook).
-# No third-party script or style host: the OneSignal SDK, Sentry and PostHog are added (with Vera's review) when they are wired.
+# OneSignal (ADR 0007, NT-SEC-1 (a)): script-src names the SDK's CDN path with its trailing slash, so it is a path prefix and
+# nothing else on the CDN loads; connect-src names the API host. Sentry and PostHog are not wired yet and stay out.
 # Google sign-in is a top-level redirect, so it needs no CSP host here.
 [[headers]]
   for = "/app/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.onesignal.com/sdks/web/v16/; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co https://api.onesignal.com; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+# Sign-in, sign-up, reset and invite pages (ADR 0007 §5, NT-SEC-9 (d)): they take a password, a one-time code or an invite code,
+# so they must never load OneSignal. Each block below is the /app/* policy with the two OneSignal sources removed. Each block comes
+# AFTER the /app/* block, so a last-rule-wins merge picks it. If Netlify enforces both headers, or joins them, the page still gets
+# the intersection, which contains no OneSignal source, because every source in this policy is also in /app/*. Netlify's docs do not
+# say how two matching rules for the same header combine (checked 2026-12-09); this design is correct under each of those outcomes.
+[[headers]]
+  for = "/app/login/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/login/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/signup/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/signup/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/forgot/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/forgot/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/reset/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/reset/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/auth/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/join/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/join/*"
   [headers.values]
     Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
@@ -71,3 +132,18 @@
   for = "/assets/fonts/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+
+# OneSignal's service worker (ADR 0007, NT-SEC-2): one line that imports the SDK worker from the CDN. It controls only its own
+# folder, because no header that widens a worker's scope is sent anywhere on this site. Its own response CSP decides what importScripts
+# may load, so this policy is the whole allow-list for it. Cache-Control no-cache, so worker updates reach phones.
+[[headers]]
+  for = "/push/onesignal/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; script-src https://cdn.onesignal.com/sdks/web/v16/; connect-src https://api.onesignal.com"
+    Cache-Control = "no-cache"
+
+# The worker file is JavaScript; a plain text type would stop it from running. Set on the file itself, not the folder.
+[[headers]]
+  for = "/push/onesignal/OneSignalSDKWorker.js"
+  [headers.values]
+    Content-Type = "application/javascript; charset=utf-8"

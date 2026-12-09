@@ -1,9 +1,11 @@
-// GET /api/public-config (AU-11): the Supabase project URL and publishable key for the static app.
-// Both values are public by design. Public route: no token. The URL comes only from supabaseUrl() (ADR 0003 section 2),
-// the key only from SUPABASE_PUBLISHABLE_KEY. No other env var is read here. Never returns anything but these two fields.
+// GET /api/public-config (AU-11): the Supabase project URL and publishable key for the static app, plus (ADR 0007 section 5) the OneSignal App ID.
+// All three values are public by design. Public route: no token. The URL comes only from supabaseUrl() (ADR 0003 section 2),
+// the key only from SUPABASE_PUBLISHABLE_KEY. `onesignalAppId` is ONESIGNAL_APP_ID when it is a UUID and NOTIFY_ENABLED is not "false", else null.
+// Those four env vars are the only ones read here. Never returns anything but these three fields.
 import { publicRoute, PUBLISHABLE_KEY_RE } from "../lib/auth/index.mjs";
 import { supabaseUrl } from "../lib/auth/dev-override.mjs";
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HEADERS = {
   "Content-Type": "application/json",
   "Cache-Control": "no-store",
@@ -24,7 +26,10 @@ async function handler(req) {
     console.error("public-config: SUPABASE_PUBLISHABLE_KEY is missing or is not a sb_publishable_ key.");
     return json(500, { error: "server_error" });
   }
-  return json(200, { supabaseUrl: url, publishableKey: key });
+  // The OneSignal App ID is public (it is in every page that loads the SDK). A bad or missing value, or the kill switch, gives null: the app then offers no notifications.
+  const appId = process.env.ONESIGNAL_APP_ID;
+  const onesignalAppId = process.env.NOTIFY_ENABLED !== "false" && typeof appId === "string" && UUID_RE.test(appId) ? appId : null;
+  return json(200, { supabaseUrl: url, publishableKey: key, onesignalAppId });
 }
 
 export default publicRoute(handler);

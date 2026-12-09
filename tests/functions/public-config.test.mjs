@@ -8,7 +8,8 @@ const SITE = "https://hearthlist.example";
 const KEY = "sb_publishable_testkey123";
 const URL_OK = "https://abcd1234.supabase.co";
 const get = (headers = {}, method = "GET") => new Request(`${SITE}/api/public-config`, { method, headers });
-const ENV = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "CONTEXT", "URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY"];
+const APP_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const ENV = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "CONTEXT", "URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "ONESIGNAL_APP_ID", "NOTIFY_ENABLED", "ONESIGNAL_REST_API_KEY", "ONESIGNAL_IDV_PRIVATE_KEY"];
 
 beforeEach(() => {
   for (const k of ENV) delete process.env[k];
@@ -23,10 +24,10 @@ test("default export is wrapped by publicRoute; config path and rate limit prese
   assert.ok(config.rateLimit.windowLimit > 0);
 });
 
-test("200 returns exactly { supabaseUrl, publishableKey } with no-store", async () => {
+test("200 returns exactly { supabaseUrl, publishableKey, onesignalAppId } with no-store; onesignalAppId is null until the owner sets ONESIGNAL_APP_ID", async () => {
   const res = await handler(get({ "Sec-Fetch-Site": "same-origin" }));
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY });
+  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY, onesignalAppId: null });
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res.headers.get("access-control-allow-origin"), null);
@@ -36,11 +37,34 @@ test("works with no Sec-Fetch-Site or Origin (curl)", async () => {
   assert.equal((await handler(get())).status, 200);
 });
 
-test("ignores other secrets in env: they never appear in the body", async () => {
+test("onesignalAppId (ADR 0007 section 5): the App ID when it is a UUID and the kill switch is not false, else null", async () => {
+  const id = async () => (await (await handler(get())).json()).onesignalAppId;
+  process.env.ONESIGNAL_APP_ID = APP_ID;
+  assert.equal(await id(), APP_ID);
+  for (const v of ["", "true", "FALSE", "0"]) { process.env.NOTIFY_ENABLED = v; assert.equal(await id(), APP_ID, `NOTIFY_ENABLED=${v}`); }
+  process.env.NOTIFY_ENABLED = "false";
+  assert.equal(await id(), null, "kill switch hides the opt-in");
+  delete process.env.NOTIFY_ENABLED;
+  for (const bad of ["not-a-uuid", "", " ", `${APP_ID} `, "os_v2_app_secretlooking", "<script>"]) { process.env.ONESIGNAL_APP_ID = bad; assert.equal(await id(), null, JSON.stringify(bad)); }
+  delete process.env.ONESIGNAL_APP_ID;
+  assert.equal(await id(), null);
+});
+
+test("a bad or missing App ID never turns the response into an error: Supabase config still 200", async () => {
+  process.env.ONESIGNAL_APP_ID = "garbage";
+  const res = await handler(get());
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY, onesignalAppId: null });
+});
+
+test("ignores other secrets in env: they never appear in the body (the REST key and the identity key included)", async () => {
   process.env.SUPABASE_SECRET_KEY = "sb_secret_nope";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "nope";
+  process.env.ONESIGNAL_REST_API_KEY = "os_v2_app_nope";
+  process.env.ONESIGNAL_IDV_PRIVATE_KEY = "nope";
+  process.env.ONESIGNAL_APP_ID = APP_ID;
   const text = await (await handler(get())).text();
-  assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ["publishableKey", "supabaseUrl"]);
+  assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ["onesignalAppId", "publishableKey", "supabaseUrl"]);
   assert.ok(!text.includes("nope"));
 });
 

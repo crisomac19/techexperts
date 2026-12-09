@@ -22,6 +22,10 @@ import { makeSheet, confirmSheet } from "../components/sheet.mjs";
 import { photoPicker } from "../components/photo-picker.mjs";
 import { loadErrorCard, updatingCard, skeleton } from "../components/state-cards.mjs";
 import { claim, start, handBack, check, assign, markDone, reopen, more, hasMore } from "../components/job-actions.mjs";
+import { getPush } from "../core/push.mjs";
+import { createOfferCard } from "../components/notify-card.mjs";
+import { NT } from "../lib/notify-copy.mjs";
+import { deviceState, offerVariant, cardAllowed, isDismissed, createDismissStore, assignedToMeBy, movedAwayFromMe } from "../lib/push-model.mjs";
 
 const $ = (s) => document.querySelector(s);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -31,7 +35,8 @@ if (auth && (await requireSession(auth))) {
   const sb = auth.supabase;
   const root = $("#job");
   const id = new URLSearchParams(location.search).get("id") ?? "";
-  const S = { me: "", household: null, members: [], job: null, events: null, photos: null, pro: null, proErr: null, loaded: false, focusStatus: false, focusSel: null };
+  const S = { me: "", household: null, members: [], job: null, events: null, photos: null, pro: null, proErr: null, loaded: false, focusStatus: false, focusSel: null, offerAssign: null, card: null };
+  const dismissals = createDismissStore();
   const savedPro = createSavedPro({ auth }); // the saved business's details: one call per visit, in memory only
   const proHref = () => `/app/job/pros/?id=${encodeURIComponent(id)}`;
   let loader = createPhotoLoader(sb);
@@ -84,6 +89,7 @@ if (auth && (await requireSession(auth))) {
     get names() { return makeNames(S.members, S.me); },
     refresh: async (o = {}) => { S.focusStatus = true; await load({ silent: true }); },
     afterRemove: () => { setFlash("job_removed"); location.replace("/app/"); },
+    afterAssign: (uid) => { S.offerAssign = uid; }, // the creator just picked another member: the offer card (N1a) may show on the refresh that follows
   };
 
   // ---------------------------------------------------------------- render
@@ -102,6 +108,13 @@ if (auth && (await requireSession(auth))) {
     const line = j.status === "done" ? `Done by ${names.by(j.completed_by)}.` : j.status === "verified" ? `Checked off. Done by ${names.by(j.completed_by)}.`
       : !j.assignee_id ? "Nobody has this yet." : j.assignee_id === S.me ? "You have this." : `${names.name(j.assignee_id)} has this.`;
     nodes.push(h("p", { text: line }));
+    // v2.3 summary lines (NT-47 to NT-50). They state facts, so they are right however she got here. The lines above stay as they are.
+    const summary = (text) => nodes.push(h("p", { class: "detail__summary", text }));
+    const review = j.status === "done" || j.status === "verified"; // Photos move above Details for these two (Wren 10.4)
+    if (j.status === "done" && p.check && j.completed_at) summary(NT.finished(names.name(j.completed_by), dayStamp(j.completed_at, tz)));
+    else if (j.status === "verified" && j.verified_by) summary(NT.alreadyChecked(names.name(j.verified_by, { you: true })));
+    else if (j.assignee_id === S.me && ["open", "assigned", "reopened"].includes(j.status) && assignedToMeBy(S.events, S.me, j.assignee_id)) summary(NT.gaveYou(names.name(assignedToMeBy(S.events, S.me, j.assignee_id).by)));
+    else if (ACTIVE.has(j.status) && movedAwayFromMe(S.events, S.me, j.assignee_id)) summary(NT.withNow(names.name(j.assignee_id)));
 
     // actions (flow spec 8.2); every write control carries data-write so offline dims it
     const act = [];
@@ -117,6 +130,10 @@ if (auth && (await requireSession(auth))) {
     }
     if (act.length) nodes.push(h("div", { class: "detail__actions" }, act));
     nodes.push(h("div", { id: "pro-slot" }, proSection(j, names, tz)));
+    const offer = offerCard(j, names);
+    if (offer) nodes.push(offer);
+    const photosSection = () => h("section", { "aria-labelledby": "p-t" }, h("h2", { class: "section-title", id: "p-t", text: "Photos" }), h("div", { class: review ? "photo-pair photo-pair--review" : "photo-pair", id: "photos" }));
+    if (review) nodes.push(photosSection()); // Photos, then Details: the person came to look at the after photo
 
     // details
     const due = dueText(j, tz, now);
@@ -134,7 +151,7 @@ if (auth && (await requireSession(auth))) {
     nodes.push(h("section", { class: "card", "aria-labelledby": "d-t" }, h("h2", { class: "card__title", id: "d-t", text: "Details" }), h("dl", { class: "facts" }, rows)));
 
     // photos
-    nodes.push(h("section", { "aria-labelledby": "p-t" }, h("h2", { class: "section-title", id: "p-t", text: "Photos" }), h("div", { class: "photo-pair", id: "photos" })));
+    if (!review) nodes.push(photosSection());
 
     // history
     nodes.push(h("section", { class: "card", "aria-labelledby": "h-t" }, h("h2", { class: "card__title", id: "h-t", text: "History" }), h("ol", { class: "history" }, history(j, names, tz))));
@@ -150,6 +167,24 @@ if (auth && (await requireSession(auth))) {
     if (!render.done) { enterScreen(j.title); render.done = true; } else document.title = `${j.title} – Hearthlist`;
     if (S.focusStatus) { S.focusStatus = false; $("#status-chip")?.focus({ preventScroll: true }); }
     if (S.focusSel) { const el = $(S.focusSel); S.focusSel = null; el?.focus({ preventScroll: true }); }
+  }
+
+  // ---------------------------------------------------------------- the notification offer (N1a, N1b), flow spec notifications.md 4.2
+  // One card per visit. After she answers it stays (as its result line) until she leaves; a refresh never rebuilds it mid-flow.
+  function offerCard(j, names) {
+    if (S.card?.done) return S.card.el;
+    const push = getPush(), me = S.me;
+    const state = deviceState({ live: push.live, hasHousehold: true, ios: push.ios, standalone: push.standalone(), supported: push.supported(), permission: push.permission(), linked: push.isLinked(me) });
+    const want = offerVariant({ job: j, me, events: S.events, justAssignedTo: S.offerAssign, nameOf: (id) => names.name(id) });
+    if (!want || S.offline || !cardAllowed({ state, online: isOnline(), dismissed: isDismissed(dismissals.get(me)) })) { S.card = null; return null; }
+    if (S.card?.variant === want.variant) return S.card.el;
+    const card = createOfferCard({
+      variant: want.variant, ios: state === "ios", name: want.name, push, store: dismissals, userId: me,
+      onDismiss: () => { S.card?.el.remove(); S.card = null; S.offerAssign = null; ($('[data-action="assign"]') ?? $(".detail__actions .btn") ?? $("h1"))?.focus({ preventScroll: true }); },
+    });
+    card.variant = want.variant;
+    S.card = card;
+    return card.el;
   }
 
   // ---------------------------------------------------------------- B12 the saved pro (and the Needs a pro card when there is none)
@@ -240,7 +275,8 @@ if (auth && (await requireSession(auth))) {
       }).catch(() => fig.replaceWith(placeholder("photo--broken", "photo", "Couldn't load this photo.", () => renderPhotos(j, names, tz, p))));
       return fig;
     };
-    box.replaceChildren(tile("before", before), tile("after", after));
+    if (box.classList.contains("photo-pair--review")) box.replaceChildren(tile("after", after), tile("before", before)); // After first, in the DOM, so focus order matches the eye
+    else box.replaceChildren(tile("before", before), tile("after", after));
     refreshWrites(box);
   }
   function placeholder(cls, ic, text, retry) {

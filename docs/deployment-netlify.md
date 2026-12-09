@@ -82,9 +82,13 @@ So each site needs its own publish folder and its own function folder.
 | `CHAT_ENABLED` | no | `/api/chat` kill switch: only `false` disables it (busy text); effective on the next deploy | unset (chat on) | unset | Optional, in code |
 | `GOOGLE_MAPS_API_KEY` | **yes** | `/api/pros/search` and `/api/pros/saved` only (Places API (New), ADR 0006 §2). Read with `process.env`; a missing value gives 500 `server_error` and logs the name only | the Google key restricted to Places API (New) only, created in section 14 | **unset** (no Google calls from previews or branch deploys; the endpoints then answer 500) | Planned (ADR 0006 §6, section 14). Main site only, never on the console |
 | `PROS_ENABLED` | no | `/api/pros/search` and `/api/pros/saved` kill switch (ADR 0006 §2). **Default: unset means on.** Only the exact value `"false"` turns both off: 503 `unavailable`, with no database call and no Google call. Any other value, including `"true"`, means on | unset (on), or `"false"` to ship dark | unset | Planned (ADR 0006 §6, optional, section 14) |
+| `ONESIGNAL_APP_ID` | no, public by design (a UUID) | `/api/public-config` (returned as `onesignalAppId`); `/api/notify` | the App ID from the OneSignal dashboard (section 15.3) | unset (previews get no push: the Site URL and the CSP name production only) | Planned (ADR 0007 §6, section 15) |
+| `ONESIGNAL_REST_API_KEY` | **yes** | `/api/notify` only (`netlify/lib/onesignal.mjs`). Never logged | the App API key (`os_v2_app_…`, not an Organization key), section 15.3 | **unset** | Planned (ADR 0007 §6, section 15) |
+| `ONESIGNAL_IDV_PRIVATE_KEY` | **yes** | `/api/notify/token` only: signs Identity Verification JWTs. Base64 of the downloaded PEM, one line (section 15.4) | the base64 value | **unset** | Planned (ADR 0007 §6, NT-SEC-6, section 15) |
+| `NOTIFY_ENABLED` | no | kill switch for `/api/notify` and `/api/notify/token` (503 `unavailable`) and for the opt-in. **Only the exact value `"false"` turns them off.** Unset means on | unset (on), or `"false"` to switch off (soft stop, section 15.10) | unset | Planned (ADR 0007 §6, optional) |
 | `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |
 
-Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, Stripe and Twilio keys. Each is secret and goes here. The Google key is `GOOGLE_MAPS_API_KEY` (ADR 0006 §6); the earlier name `GOOGLE_MAPS_SERVER_KEY` is superseded and must not be used.
+Never set on the main site: `DEV_ONESIGNAL_URL` (the local-only override read through `devBaseUrl()`, D34), `ONESIGNAL_*` on the console site (ADR 0007 NT-SEC-10 (b)). The other keys in this table are owned by their own experts: `RESEND_API_KEY`, Stripe and Twilio keys are secret and go here when they exist. The Google key is `GOOGLE_MAPS_API_KEY` (ADR 0006 §6); the earlier name `GOOGLE_MAPS_SERVER_KEY` is superseded and must not be used.
 
 ### 3.3 Console site
 
@@ -111,7 +115,7 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `SUPABASE_ANON_KEY` | Renamed to `SUPABASE_PUBLISHABLE_KEY`. Disable the legacy anon key in Supabase once nothing uses it. |
 | Legacy JWT secret | Never copied out of Supabase (review A22). |
 
-Also check: `GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on the main site. `GOOGLE_MAPS_API_KEY` must **not** exist on the console site (ADR 0006 §6). `DEV_GOOGLE_PLACES_URL` (the local-only override planned in ADR 0006 §2) is never set in Netlify on either site.
+Also check: `GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on the main site. `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`, `ONESIGNAL_IDV_PRIVATE_KEY`, `NOTIFY_ENABLED` and `DEV_ONESIGNAL_URL` must **not** exist on the console site (ADR 0007, NT-SEC-10 (b)). `GOOGLE_MAPS_API_KEY` must **not** exist on the console site (ADR 0006 §6). `DEV_GOOGLE_PLACES_URL` (the local-only override planned in ADR 0006 §2) is never set in Netlify on either site.
 
 ## 4. Supabase redirect URLs
 
@@ -195,6 +199,13 @@ These need Vera's review and the owner's approval before they are committed or d
 
 6. **Added 2026-12-09 (ADR 0005, invite page):** `/app/join/` and `/app/join/*` each get `Referrer-Policy: no-referrer`, because the household invite code sits in the URL fragment. Like the `/app/reset/*` rule, these overlap the `/*` Referrer-Policy; the checker does not yet allow that overlap (section 7.3).
 
+7. **Added 2026-12-09 (ADR 0007, card N7; Vera's review NT-SEC-1, -2, -9, pending her N9 review and the owner's approval; not deployed):**
+   - `/app/*` `script-src` adds `https://cdn.onesignal.com/sdks/web/v16/` (path-scoped, trailing slash), and `connect-src` adds `https://api.onesignal.com`. Nothing else is added: no `'unsafe-inline'`, no `'unsafe-eval'`, no wildcard.
+   - **Sign-in and invite pages carry a CSP without OneSignal** (NT-SEC-9 (d)): `/app/login/`, `/app/signup/`, `/app/forgot/`, `/app/reset/`, `/app/auth/*` and `/app/join/`, each as a path and as its `*` form (`/app/login/` and `/app/login/*`, and so on). Each is the `/app/*` policy minus the two OneSignal sources, so it is a subset of `/app/*` (checked by script, 2026-12-09).
+   - **Overlap design.** Netlify's docs (checked 2026-12-09, docs.netlify.com/manage/routing/headers) say that repeated values for the same header on the **same** path are joined with a comma. They say nothing about two **different** matching rules that set the same header, so how `/app/login/` gets its CSP is **unverified**. The design holds under each outcome: a last-rule-wins merge picks the auth block, which is listed after `/app/*`; a most-specific-wins merge picks it too; a joined header or two enforced policies give the intersection, and every source in the auth policy is also in `/app/*`, so no OneSignal source survives. The only outcome that leaves a page without a restriction is "first rule wins", which would also apply to the existing `/app/*` policy, so it is not new. The post-deploy `curl -I` check (section 15.8) shows what Netlify sends.
+   - `/push/onesignal/*`: `Content-Security-Policy = "default-src 'none'; script-src https://cdn.onesignal.com/sdks/web/v16/; connect-src https://api.onesignal.com"` and `Cache-Control = "no-cache"`. `/push/onesignal/OneSignalSDKWorker.js` gets `Content-Type = "application/javascript; charset=utf-8"` (OneSignal's docs name `application/javascript`). No `Service-Worker-Allowed` header is sent anywhere.
+   - The checker (`knowledge/netlify-engineer/examples/01-headers-config-check/`) fails on this file until Otto updates it. It pins the old `/app/*` CSP and rejects a CSP set on `/*` and again on a longer path. Section 7.3 has the status. The hard stop is `docs/runbooks/notify-hard-stop.patch` (section 15.10).
+
 ### 7.2 Console site: `console-site/netlify.toml` (written 2026-12-08)
 
 ```toml
@@ -247,7 +258,7 @@ Notes:
 Update `knowledge/netlify-engineer/examples/01-headers-config-check/` for the new console file (it still checks the root file only), and run it on both files before each change. Agent-builder owns that example.
 
 **CSP host-shape check (Vera, v1 review P2-9 and §5), run after any commit that changes a CSP:**
-- every host in a CSP (`connect-src`, `img-src`, `worker-src`) must match `^https://[a-z0-9]{20}\.supabase\.co$` (the production project ref) or `^https://[a-z0-9-]+\.netlify\.app/` (the free Netlify names, D30);
+- every host in a CSP (`connect-src`, `img-src`, `worker-src`) must match `^https://[a-z0-9]{20}\.supabase\.co$` (the production project ref) or `^https://[a-z0-9-]+\.netlify\.app/` (the free Netlify names, D30), **or** be one of the two OneSignal sources approved in ADR 0007 NT-SEC-1 and NT-SEC-2: `https://cdn.onesignal.com/sdks/web/v16/` (`script-src` only) and `https://api.onesignal.com` (`connect-src` only). Any other OneSignal host needs Vera's review first;
 - no `*`, no `http:` source, no `https:` scheme-only source, and no loopback (`localhost`, `127.0.0.1`);
 - no `<project-ref>`, `<main-host>` or `<console-host>` placeholder left in a deployed file.
 Quinn runs this check (`tests/security/`) or a one-line command in the Guide.
@@ -500,6 +511,141 @@ Card P8, written 2026-12-09. Nothing in this section is done yet. The owner does
 - Whether the Quotas console accepts 0 for a method (step 4 says "or the lowest value accepted"), and the full list of Places API (New) methods the console shows. Vera's FP-1 and ADR 0006 §7 both list this as a live check.
 - The Netlify "Contains secret values" option on Free (section 3.1).
 - Google's response at the daily cap (429 `RESOURCE_EXHAUSTED`, ADR 0006 §7).
+
+## 15. Job notifications: OneSignal setup, keys and checks (owner runbook, ADR 0007)
+
+Card N7, written 2026-12-09. Nothing in this section is done yet. The owner does every step here; no agent creates the OneSignal account, a key, a variable or a deploy. Test accounts only until Supabase Pro (D21) and until the owner has checked push on their own iPhone and Android (D33 (5)). Vera reviews the key setup before any push (ADR 0007 §10, N9; NT-SEC-6 (d) to (f), NT-SEC-10).
+
+**Labels.** A name in bold is a OneSignal dashboard label. **(verified)** means it appears on OneSignal's Identity verification page as read on 2026-12-09. **(Rafa's notes)** means OneSignal's docs, as Rafa cites them in `docs/api/onesignal-notes.md` §1, not a live dashboard. **(unverified)** means it has not been checked on screen: match what the dashboard shows and tell Nico if it differs.
+
+**Order (D23: Approve publishes `main`).** 1. Create the app and its keys (15.2 to 15.4). 2. Set the Netlify variables (15.5), with `NOTIFY_ENABLED` unset. 3. Deploy the release (15.7). 4. Run the smoke checks (15.8). 5. Only then turn on Token Identity Verification (15.4, step 5). 6. Run the owner's live check with two test accounts on two devices (ADR 0007 §9).
+
+### 15.1 Before you start
+
+- Use a OneSignal login only you control, with 2-step verification on (15.6).
+- Keep the App API key, the base64 value and the downloaded `.pem` out of the repo, chat, email, screenshots and this file. They go straight from the dashboard into Netlify.
+
+### 15.2 Create the OneSignal app
+
+1. In the OneSignal dashboard, choose **New App/Website** (Rafa's notes; the wizard screens after it are **unverified**). Name it **Hearthlist**. Platform: **Web**.
+2. Choose **Custom Code** (Rafa's notes). Do not choose Typical Site: the worker path and the init options are set in our code, which only Custom Code reads.
+3. Site setup: **Site Name** `Hearthlist`; **Site URL** exactly `https://hearthlist.netlify.app` (Rafa's notes: no trailing slash, no `www`). Previews get no push, by design.
+4. **Default Icon URL** (Rafa's notes): upload `site/app/icons/onesignal-default-256.png` from the repo. It is 256 by 256 pixels.
+5. **Auto Resubscribe**: on (Rafa's notes). Our init sets it too.
+6. Do **not** upload a Safari `.p12` certificate (legacy; Rafa's notes §1.5).
+7. Do not configure a permission prompt in the dashboard. Prompts are in our code and start only from a tap (ADR 0007 §5).
+
+No second app is needed for v2.3: the tests use the local mock (`127.0.0.1:54334`).
+
+### 15.3 App ID and App API key (Keys & IDs)
+
+1. Open the app, then **Settings** (the gear, bottom left), then **Keys & IDs** (**verified** for the path "Settings > Keys & IDs"; the gear location is Rafa's notes).
+2. Copy the **App ID**. It is public. It goes into `ONESIGNAL_APP_ID` (15.5).
+3. Create the App API key: **Add Key** (Rafa's notes; **unverified** on screen). Name it `Hearthlist Netlify functions`, then **Create**. Copy the value at once. It starts with `os_v2_app_` and is shown **once**. The Key ID shown in the list is not the key.
+4. It must be an **App** key, not an Organization key (an Organization key creates apps and manages keys). The **IP allowlist** stays **empty**: Netlify Functions have no fixed outbound IP (Rafa's notes §1.7).
+5. Do not use the legacy REST API key or the User Auth key.
+
+### 15.4 Identity Verification keys
+
+1. Open **Settings > Keys & IDs**, then the **Identity Verification** section (**verified**). Click **Generate New Keys** (**verified**).
+2. OneSignal offers **Download the PEM file or copy the private key** (**verified**). This private key is not an App API key. It is used only to sign Identity Verification JWTs. Download the PEM file.
+3. Turn the PEM into one line of base64 for `ONESIGNAL_IDV_PRIVATE_KEY`. OneSignal warns that many environment systems strip newlines (**verified**). The function decodes base64 at run time (ADR 0007 §6, NT-SEC-6 (c)), so use the base64 form, not the literal `\n` form. Run one command:
+   - **Mac, Terminal:**
+     ```
+     base64 < ~/Downloads/<the-downloaded-file>.pem | tr -d '\n' | pbcopy
+     ```
+   - **Windows, PowerShell:**
+     ```
+     [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Downloads\<the-downloaded-file>.pem")) | Set-Clipboard
+     ```
+   Replace `<the-downloaded-file>` with the name your browser gave the file (the name is **unverified**). Each command puts the one-line value on the clipboard. Paste it into Netlify (15.5), then copy some harmless text to clear the clipboard. Do not pass the value to a shell as an argument, and do not paste it into chat.
+4. Delete the `.pem` at once. Mac: `rm ~/Downloads/<the-downloaded-file>.pem`, then empty the Trash. Windows: `Remove-Item "$HOME\Downloads\<the-downloaded-file>.pem"`. Or keep the PEM only in your password manager (NT-SEC-6 (d)).
+5. Turn on the **Token Identity Verification** toggle (**verified**: the toggle is on the Keys & IDs page). Turn it on only after step 3 of the order above is live and 15.8 has passed. With the toggle on and no valid token, `login` fails, so the order matters. Web pages can take **up to 1 hour** to pick up the change, because the Web SDK configuration is cached (**verified**). The toggle applies to the whole app. Any cross-platform SDK in the app blocks it; Hearthlist has only the Web SDK.
+
+### 15.5 Netlify variables: main site only, Production only
+
+In Netlify, open the **main site**, then **Site configuration**, then **Environment variables** (the same path §14 uses; **unverified** on the current Netlify screen). For each variable below, mark secret where the dashboard offers it (**unverified** on Free, section 3.1), and set a value for the **Production** context only. Leave Deploy Previews, Branch deploys and Local development **unset**.
+
+| Name | Value | Secret | Production | Everywhere else |
+|---|---|---|---|---|
+| `ONESIGNAL_APP_ID` | the App ID (15.3) | no | the App ID | unset |
+| `ONESIGNAL_REST_API_KEY` | the App API key (15.3) | **yes** | the key | unset |
+| `ONESIGNAL_IDV_PRIVATE_KEY` | the base64 line (15.4) | **yes** | the value | unset |
+| `NOTIFY_ENABLED` | leave it **unset** | no | unset (on) | unset |
+
+- `NOTIFY_ENABLED` only switches off when it is exactly `false`. Leave it unset for v2.3. Setting it to `false` is the soft stop (15.10).
+- Never set `DEV_ONESIGNAL_URL` in Netlify (D34: local runs only).
+- Never add any `ONESIGNAL_*` name, or `NOTIFY_ENABLED`, to the console site (NT-SEC-10 (b)).
+
+### 15.6 Two-step verification and access
+
+- Turn on **2-step verification** for the OneSignal account (Rafa's notes cite the "Manage organizations" page; the exact control is **unverified**). Only you hold the login.
+- Give dashboard access only to people who must rotate keys or read reports. Write the list in your password manager and check it monthly (15.11).
+
+### 15.7 Redeploy the main site
+
+Deploys, then **Trigger deploy**, then **Deploy site**, as in section 14 step 7. Values are fixed at deploy time, so a variable changed without a deploy has no effect. Read the deploy log to confirm the build finished before you run 15.8.
+
+### 15.8 Smoke checks after the deploy
+
+Run these from a terminal. A request with no token is refused by the guard before any OneSignal or database call, so these checks cost nothing.
+
+```bash
+curl -sS -i -X POST https://hearthlist.netlify.app/api/notify \
+  -H 'Origin: https://hearthlist.netlify.app' -H 'Content-Type: application/json' -d '{}'
+curl -sS -i -X POST https://hearthlist.netlify.app/api/notify/token \
+  -H 'Origin: https://hearthlist.netlify.app' -H 'Content-Type: application/json' -d '{}'
+```
+
+Each should answer **401** with `{"error":"unauthorized"}`, with `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. A **404** or **500** means stop and send the deploy log to Nico.
+
+Headers:
+
+```bash
+curl -sS -I https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js
+curl -sS -I https://hearthlist.netlify.app/app/job/ | grep -i '^content-security-policy'
+curl -sS -I https://hearthlist.netlify.app/app/login/ | grep -i '^content-security-policy'
+curl -sS -I https://hearthlist.netlify.app/ | grep -i '^service-worker-allowed'
+curl -sS https://hearthlist.netlify.app/api/public-config
+```
+
+- The worker answers `Content-Type: application/javascript; charset=utf-8`, `Cache-Control: no-cache`, and a Content-Security-Policy with `default-src 'none'`. It has **no** `Service-Worker-Allowed` line.
+- `/app/job/` carries `https://cdn.onesignal.com/sdks/web/v16/` and `https://api.onesignal.com`.
+- `/app/login/` must show **no** `cdn.onesignal.com` and **no** `api.onesignal.com`. If Netlify returns two Content-Security-Policy lines, check **both**. Any OneSignal host on the sign-in page is a stop: send the output to Nico and Vera.
+- The last grep on `/` must print nothing.
+- `/api/public-config` returns `onesignalAppId` as the App ID, or `null` while `NOTIFY_ENABLED` is `false`.
+
+### 15.9 Rotation
+
+- **App API key** (yearly, on suspicion, and when someone with dashboard access leaves): add a new App key (15.3), set `ONESIGNAL_REST_API_KEY`, redeploy (15.7), repeat the 401 check (15.8), then revoke the old key in Keys & IDs. OneSignal allows up to 16 App keys per app (Rafa's notes).
+- **Identity Verification keys** (same triggers): **Generate New Keys** (15.4), set `ONESIGNAL_IDV_PRIVATE_KEY`, and redeploy at once. Tokens signed with the old key fail until the redeploy. That is accepted (NT-SEC-6 (e)). **Unverified:** whether generating new keys disables the old pair at once, and whether the toggle stays on. Check the dashboard.
+- Record the date, who rotated and where the key is stored (password manager), not the value.
+
+### 15.10 Hard stop
+
+- **Soft stop (fast, first):** set `NOTIFY_ENABLED` to `false` and redeploy. Both functions answer 503 `unavailable`, no OneSignal call is made, and the opt-in is hidden (ADR 0007 §6). This does **not** stop an SDK that has already loaded, a worker that is already installed, or the CDN.
+- **Hard stop:** follow `docs/runbooks/notify-hard-stop.md`. It applies the prepared patch `docs/runbooks/notify-hard-stop.patch`, which removes the two OneSignal sources from `netlify.toml`, and gives the content of the self-unregistering worker. Then the key rotation in 15.9, and the session step if anyone may have read a session.
+
+### 15.11 Monthly check (owner)
+
+- OneSignal: subscriber count against the Free limit of 10,000 per send (Rafa's notes §1.8, checked 2026-12-09); delivery and error counts for the last 30 days; any alert that the app was disabled for sending too many messages.
+- Keys & IDs: one App API key in use, the Identity Verification pair present, the toggle on, nothing unexpected.
+- Dashboard access list and 2-step verification (15.6).
+- Netlify: the four variables and their contexts (15.5). Nothing in Deploy Previews or Branch deploys.
+- Netlify usage: invocations of `/api/notify` and `/api/notify/token`. Warn the orchestrator at 80% of the Free allowance (section 8).
+- The OneSignal pricing page: the Free limits in Rafa's notes still match.
+- The Privacy Policy still names OneSignal and what it receives (ADR 0007 NT-SEC-8 (b); owner text).
+- Run the headers check (section 7.3).
+
+### 15.12 Not verified
+
+- Dashboard wizard screens and labels after **New App/Website**, **Add Key**, the gear icon, the 2-step verification control and the downloaded file name (15.2 to 15.6).
+- Whether **Generate New Keys** disables the old pair and whether the toggle survives it (15.9).
+- How Netlify combines two CSP headers for the same page (section 7.1 item 7), and what the browser enforces, on the live site.
+- Netlify's default `Content-Type` for `.js` (the explicit header is set regardless).
+- Whether "Contains secret values" exists on Free (section 3.1).
+- Whether OneSignal's CDN loads more code, or from other paths, than the one path we allow (ADR 0007 NT-SEC-9 device run).
+- No DPA on the Free plan (Rafa's notes §4). The owner decides whether one is needed before real households (ADR 0007 §11.5).
 
 ## Handoff
 
