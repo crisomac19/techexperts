@@ -4,7 +4,7 @@ import sys
 import tomllib
 import unittest
 
-from check_netlify_toml import check, placeholder_warnings
+from check_netlify_toml import APP_CSP_FORMS, check, placeholder_warnings
 
 HERE = pathlib.Path(__file__).parent
 REPO_ROOT_TOML = HERE.parents[3] / "netlify.toml"
@@ -73,6 +73,22 @@ class CheckNetlifyToml(unittest.TestCase):
         cfg = self.load()
         cfg["headers"].append({"for": "/app/login/*", "values": {"Content-Security-Policy": "default-src 'self'"}})
         self.assertTrue(any("/app/login/*: 'content-security-policy' is also set" in e for e in check(cfg)), "no other path gets it")
+
+    def test_root_app_csp_accepts_the_real_host_form_and_pins_img_src(self):
+        placeholder, real = APP_CSP_FORMS
+        self.assertIn("img-src 'self' data: blob: https://<project-ref>.supabase.co;", placeholder)
+        self.assertIn("img-src 'self' data: blob: https://nttnkhjisccuyvqohcej.supabase.co;", real)
+        cfg = self.load()
+        self.rule(cfg, "/app/*")["values"]["Content-Security-Policy"] = real
+        self.assertEqual(check(cfg), [])
+        # a mixed value, a wildcard img-src host, or a different project ref is not the pinned value
+        for bad in (real.replace("hearthlist.netlify.app", "<main-host>"),
+                    real.replace("https://nttnkhjisccuyvqohcej.supabase.co;", "https://*.supabase.co;", 2),
+                    real.replace("nttnkhjisccuyvqohcej", "aaaaaaaaaaaaaaaaaaaa"),
+                    placeholder.replace("img-src 'self' data: blob: https://<project-ref>.supabase.co", "img-src 'self' data:")):
+            cfg = self.load()
+            self.rule(cfg, "/app/*")["values"]["Content-Security-Policy"] = bad
+            self.assertTrue(any("/app/*: 'content-security-policy' is also set" in e for e in check(cfg)), bad)
 
     # --- placeholder warnings (ADR 0003): a warning, never a failure ---
     def test_placeholders_warn_but_do_not_fail(self):

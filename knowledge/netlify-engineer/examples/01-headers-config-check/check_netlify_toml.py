@@ -21,17 +21,26 @@ REQUIRED = {
     "/app/reset/*": {"referrer-policy": "no-referrer"},
 }
 
-# The only same-header overlaps with "/*" that are allowed, each with its one permitted value (deployment 7.1 item 4, 7.2; Vera 17.4, 18.3).
+# The only same-header overlaps with "/*" that are allowed, each with its permitted values (deployment 7.1 item 4, 7.2; Vera 17.4, 18.3).
 # Netlify's docs don't say how two matching rules combine; if two values merge, browsers apply the last valid token, which is no-referrer.
 # The /app/* CSP is the one other overlap: the root netlify.toml repeats the /* worker-src inside the full app CSP so /app/ carries the
-# same worker allow-list whichever rule wins. Only this exact value is accepted, so any edit to it must change this file too (and gets reviewed).
-APP_CSP = ("default-src 'self'; script-src 'self'; worker-src https://<main-host>/app/sw.js https://<main-host>/push/onesignal/OneSignalSDKWorker.js; "
-           "connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; font-src 'self'; manifest-src 'self'; object-src 'none'; "
-           "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+# same worker allow-list whichever rule wins. Only the exact pinned value is accepted, in one of two forms: the placeholder form
+# (<main-host>, <project-ref>, used by the sample file in this folder) or the real-host form (the owner's hosts, set 2026-12-09,
+# commit 6399c38). A mixed value (one placeholder, one real host) is not accepted. Any edit to the CSP, or a change of host,
+# must change this file too (and gets reviewed).
+APP_CSP_TEMPLATE = ("default-src 'self'; script-src 'self'; worker-src https://{main}/app/sw.js https://{main}/push/onesignal/OneSignalSDKWorker.js; "
+                    "connect-src 'self' https://{ref}.supabase.co; img-src 'self' data: blob: https://{ref}.supabase.co; font-src 'self'; "
+                    "manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+REAL_MAIN_HOST = "hearthlist.netlify.app"
+REAL_PROJECT_REF = "nttnkhjisccuyvqohcej"
+APP_CSP_FORMS = (
+    APP_CSP_TEMPLATE.format(main="<main-host>", ref="<project-ref>"),
+    APP_CSP_TEMPLATE.format(main=REAL_MAIN_HOST, ref=REAL_PROJECT_REF),
+)
 ALLOWED_OVERLAP = {
-    "root": {("/app/auth/callback/*", "referrer-policy"): "no-referrer", ("/app/reset/*", "referrer-policy"): "no-referrer",
-             ("/app/*", "content-security-policy"): APP_CSP},
-    "console": {("/reset/", "referrer-policy"): "no-referrer"},
+    "root": {("/app/auth/callback/*", "referrer-policy"): ("no-referrer",), ("/app/reset/*", "referrer-policy"): ("no-referrer",),
+             ("/app/*", "content-security-policy"): APP_CSP_FORMS},
+    "console": {("/reset/", "referrer-policy"): ("no-referrer",)},
 }
 
 # Console file: console-site/netlify.toml (deployment 7.2). Every file no-store and noindex, strict CSP, COOP same-origin.
@@ -102,7 +111,7 @@ def check(cfg, profile="root"):
             continue
         for name, value in values.items():
             if name in rules.get("/*", {}):
-                if allowed.get((path, name)) == value:
+                if value in allowed.get((path, name), ()):
                     continue
                 errors.append(f"{path}: '{name}' is also set on '/*' (combination is undocumented; set it in one rule only)")
     for path, want in (REQUIRED if profile == "root" else CONSOLE_REQUIRED).items():
