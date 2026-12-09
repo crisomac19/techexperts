@@ -246,7 +246,7 @@ details > :not(summary) { margin-top: var(--space-1); }
 .page {
   width: 100%; max-width: var(--measure-page); margin: 0 auto;
   padding: var(--space-3) max(var(--space-3), var(--safe-right)) calc(var(--space-5) + var(--safe-bottom) + var(--chrome-bottom)) max(var(--space-3), var(--safe-left));
-  display: grid; gap: var(--space-4); align-content: start;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-content: start;   /* minmax: wide children can't push the page past the viewport */
 }
 .page__title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-h1); line-height: var(--lh-tight); }
 .page__lede { color: var(--color-text-muted); }
@@ -256,11 +256,11 @@ details > :not(summary) { margin-top: var(--space-1); }
 .card { background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-1); padding: var(--space-4); display: grid; gap: var(--space-2); }   /* content is solid, never glass */
 .card__title { font-size: var(--text-h5); font-weight: 500; line-height: 1.4; }
 
-.empty { display: grid; justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-5) var(--space-4); }
-.empty__art { width: 6rem; height: 6rem; border-radius: var(--radius-full); background: var(--hl-gradient-warm); opacity: 0.9; }   /* decorative, aria-hidden */
+.empty { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-5) min(var(--space-4), 4vw); }
+.empty__art { width: min(6rem, 40vw); height: min(6rem, 40vw); border-radius: var(--radius-full); background: var(--hl-gradient-warm); opacity: 0.9; }   /* decorative, aria-hidden */
 .empty__title { font-family: var(--font-display); font-size: var(--text-h3); line-height: var(--lh-heading); font-weight: 400; }
-.empty__text { color: var(--color-text-muted); max-width: 22rem; }
-.empty .btn { max-width: 22rem; }
+.empty__text { color: var(--color-text-muted); max-width: min(22rem, 100%); }
+.empty .btn { max-width: min(22rem, 100%); }
 
 .avatar { display: inline-grid; place-items: center; width: 3rem; height: 3rem; flex: none; border-radius: var(--radius-full); background: var(--color-primary); color: var(--color-on-primary); font-weight: 600; font-size: 1rem; }
 .profile { display: flex; align-items: center; gap: var(--space-3); }
