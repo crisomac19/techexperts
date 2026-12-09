@@ -267,11 +267,11 @@ A labelled pill, "+ Add job", 44 px tall at least, trailing edge, above the tab 
 
 ### 7.1 Sheet
 
-A bottom sheet over B1: grabber, **Cancel** (leading), title "Add a job", **Save** (trailing, prominent). Swipe down equals Cancel. Opens medium; grows when "More details" opens.
+A bottom sheet over B1: grabber, **Cancel** (leading) and the title "Add a job" in the top bar, and **Save** as a full-width button in a footer pinned to the bottom of the sheet (v2.1, owner request: the primary action is reachable without scrolling back up). Swipe down equals Cancel. Opens medium; grows when "More details" opens.
 
 ```
 +--------------------------------------+
-| Cancel        Add a job        Save  |
+| Cancel        Add a job              |
 |--------------------------------------|
 | What needs doing?                    |
 | [ Fix the dripping faucet          ] |  focused on open
@@ -288,6 +288,8 @@ A bottom sheet over B1: grabber, **Cancel** (leading), title "Add a job", **Save
 |   Due date    [ mm/dd/yyyy         ] |
 |   Repeat      [ Doesn't repeat    v] |
 |   Notes       [                    ] |
+|--------------------------------------|
+| [              Save               ] |  footer, pinned
 +--------------------------------------+
 ```
 
@@ -482,7 +484,8 @@ Title "Mark done", job title under it. **Cancel** and **Mark done** (prominent).
 | [ Take photo ] [ Choose photo ]      |
 | Note (optional)                      |
 | [                                  ] |
-|               [ Mark done ]          |
+|--------------------------------------|
+| [            Mark done            ] |  footer, pinned
 +--------------------------------------+
 ```
 
@@ -932,7 +935,15 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 - B4: skip link, back link, More (the navigation bar's trailing button, as on iOS), h1, status and assignment, primary action, other buttons, details, photo buttons, History, tab bar.
 - G1: skip link, h1, members, **Invite someone**, waiting invite (**Cancel invite**), fair share, **Leave household**, tab bar.
 
-**Sheets and alerts**: `<dialog>` or equivalent, focus moves in (title field for B2, sheet title for others), is trapped, Escape means Cancel or Close, focus returns to the opener. Alerts focus the safe choice. One sheet at a time; the page behind is inert.
+**Sheets and alerts**: `<dialog>` or equivalent, focus moves in (title field for B2 and Edit, the field for Reopen and Your name, sheet title for the rest), is trapped, Escape means Cancel or Close, focus returns to the opener. Alerts focus the safe choice. One sheet at a time; the page behind is inert.
+
+**Sheets with a primary action (v2.1)**: Add a job, Edit job, Mark done, Reopen, Add a before photo and Your name keep **Cancel** and the title in the top bar and put the one primary button (Save, Mark done, Reopen) full width in a footer pinned to the bottom of the sheet. Sheets without one (Assign, Needs a pro, Invite, More) are unchanged. Rules:
+- Tab order: Cancel (top), then the opening focus, the fields, the footer button last; Shift+Tab from the first field reaches Cancel. The footer is the last child of the dialog.
+- Escape, a backdrop tap and a swipe down all mean Cancel, and the discard guards (12.5) run the same way.
+- The footer button is a submit button of the form (Enter in a text field submits).
+- A focused field is never hidden behind the footer (WCAG 2.4.11).
+- Offline or "being updated": the button is dimmed (`aria-disabled`), and its reason line (11.1a) shows in words **under the button, inside the footer**, so it is seen where the finger is. The sheet's one-line banner at the top stays too.
+- This differs from Apple's usual toolbar Done or Save; it is a deliberate choice for one-handed reach on a phone, with Cancel kept at the top leading edge where people expect it.
 
 | After this action | Focus goes to |
 |---|---|

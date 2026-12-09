@@ -218,3 +218,24 @@ Decided from the spec and the descriptions he gave; I did not run the build agai
 **(b) Focus after Mark done: next card, then previous card, then `#caught-up`, then the h1: confirmed.** The previous-card step keeps a person's place in the list when the job they finished was the last one, instead of jumping to the top. Focus alone never activates anything, so landing on a neighbour's **Claim** is safe. I have added the previous-card step to spec 14.
 
 No change requested. Quinn's H3 and M1 tests should cover both orders.
+
+## 9. v2.1 sheet footer: Save and Mark done pinned to the bottom (2026-12-09)
+
+**Verdict: approved, with one change (F1).** Checked on the running build (own ports, `QA_PORT_OFFSET=200`, own scratch; my server stopped afterwards) at 390 and 320 px: Add a job, Edit job, Mark done, Reopen, Add a before photo, Your name, and the unchanged More and Assign.
+
+| Check | Result |
+|---|---|
+| Focus on open | Add and Edit: the title field. Mark done and Add a before photo: the sheet title. Reopen and Your name: their field. Matches spec 14 (updated to list these) |
+| Tab order | Cancel at the top, then opening focus, fields, footer button last. Tab past the button leaves the dialog (the browser's wrap), then Cancel. Shift+Tab from the first field reaches Cancel |
+| Enter | Enter in the title field submits (empty gives "Add a name for this job.") |
+| Escape and backdrop | Cancel on every sheet; closes at once when clean |
+| Discard guards | Add: "Discard this job?" on Escape and on a backdrop tap. Edit and Mark done (with a note): "Discard your changes?" on both. Keep editing returns to the sheet with the entries intact |
+| Reach | At 320 by 568 with More details open the Save button is on screen (top 508, bottom 552, 44 px). A focused Notes field ends 24 px above the footer, not under it |
+| Unchanged sheets | More and Assign have no footer |
+| HIG | Apple's sheets usually put Done or Save in the toolbar. A full-width bottom button is an accepted pattern for a short task sheet that scrolls, and the owner's reason (one hand, no scrolling back) is good for Jessica. Cancel stays top leading. Approved; written into 14 as a deliberate choice |
+
+**F1 (Medium): the offline reason line is not visible under the button.** It is in the page for screen readers only (`visually-hidden`), because the footer Save still carries `data-why-hidden`. Sable's recipe and the CSS expect a visible `.btn__why` line under the button. Offline at 320 px, scrolled to Notes: the top banner is out of view and the Save is dimmed with no words, so a person can't tell why it won't work. Exact change for Juno: in `site/app/js/components/sheet.mjs`, remove `whyHidden: ""` from the footer Save button's `dataset`, so `refreshWrites` writes a visible `span.btn__why` after the button, inside `.sheet__footer` (already styled by `.sheet__footer .btn__why`). Keep the top banner. Re-check 2.4.11 with the line showing (the CSS adds 3.5rem for it). The same applies to the "being updated" line ("Not ready yet. Try again in a little while.").
+
+**Spec changes:** `docs/design/flows/job-board.md` 7.1 text, the Add and Mark done wireframes, and 14 ("Sheets with a primary action"). Nothing else.
+
+**Not checked:** iOS Safari (sticky footer inside a dialog, home-indicator inset; Sable lists this too), reduced transparency, 200 % text on every sheet, VoiceOver.

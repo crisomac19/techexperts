@@ -19,7 +19,7 @@ export function makeSheet({ title, cancel = "Cancel", save = null, opener = docu
   const id = `sheet-${++n}`;
   const titleEl = h("h2", { class: "sheet__title", id: `${id}-t`, tabindex: "-1", text: title });
   const cancelBtn = h("button", { type: "button", class: "btn btn--quiet btn--compact sheet__cancel", text: cancel });
-  const saveBtn = save ? h("button", { type: "submit", form: save.form, class: "btn btn--primary sheet__save", dataset: { write: save.write, whyHidden: "" }, text: save.label }) : null;
+  const saveBtn = save ? h("button", { type: "submit", form: save.form, class: "btn btn--primary sheet__save", dataset: { write: save.write }, text: save.label }) : null;
   const note = h("p", { class: "sheet__note", hidden: true });
   const body = h("div", { class: "stack" });
   const dialog = h("dialog", { class: "sheet", "aria-labelledby": `${id}-t` }, h("div", { class: "sheet__handle", "aria-hidden": "true" }),
