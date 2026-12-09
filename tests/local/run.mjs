@@ -43,6 +43,10 @@ export const SWAPS = [
   ["https://<project-ref>.supabase.co", MOCK_SUPABASE],
   ["https://<main-host>", SITE_ORIGIN],
   ["https://<console-host>", SITE_ORIGIN],
+  // Real production values (owner, 2026-12-09, guide Step 6c): local runs still point them at the mocks.
+  ["wss://nttnkhjisccuyvqohcej.supabase.co", `ws://127.0.0.1:${LOCAL_PORTS.supabase}`],
+  ["https://nttnkhjisccuyvqohcej.supabase.co", MOCK_SUPABASE],
+  ["https://hearthlist.netlify.app", SITE_ORIGIN],
 ];
 const PLACEHOLDER = /<project-ref>|<[a-z-]+-host>/;
 

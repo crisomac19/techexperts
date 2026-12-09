@@ -1,6 +1,6 @@
 # Console site only (Option A, D16): the Agent Console on its own Netlify site (<console-host>).
 # Nothing here applies to the main site. Changes need security-expert (Vera) review and the owner's approval.
-# <project-ref> is a placeholder: replace it with the production Supabase project ref in the production config only.
+# Supabase project ref is set: nttnkhjisccuyvqohcej (replaced 2026-12-09, guide Step 6c).
 # Package directory for this site is set to console-site in the Netlify UI (docs/deployment-netlify.md section 2.1, 7.2).
 # publish and functions below are relative to the base directory (the repository root), not to console-site/.
 
@@ -19,7 +19,7 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://<project-ref>.supabase.co; img-src 'self' data:; object-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data:; object-src 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     Cache-Control = "no-store"
     X-Robots-Tag = "noindex, nofollow"
     Cross-Origin-Opener-Policy = "same-origin"
