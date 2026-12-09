@@ -249,6 +249,6 @@ test.describe("landing page header and footer (the proposal in info-pages.md 2.5
       await expect(footer.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     }
     await expect(page.locator("header a", { hasText: "How It Works" }).first()).toHaveAttribute("href", /#how-it-works$/); // may sit in a menu on the phone
-    await expect(page.locator("a", { hasText: /sign in/i }).first()).toHaveAttribute("href", "#signin"); // may sit in a menu on the phone
+    await expect(page.locator("a", { hasText: /sign in/i }).first()).toHaveAttribute("href", "/app/login/"); // may sit in a menu on the phone
   });
 });
