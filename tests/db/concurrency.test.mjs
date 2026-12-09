@@ -177,3 +177,95 @@ describe("two connections at the same instant", () => {
     assert.equal((await holder).code, 0);
   });
 });
+
+// ---- v2.2 find pros (ADR 0006 section 7): the household quotas are exact when two members race at the boundary ----
+// The rows are seeded straight into private.pro_lookups (owner connection), then two members call at the same instant. The first
+// call holds the household lock with pg_sleep; if the quota count were not made under that lock, both would see the same count and both would pass.
+describe("pro lookup quotas under two real connections", () => {
+  const mkUser = (u) => pg.psql("hl", `insert into auth.users (id, aud, role, email) values ('${u}', 'authenticated', 'authenticated', '${u}@x.test')`);
+  const q = (sql) => { const r = pg.psql("hl", sql); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const codeOf = (r) => r.out.split("\n").find((l) => /^[0-9A-Z]{5}-[0-9A-Z]{5}$/.test(l));
+  /** Two members (owner O, member M) in a household with a ZIP and a Needs a pro job. Returns { hid, cid }. */
+  async function setup(O, M, name) {
+    mkUser(O); mkUser(M);
+    assert.equal((await pg.session("hl", asUser(O, `select public.create_household('${name}', 'UTC', 'Owner');`))).code, 0);
+    const hid = q(`select household_id from public.household_members where user_id = '${O}'`);
+    const code = codeOf(await pg.session("hl", asUser(O, `select code from public.create_invite('${hid}');`)));
+    assert.match((await pg.session("hl", asUser(M, `select public.redeem_invite('${code}', 'Member');`))).out, /"ok": true/);
+    assert.equal((await pg.session("hl", asUser(O, `select public.set_household_zip('${hid}', '94110');`))).code, 0);
+    return { hid };
+  }
+  async function job(O, hid, title) {
+    const r = await pg.session("hl", asUser(O, `select id from public.create_chore('${hid}', '${title}', gen_random_uuid());`));
+    assert.equal(r.code, 0, r.err);
+    const cid = q(`select id from public.chores where household_id = '${hid}' and title = '${title}'`);
+    assert.equal((await pg.session("hl", asUser(O, `select public.mark_needs_pro('${cid}');`))).code, 0);
+    return cid;
+  }
+  const seed = (hid, kind, rows) => { // rows: [[user, ageInterval, count]]
+    for (const [u, age, n] of rows) q(`insert into private.pro_lookups (user_id, household_id, kind, at) select '${u}', '${hid}', '${kind}', now() - interval '${age}' from generate_series(1, ${n})`);
+  };
+  const okCount = (rs) => rs.filter((r) => /"ok": true/.test(r.out)).length;
+  const limited = (rs) => rs.filter((r) => /"error": "rate_limited"/.test(r.out)).length;
+
+  test("household limit, search: 29 of 30 used, two members search at the same instant: exactly ONE is allowed, the other is rate_limited", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "a1000000-0000-4000-8000-0000000000a1", M = "a1000000-0000-4000-8000-0000000000b1";
+    const { hid } = await setup(O, M, "QuotaSearch"); const cid = await job(O, hid, "Leaky");
+    seed(hid, "search", [[O, "3 hours", 14], [M, "3 hours", 15]]); // old enough to miss the per-person hour, inside the household day
+    const p1 = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}'); select pg_sleep(1.5);`));
+    await sleep(500);
+    const p2 = pg.session("hl", asUser(M, `select public.pro_search_begin('${cid}');`));
+    const rs = await Promise.all([p1, p2]);
+    assert.equal(okCount(rs), 1, rs.map(sessionOut).join(" | "));
+    assert.equal(limited(rs), 1, rs.map(sessionOut).join(" | "));
+    assert.equal(q(`select count(*) from private.pro_lookups where household_id = '${hid}' and kind = 'search'`), "30", "exactly 30 rows: the quota was never exceeded");
+  });
+
+  test("household limit, details: 99 of 100 used, two members look up the saved pro at the same instant: exactly ONE is allowed", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "a2000000-0000-4000-8000-0000000000a1", M = "a2000000-0000-4000-8000-0000000000b1", X = "a2000000-0000-4000-8000-0000000000c1";
+    mkUser(X);
+    const { hid } = await setup(O, M, "QuotaDetails"); const cid = await job(O, hid, "Saved");
+    assert.equal((await pg.session("hl", asUser(O, `select public.save_chore_pro('${cid}', 'ChIJquota-01');`))).code, 0);
+    seed(hid, "details", [[O, "2 hours", 40], [M, "2 hours", 40], [X, "2 hours", 19]]); // each person well under 60 a day; the household at 99
+    const p1 = pg.session("hl", asUser(O, `select public.pro_details_begin('${cid}'); select pg_sleep(1.5);`));
+    await sleep(500);
+    const p2 = pg.session("hl", asUser(M, `select public.pro_details_begin('${cid}');`));
+    const rs = await Promise.all([p1, p2]);
+    assert.equal(okCount(rs), 1, rs.map(sessionOut).join(" | "));
+    assert.equal(limited(rs), 1, rs.map(sessionOut).join(" | "));
+    assert.equal(q(`select count(*) from private.pro_lookups where household_id = '${hid}' and kind = 'details'`), "100");
+  });
+
+  test("person limit, search: one person with two devices at 9 of 10 an hour: exactly ONE of two simultaneous searches is allowed", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "a3000000-0000-4000-8000-0000000000a1", M = "a3000000-0000-4000-8000-0000000000b1";
+    const { hid } = await setup(O, M, "QuotaPerson"); const cid = await job(O, hid, "Twice");
+    seed(hid, "search", [[O, "10 minutes", 9]]);
+    const p1 = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}'); select pg_sleep(1.5);`));
+    await sleep(500);
+    const p2 = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}');`));
+    const rs = await Promise.all([p1, p2]);
+    assert.equal(okCount(rs), 1, rs.map(sessionOut).join(" | "));
+    assert.equal(limited(rs), 1);
+    const wait = Number(/"retry_after_seconds": (\d+)/.exec(rs.map((r) => r.out).join("\n"))?.[1]);
+    assert.ok(wait >= 1 && wait <= 3600, `a wait of ${wait} s that fits inside the hour`);
+    assert.equal(q(`select count(*) from private.pro_lookups where user_id = '${O}' and kind = 'search'`), "10");
+  });
+
+  test("a stranger cannot make a member wait: pro_search_begin answers not_found at once while a member holds the household lock", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "a4000000-0000-4000-8000-0000000000a1", M = "a4000000-0000-4000-8000-0000000000b1", S = "a4000000-0000-4000-8000-0000000000c1";
+    mkUser(S);
+    const { hid } = await setup(O, M, "QuotaStranger"); const cid = await job(O, hid, "Probe");
+    const holder = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}'); select pg_sleep(2.5);`));
+    await sleep(600);
+    const t0 = Date.now();
+    const probe = await pg.session("hl", asUser(S, `select public.pro_search_begin('${cid}');`));
+    const took = Date.now() - t0;
+    assert.match(sessionOut(probe), /"error": "not_found"/);
+    assert.ok(took < 1500, `the stranger waited ${took} ms behind the lock`);
+    assert.equal((await holder).code, 0);
+  });
+});

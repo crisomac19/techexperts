@@ -33,7 +33,7 @@ From "this needs a pro" to "we have someone to call, and we both can see who", i
 | 3 | **The search runs by itself on arrival** when the ZIP and the trade are both known. Otherwise a short form comes first. | The tap on **Find pros nearby** already said what she wants. Saves one tap |
 | 4 | **ZIP is asked inline on the search page, once.** Edited from Household, or from a **Change** link on the search page. Any member may set it. | Section 5 |
 | 5 | **Call is always shown when Google lists a phone. Text is shown on touch devices only.** Google does not say whether a number can receive texts, so we don't pretend to know. | Section 7.3 |
-| 6 | **Only the Google place ID is stored on the job** (ADR 0006 §3: Google's terms forbid saving business names). The job page re-fetches the name, phone and website each time it opens, shows "Pro: {name}" with Call, Text, Website and a Google Maps link, and works offline only as "A pro is saved. Connect to see their details." | Section 8 |
+| 6 | **Only the Google place ID is stored on the job** (ADR 0006 §3: Google's terms forbid saving business names). The job page re-fetches the name, phone and website each time it opens, shows the name under a constant "Saved pro" heading with Call, Text, Website and a Google Maps link, and works offline only as "A pro is saved. Connect to see their details." | Section 8 |
 | 7 | **Remove: a toast with Undo while the job is Needs a pro; an alert when it isn't.** Undo is a second save, which the server allows only in Needs a pro. | HIG Alerts: confirm only what can't be undone (8.3) |
 | 8 | **The honest note sits above the results, outside Google's container, always visible, and is repeated short on the saved pro.** | The person reads it before choosing, not after; ADR 0006 §5.3 keeps Hearthlist copy out of the Google block |
 | 9 | **The feature is called "Find pros nearby", never "Pro Match".** | Pro Match implies matching and scoring that does not exist. It stays reserved for the later product |
@@ -267,7 +267,7 @@ Optional, up to 60 characters. Label **What's the job? (optional)**, hint "A few
 | 4 | B11 | Changes the trade or words, **Search** | Loading, then results. Focus moves to the results heading (13.2) because she acted |
 | 5 | B11 | **Call** or **Text** | The phone's own call or messages app opens (`tel:` or `sms:`). Hearthlist never learns whether she called. Nothing re-renders when she comes back |
 | 6 | B11 | **Website** or **See reviews on Google Maps** | Opens in a new tab with `rel="noopener noreferrer"` |
-| 7 | B11 | **Save to this job** | Busy on that button. On success: back to B4, toast "Saved {name} to this job.", focus on the Pro card heading |
+| 7 | B11 | **Save to this job** | Busy on that button. On success: back to B4, toast "Saved {name} to this job.", focus on the Saved pro heading |
 | 8 | B11 | Back link | B4, unchanged |
 
 **Auto-search rules (cost and calm).** Every search is a billed Google call, and the household has 10 searches an hour per person and 30 a day (ADR 0006 §2). So the search runs by itself **only** when she arrives from **Find pros nearby**, **Mark and find pros** or **Change pro** with a ZIP and a trade that isn't the Other starting point. It never runs by itself when she returns to the page in the same visit (results are still in memory), after an error, when offline, when rate-limited, or when the app comes back to the foreground. Returning from a phone call must not refetch. If the app was unloaded while she was on the call, the page opens with the form and the line "Your last search wasn't kept. Search again." (results are never stored).
@@ -303,7 +303,7 @@ One `<li>` per business, in a `<ul>`, up to ten, in the order Google returns the
 
 | # | Part | Detail |
 |---|---|---|
-| 1 | Business name | `h3`, the Google display name, up to 2 lines then an ellipsis (3 at large text) |
+| 1 | Business name | `h3`, the Google display name, **never clamped**: it wraps (Sable's visual spec §2 row 9; truncating hides information) |
 | 2 | Area | `area` from Google (a short address such as "Mission District, San Francisco"), when present. It tells two same-named businesses apart and shows how near they are. Plain text, not a street address of the household's |
 | 3 | Rating and reviews | "4.7 on Google · 213 reviews", with a decorative star |
 | 4 | Reviews link | "See reviews on Google Maps" with an external-link icon. Opens Google Maps in a **new tab** (`target="_blank"`, `rel="noopener noreferrer"`). The link is the response's `maps_url` (ADR 0006 §5.5 calls it "View on Google Maps"; I kept "See reviews on Google Maps" because the owner asked for a link to the reviews) |
@@ -332,8 +332,8 @@ My choice on Text: **show it on phones, whether or not the number takes texts,**
 
 ### 7.4 Save to this job
 
-- A tap saves it (`save_chore_pro`, only while the job is Needs a pro; no alert, the pro is a pointer). On success: back to B4, toast "Saved {name} to this job.", focus on the Pro card heading. The toast uses the name from the result in memory; it is not stored.
-- If a pro is already saved (she came from **Change pro**), that business's card shows **Saved to this job** (check icon plus text, not a button) and the other cards offer **Save to this job**, which replaces it. Toast: "Saved {name} to this job, in place of the one before." The B4 card shows "Saved by {Name}, {date}", so a change is never silent between partners (section 9). Because the old name can't be kept, the toast can't name it, and History says only "saved a pro".
+- A tap saves it (`save_chore_pro`, only while the job is Needs a pro; no alert, the pro is a pointer). On success: back to B4, toast "Saved {name} to this job.", focus on the Saved pro heading. The toast uses the name from the result in memory; it is not stored.
+- If a pro is already saved (she came from **Change pro**), that business's card shows **Saved to this job** (a bookmark icon plus text in the text colour, not a button, not a check, not green) and the other cards offer **Save to this job**, which replaces it. Toast: "Saved {name} to this job, in place of the one before." The B4 card shows "Saved by {Name}, {date}", so a change is never silent between partners (section 9). Because the old name can't be kept, the toast can't name it, and History says only "saved a pro".
 - Busy per card ("Saving…"); a second tap is ignored. `bad_state` (the job left Needs a pro) uses "This job changed while you were looking. Here's the latest." and returns to B4.
 - Saving never calls, texts, books or sends anything.
 
@@ -342,7 +342,7 @@ My choice on Text: **show it on phones, whether or not the number takes texts,**
 - **Google content looks separate from Hearthlist content.** The attribution row and the cards sit inside one bordered container (the "Google block"). Hearthlist's own words (the note, the headings, the Save buttons' toasts) sit outside it. The note therefore sits **above** the block, not inside.
 - **The attribution row** is the first row inside the block: the official Google Maps logo, unmodified, 16 to 19 px high, self-hosted under `site/app/`, in the variant that suits the surface; where it doesn't fit, the text "Google Maps" (`translate="no"`, no wrapping, weight 400, 12 to 16 px, at least 4.5:1 contrast). Sable picks logo or text per surface. The logo's alt text is "Google Maps".
 - **Third-party attributions:** if a result carries any, each provider name is shown next to the Google Maps attribution, as a link to `provider_uri` when present.
-- The saved pro on B4 has the same container (8.1).
+- The saved pro on B4 has the same container (8.1). **The attribution stands alone as exactly "Google Maps"**: no lead words such as "Results from" or "Contact details from" (the mark is unaltered; the heading and the honest note already say these are Google listings). It appears at the top of the panel and again at the bottom of a long results panel (Sable's §2 row 3; Vera confirms "near the top or bottom").
 - No map, no geolocation. The CSP stays as it is (a self-hosted logo, links that are navigations).
 
 ### 7.6 The honest note (Hearthlist's words, above the block)
@@ -360,10 +360,11 @@ Why "ask about licensing and insurance" and not "ask for proof of license": the 
 ```
 B4, under the status and primary action, above Details
 +--------------------------------------+
-| Pro                              (h2)|
+| Saved pro                        (h2)|  constant heading, every state
 | +----------------------------------+ |  Google's block
 | | Google Maps                      | |
-| | Pro: Example Plumbing 1          | |
+| | Example Plumbing 1          (h3) | |
+| | 4.7 on Google · 213 reviews      | |
 | | (415) 555-0142                   | |
 | | [ Call ] [ Text ] [ Website ↗ ]  | |
 | | See reviews on Google Maps  [↗]  | |
@@ -375,14 +376,14 @@ B4, under the status and primary action, above Details
 +--------------------------------------+
 ```
 
-Reads as "Pro, Example Plumbing 1" to a screen reader: the h2 is Hearthlist's word and the name is Google's, so the name sits inside Google's block (ADR §5.3). Everything else is Hearthlist's.
+Reads as "Saved pro, Example Plumbing 1" to a screen reader. The `h2` "Saved pro" is Hearthlist's and is constant, so focus always has a target (loading, offline, error and `place_gone` have no name). The name is an `h3` inside Google's block (ADR §5.3, and Sable's `docs/design/visual/find-a-pro.md` §2 row 5). That satisfies the owner's "Pro: {name}" in meaning: the partner sees the pro's name directly under "Saved pro".
 
 ### 8.2 What it shows
 
 | Part | Detail |
 |---|---|
-| Heading | `h2` "Pro" |
-| In Google's block | The attribution row; "Pro: {name}"; the phone as text; **Call**, **Text**, **Website** as in 7.3; "See reviews on Google Maps"; any third-party attribution. **No rating or review count here:** the job page needs a way to reach the business, and a rating shown later is a second claim to keep honest, so the rating stays on the results list, where she compares |
+| Heading | `h2` "Saved pro" (constant) |
+| In Google's block | The attribution row (just "Google Maps"); the name as an `h3`, never clamped; the area line; **the same rating line as a result card** ("4.7 on Google · 213 reviews", fetched live on this visit so it is not stale; I accepted Sable's option); the phone as text; **Call**, **Text**, **Website** as in 7.3; "See reviews on Google Maps"; any third-party attribution |
 | Saved by | "Saved by {Name}, {Dec 9}" (the person's own: "Saved by you, {Dec 9}"). It comes from our table, not Google, so it shows even when the details can't load |
 | Honest line | "From Google. Hearthlist hasn't checked this business." |
 | **Change pro** | Only while the job is Needs a pro (W7). When it isn't, in its place: "To pick a different pro, mark this job Needs a pro again." (More, Needs a pro) |
@@ -397,7 +398,7 @@ Reads as "Pro, Example Plumbing 1" to a screen reader: the h2 is Hearthlist's wo
 |---|---|---|
 | 1 | **Change pro** (Needs a pro only) | B11 opens with auto-search as in E3. The saved business, if it appears, shows **Saved to this job** |
 | 2 | **Remove pro**, job is **Needs a pro** | The pro is removed at once (`remove_chore_pro`). The card goes back to the Needs a pro card. Toast "Removed the saved pro." with **Undo**, 8 seconds, paused on hover or focus (WCAG 2.2.1). Focus goes to **Find pros nearby** |
-| 3 | **Undo** | `save_chore_pro` with the same place ID, which the page still holds. Toast "Put the pro back." Focus on the Pro card heading; the details load again |
+| 3 | **Undo** | `save_chore_pro` with the same place ID, which the page still holds. Toast "Put the pro back." Focus on the Saved pro heading; the details load again |
 | 4 | **Undo**, but the job left Needs a pro in the 8 seconds | The server answers `bad_state`: "Couldn't put it back. The job changed. You can mark it Needs a pro and search again." |
 | 5 | **Remove pro**, job is **Open, Assigned, In progress, Reopened or Done** | **An alert**, because Undo is impossible: `save_chore_pro` works only in Needs a pro. Title "Remove this pro?" Body "They leave this job. To add one again, mark the job Needs a pro and search." Buttons **Remove pro** (destructive) and **Keep pro** (focused) |
 | 6 | Undo after the toast is gone | Not offered |
@@ -421,19 +422,19 @@ Codes are from ADR 0006 §2.
 
 | State | What she sees |
 |---|---|
-| Loading | Heading "Pro", "Saved by {Name}, {date}", and "Loading their details…" (a skeleton block in Google's container) |
+| Loading | Heading "Saved pro", "Saved by {Name}, {date}", and "Loading their details…" (a skeleton block in Google's panel). No name, no Call |
 | Loaded | As 8.1 |
 | **Offline** | "A pro is saved. Connect to see their details." with "Saved by {Name}, {date}". **Remove pro** and **Change pro** dimmed with reasons (12.9). No Call: without the details there is no number to dial |
-| `place_gone` (410) | "This business isn't on Google Maps any more." with **Remove pro**. **Change pro** if the job is Needs a pro |
+| `place_gone` (410) | "This business isn't on Google Maps any more." and "You can remove it from this job and find another." with **Remove pro**, and **Change pro** if the job is Needs a pro |
 | `rate_limited` (429) | "That's a lot of lookups for now. Try again in about {time}." with **Try again** |
-| `unavailable` (503) | "Finding pros is paused. Try again tomorrow." |
+| `unavailable` (503) | "Finding pros is paused. Try again tomorrow." (no button: pressing again can't help) |
 | `upstream_error`, `upstream_timeout`, network | "Couldn't load their details. Check your connection and try again." **Try again** |
 | `server_error` | "Something went wrong on our side. Try again in a little while." **Try again** |
 | `bad_state` (no pro saved any more) | "This job changed while you were looking. Here's the latest." The page refreshes |
 | Permission denied | S8, or `not_found` ("This job was removed.") |
 | Updating | U1 |
 
-In every failure state the heading, "Saved by" and the honest line still show, so the partner knows a pro was chosen even when Google's details can't load.
+In every failure and offline state the message is Hearthlist's own text, shown under the heading and outside Google's panel (there is nothing from Google to put in it), `role="alert"` once for failures. The heading, "Saved by" and the honest line still show, so the partner knows a pro was chosen even when Google's details can't load.
 
 ## 9. Permissions
 
@@ -490,6 +491,8 @@ Per `job-board.md` §11: the board reads from cache, changes are blocked, nothin
 | Coming back | "You're back online." once. **No automatic search.** She presses **Search** when she wants it (it spends quota) |
 
 ## 12. Copy deck (every string)
+
+**This section is final and the single source of truth for Juno** (reconciled with ADR 0006, D31 and Sable's `docs/design/visual/find-a-pro.md` §2 on 2026-12-09). Where Sable's visual spec and this section differ on words, this section wins.
 
 Same rules as `job-board.md` §12: sentence case; "job", never "task" or "chore"; first names only; straight apostrophes; no exclamation marks, "Oops" or "Error". **These words never appear about these businesses:** vetted, verified, background-checked, licensed, insured, trusted, certified, approved, recommended, top-rated, best, guaranteed, "Hearthlist pro". The one use of "licensing and insurance" is advice to her to ask (12.6). Nothing says booked, hired, quoted, or "we'll notify". "Pro Match" does not appear. "Pros" is used for the feature and the loading line the owner wrote; listings are called "businesses" or "results".
 
@@ -574,7 +577,7 @@ Same rules as `job-board.md` §12: sentence case; "job", never "task" or "chore"
 | Reviews link | See reviews on Google Maps · accessible name: See reviews on Google Maps for {name}, opens in a new tab |
 | Phone | {(415) 555-0142} · No phone number listed. |
 | Actions | Call · Text · Website · accessible names: Call: {name} · Text: {name} · Website: {name}, opens in a new tab |
-| Save | Save to this job · accessible name: Save to this job: {name} · after: Saved to this job |
+| Save | Save to this job · accessible name: Save to this job: {name} · after: Saved to this job (bookmark icon plus text, no fill) |
 | Toasts | Saved {name} to this job. · Saved {name} to this job, in place of the one before. |
 | Errors | Couldn't save this pro. Check your connection and try again. · `bad_state`: Job changed (12.5) |
 | Offline reason | Back online to save this pro. |
@@ -583,17 +586,17 @@ Same rules as `job-board.md` §12: sentence case; "job", never "task" or "chore"
 
 | Element | Text |
 |---|---|
-| Heading | Pro |
-| In Google's block | Google Maps (logo) · Pro: {name} · {phone} · Call · Text · Website · See reviews on Google Maps (names as 12.6) |
+| Heading | Saved pro (constant `h2`, every state) |
+| In Google's block | Google Maps (logo or text, nothing else in the row) · {name} (`h3`) · {area} · {4.7} on Google · {213} reviews · {phone} · Call · Text · Website · See reviews on Google Maps (names and rating strings as 12.6) |
 | Saved by | Saved by {Name}, {Dec 9} · Saved by you, {Dec 9} |
 | Honest line | From Google. Hearthlist hasn't checked this business. |
 | Change | Change pro (accessible name "Change pro for this job") · when the job isn't Needs a pro: To pick a different pro, mark this job Needs a pro again. |
 | Remove | Remove pro (accessible name "Remove pro from this job") |
 | Loading | Loading their details… |
-| Offline | A pro is saved. Connect to see their details. |
-| `place_gone` | This business isn't on Google Maps any more. |
-| `rate_limited` | That's a lot of lookups for now. Try again in about {time}. · Try again |
-| `unavailable` | Finding pros is paused. Try again tomorrow. |
+| Offline (final) | A pro is saved. Connect to see their details. (no name, no Call; Sable's draft "Pro saved. Connect…" is replaced by this line) |
+| `place_gone` (final) | This business isn't on Google Maps any more. · You can remove it from this job and find another. · Remove pro · (Change pro, only in Needs a pro) |
+| `rate_limited` (final) | That's a lot of lookups for now. Try again in about {time}. · Try again (`{time}` as 12.5) |
+| `unavailable`, the "paused" state (final) | Finding pros is paused. Try again tomorrow. (no button) |
 | Network, `upstream_error`, `upstream_timeout` | Couldn't load their details. Check your connection and try again. · Try again |
 | `server_error` | Something went wrong on our side. Try again in a little while. · Try again |
 | Remove toast (Needs a pro) | Removed the saved pro. · Undo |
@@ -655,10 +658,10 @@ Aligned with the ADR 0006 §2 error table. The client maps each code to words; t
 | **Mark and find pros** succeeds | The h1 of B11 (the sheet closes first; the opener is gone, so focus doesn't return to B4) |
 | **Only mark it** succeeds | The status chip on B4 (as today) |
 | Back link | The **Find pros nearby** or **Change pro** button that opened it |
-| **Save to this job** succeeds | B4's Pro card heading (`tabindex="-1"`), toast announced |
+| **Save to this job** succeeds | B4's Saved pro heading (`tabindex="-1"`), toast announced |
 | **Remove pro** (toast path, Needs a pro) | The Needs a pro card's **Find pros nearby** |
 | **Remove pro** (alert path) | The alert focuses **Keep pro**; after **Remove pro**, the status chip |
-| **Undo** | The Pro card heading |
+| **Undo** | The Saved pro heading |
 | Pro card details load | Nothing moves; a polite status "Details loaded." is **not** announced (it would repeat on every visit); failures use `role="alert"` once |
 | G6 opens | The ZIP field (as Your name). Escape, backdrop and swipe mean Cancel; focus returns to **Edit** or **Add ZIP code**. After Save, focus on that same button |
 | Inline **Change** on B11 | The ZIP field. After Save or Cancel, back on **Change** |
@@ -757,6 +760,17 @@ Unchanged in substance; they stay open and the build uses my recommended default
 
 Also from the ADR's own owner list: who may set the ZIP (the build uses any member, as I do), the Google daily caps of 30 a day each (the build and the copy assume them), and the Privacy Policy and Terms before any real household uses this.
 
+## 16a. Reconciled with Sable's visual spec (`docs/design/visual/find-a-pro.md` §2)
+
+| Sable's row | Verdict | Reason |
+|---|---|---|
+| Attribution is just "Google Maps", no lead words | **Accepted** | The mark stays unaltered; the heading and the honest note already say these are Google listings |
+| Constant `h2` "Saved pro", name as an `h3` inside Google's panel | **Accepted** (better than my "Pro: {name}") | No name exists in loading, offline, `place_gone` or error states, so a constant heading gives focus and screen readers one stable target, and Google's name stays inside Google's panel (ADR §5.3). The partner still sees the name directly under "Saved pro" |
+| Offline and loading saved-pro states with no name and no Call | **Accepted** | ADR §3: the name and number aren't stored. I had already designed this; the offline line is "A pro is saved. Connect to see their details." |
+| Optional rating line on the saved pro | **Accepted: show it** | It is fetched live each visit (ADR §3), so it isn't stale, and a partner deciding whether to call benefits. It is the same line as the result card |
+| Bookmark icon plus text for "Saved to this job", not a check | **Accepted** | A tick or green beside a business reads as approval (ADR §5.6) |
+| Not in the table but in her spec: names never clamped; attribution repeated at the bottom of a long results panel | **Accepted** | Truncating hides information; "top or bottom" of the content satisfies Google, pending Vera |
+
 ## 17. What each agent gets from this
 
 **Sable (visual).** B8 (changed sheet with a pinned footer), B11 in all its states, the result card, the Pro card on B4, G5 and G6, light and dark. Specifics:
@@ -792,7 +806,7 @@ Use the invented fixtures from ADR 0006 §7 ("Example Plumbing 1", 555-01xx numb
 6. **Result card:** name, area, rating line, reviews link, phone, Call, Text, Website, Save; a result with no rating, no phone, no website; one review; 1,204 reviews; the rating read as one sentence; third-party attributions shown; links open correctly (`tel:` and `sms:` on a real iPhone and Android, including a landline; reviews and website in a new tab with `noopener`); Text hidden on a desktop pointer; Google's block is visually separate and the note is outside it.
 7. **No refetch:** call, return; results unchanged, no new request, focus unmoved. Reload while on the page: the form and "Your last search wasn't kept."
 8. **Save, change, remove:**
-   - Save only while Needs a pro; the partner sees "Pro: {name}", "Saved by {Name}", Call and Website through `/api/pros/saved`; History says "saved a pro" with no name.
+   - Save only while Needs a pro; the partner sees the "Saved pro" heading with the name under it, "Saved by {Name}", Call and Website through `/api/pros/saved`; History says "saved a pro" with no name.
    - Change shows the saved result as **Saved to this job** and replaces it.
    - Remove in Needs a pro: toast with Undo; Undo restores; Undo after the job moved on fails with the plain line.
    - Remove in Open or Done: the alert, **Keep pro** focused.
