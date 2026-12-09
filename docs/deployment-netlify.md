@@ -201,7 +201,7 @@ These need Vera's review and the owner's approval before they are committed or d
 
 7. **Added 2026-12-09 (ADR 0007, card N7; Vera's review NT-SEC-1, -2, -9, pending her N9 review and the owner's approval; not deployed):**
    - `/app/*` `script-src` adds `https://cdn.onesignal.com/sdks/web/v16/` (path-scoped, trailing slash), and `connect-src` adds `https://api.onesignal.com`. Nothing else is added: no `'unsafe-inline'`, no `'unsafe-eval'`, no wildcard.
-   - **Sign-in and invite pages carry a CSP without OneSignal** (NT-SEC-9 (d)): `/app/login/`, `/app/signup/`, `/app/forgot/`, `/app/reset/`, `/app/auth/*` and `/app/join/`, each as a path and as its `*` form (`/app/login/` and `/app/login/*`, and so on). Each is the `/app/*` policy minus the two OneSignal sources, so it is a subset of `/app/*` (checked by script, 2026-12-09).
+   - **Sign-in and invite pages carry a CSP without OneSignal** (NT-SEC-9 (d)): `/app/login/`, `/app/signup/`, `/app/forgot/`, `/app/reset/`, `/app/auth/*`, `/app/join/` and `/app/start/` (N9-1), each as a path and as its `*` form (`/app/login/` and `/app/login/*`, and so on). Each is the `/app/*` policy minus the two OneSignal sources, so it is a subset of `/app/*` (checked by script, 2026-12-09).
    - **Overlap design.** Netlify's docs (checked 2026-12-09, docs.netlify.com/manage/routing/headers) say that repeated values for the same header on the **same** path are joined with a comma. They say nothing about two **different** matching rules that set the same header, so how `/app/login/` gets its CSP is **unverified**. The design holds under each outcome: a last-rule-wins merge picks the auth block, which is listed after `/app/*`; a most-specific-wins merge picks it too; a joined header or two enforced policies give the intersection, and every source in the auth policy is also in `/app/*`, so no OneSignal source survives. The only outcome that leaves a page without a restriction is "first rule wins", which would also apply to the existing `/app/*` policy, so it is not new. The post-deploy `curl -I` check (section 15.8) shows what Netlify sends.
    - `/push/onesignal/*`: `Content-Security-Policy = "default-src 'none'; script-src https://cdn.onesignal.com/sdks/web/v16/; connect-src https://api.onesignal.com"` and `Cache-Control = "no-cache"`. `/push/onesignal/OneSignalSDKWorker.js` gets `Content-Type = "application/javascript; charset=utf-8"` (OneSignal's docs name `application/javascript`). No `Service-Worker-Allowed` header is sent anywhere.
    - The checker (`knowledge/netlify-engineer/examples/01-headers-config-check/`) fails on this file until Otto updates it. It pins the old `/app/*` CSP and rejects a CSP set on `/*` and again on a longer path. Section 7.3 has the status. The hard stop is `docs/runbooks/notify-hard-stop.patch` (section 15.10).
@@ -605,13 +605,14 @@ Headers:
 curl -sS -I https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js
 curl -sS -I https://hearthlist.netlify.app/app/job/ | grep -i '^content-security-policy'
 curl -sS -I https://hearthlist.netlify.app/app/login/ | grep -i '^content-security-policy'
+curl -sS -I https://hearthlist.netlify.app/app/start/ | grep -i '^content-security-policy'
 curl -sS -I https://hearthlist.netlify.app/ | grep -i '^service-worker-allowed'
 curl -sS https://hearthlist.netlify.app/api/public-config
 ```
 
 - The worker answers `Content-Type: application/javascript; charset=utf-8`, `Cache-Control: no-cache`, and a Content-Security-Policy with `default-src 'none'`. It has **no** `Service-Worker-Allowed` line.
 - `/app/job/` carries `https://cdn.onesignal.com/sdks/web/v16/` and `https://api.onesignal.com`.
-- `/app/login/` must show **no** `cdn.onesignal.com` and **no** `api.onesignal.com`. If Netlify returns two Content-Security-Policy lines, check **both**. Any OneSignal host on the sign-in page is a stop: send the output to Nico and Vera.
+- `/app/login/` and `/app/start/` must show **no** `cdn.onesignal.com` and **no** `api.onesignal.com`. If Netlify returns two Content-Security-Policy lines, check **both**. Any OneSignal host on a sign-in or invite page is a stop: send the output to Nico and Vera.
 - The last grep on `/` must print nothing.
 - `/api/public-config` returns `onesignalAppId` as the App ID, or `null` while `NOTIFY_ENABLED` is `false`.
 

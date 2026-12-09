@@ -22,7 +22,7 @@ git apply --check docs/runbooks/notify-hard-stop.patch
 git apply docs/runbooks/notify-hard-stop.patch
 ```
 
-Checked on 2026-12-09: the patch applies to the committed `netlify.toml` as of this card, and applying it to a copy gives the stopped file exactly. Run the check again if `netlify.toml` has changed since. If `--check` fails, stop and send the output to Nico, because the patch was made against a different file.
+Checked on 2026-12-09 (Nico, N9-1): the patch was made against the `netlify.toml` that includes the `/app/start/` sign-in blocks. `git apply --check` passes on that file, and applying it to a copy gives the stopped file exactly (no `cdn.onesignal.com` or `api.onesignal.com` left). Run the check again if `netlify.toml` has changed since, and regenerate the patch rather than editing it by hand. If `--check` fails, stop and send the output to Nico, because the patch was made against a different file.
 
 Then replace the worker file `site/push/onesignal/OneSignalSDKWorker.js` with this content, and nothing else:
 
@@ -40,7 +40,7 @@ Then commit `netlify.toml` and the worker file. A push to `main` publishes the s
 ## 3. Front end and cache (Juno)
 
 - Juno bumps the `VERSION` in `site/app/sw.js`. Every `hl-shell-*` cache is then rebuilt from the network. This matters because Cache Storage belongs to the whole origin: a compromised worker can write to it (security review NT-SEC-1 (d), point 1).
-- **Follow-up for Juno, not yet done:** on load, the app should look for a registration whose scope is `/push/onesignal/` and unregister it. Without this, a phone that never opens the worker's scope may keep the old worker for a while. The browser checks a worker for updates only on its own schedule (**unverified** for this scope; the scope has no page).
+- **Juno's unregister step (N9-6, Vera's review §10): shipped, dormant.** `retireOneSignalWorker` in `site/app/js/core/push.mjs`, called from `core/boot.mjs`, runs only after `/api/public-config` answers with `"onesignalAppId": null` (the soft stop, section 1, or any other time the server confirms the switch is off). It unregisters the registration whose scope is exactly `/push/onesignal/` and nothing else: never `/app/sw.js`, never a parent scope, and it never loads the SDK. It does not clear `hl.push.linked`. It works only on a phone that opens the app after the switch is off; a phone that never opens the app keeps the old worker until a push arrives or the browser updates it (**unverified** for this scope; the scope has no page). Before the hard stop, check that the soft stop has reached the phone: the worker is gone from the browser's service worker list (section 6). Gate for real households (N9-6): Juno's unit test passes, and the owner has seen the step remove the worker on a device.
 
 ## 4. Keys (only if a key may have leaked, otherwise at the next scheduled rotation)
 
