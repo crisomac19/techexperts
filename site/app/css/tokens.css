@@ -98,6 +98,10 @@
   --google-hover: rgb(48 48 48 / 0.08);
   --google-press: rgb(48 48 48 / 0.12);
 
+  /* "Google Maps" text attribution (find a pro, ADR 0006 section 5.1). Google allows only black #1F1F1F, gray #5E5E5E or white, so this is
+     deliberately NOT --color-text. Light surfaces: #1F1F1F. Dark surfaces: white. Spec: docs/design/visual/find-a-pro.md section 5. */
+  --gm-attr-text: var(--google-light-text);
+
   /* Glass (floating chrome only). Opacity values proven in knowledge example 01. */
   --glass-surface: rgb(244 246 248 / 0.72);          /* tab bar, nav bar on scroll */
   --glass-surface-strong: rgb(255 255 255 / 0.94);   /* sheets */
@@ -191,6 +195,7 @@
     --google-text: var(--google-dark-text);
     --google-hover: rgb(227 227 227 / 0.08);
     --google-press: rgb(227 227 227 / 0.12);
+    --gm-attr-text: var(--hl-white);
     --glass-surface: rgb(30 58 95 / 0.93);
     --glass-surface-strong: rgb(30 58 95 / 0.95);
     --glass-inverse: rgb(244 246 248 / 0.92);
@@ -239,6 +244,7 @@
   --google-text: var(--google-dark-text);
   --google-hover: rgb(227 227 227 / 0.08);
   --google-press: rgb(227 227 227 / 0.12);
+  --gm-attr-text: var(--hl-white);
   --glass-surface: rgb(30 58 95 / 0.93);
   --glass-surface-strong: rgb(30 58 95 / 0.95);
   --glass-inverse: rgb(244 246 248 / 0.92);

@@ -1,9 +1,10 @@
-// Contrast check for site/app/css (tokens.css, app.css, board.css). Run: node docs/design/visual/css/check-app.mjs
+// Contrast check for site/app/css (tokens.css, app.css, board.css, pros.css). Run: node docs/design/visual/css/check-app.mjs
 // Parses tokens.css, resolves var() chains for light and dark, computes WCAG ratios, composites glass over 11 worst-case backdrops.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const APPCSS = fileURLToPath(new URL('../../../../site/app/css/', import.meta.url));
 const css = fs.readFileSync(APPCSS + 'tokens.css','utf8');
+const readApp = (f) => fs.readFileSync(APPCSS + f,'utf8');
 const decls = (block) => Object.fromEntries([...block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(m=>[m[1],m[2].trim()]));
 const root = decls(css.match(/\n:root \{([\s\S]*?)\n\}/)[1]);
 const darkOv = decls(css.match(/:root\[data-theme="dark"\] \{([\s\S]*?)\n\}/)[1]);
@@ -160,9 +161,72 @@ for (const th of ['light','dark']) {
 // photo viewer: fixed dark in both themes
 { const pairs=[['--hl-light-gray','--hl-dark-blue','viewer caption (light gray) on dark',4.5],['--hl-mist','--hl-dark-blue','viewer caption (mist) on dark',4.5],['--hl-dark-blue','--hl-light-gray','viewer Close label',4.5],['--hl-soft-mint','--hl-dark-blue','viewer focus ring (3:1)',3]];
   for (const [f,b,l,m] of pairs) { const r=ratio(col(themes.light,f),col(themes.light,b)); const ok=r>=m; if(!ok)fails++; rows.push(`${ok?'PASS':'FAIL'} both  ${r.toFixed(2).padStart(5)} (min ${m}) ${l}`); } }
+// ============================ v2.2 Find pros nearby (pros.css; spec docs/design/visual/find-a-pro.md) ============================
+// Google content lives in .gm-panel (solid, never glass). Pairs below are the ones the spec names; glass pairs reuse the sheet checks above.
+{
+  // Google's text attribution allows only black #1F1F1F, gray #5E5E5E or white, at 4.5:1 or better on its background (Places policies, checked 2026-12-09).
+  const allowed = { light: ['#1F1F1F','#5E5E5E','#FFFFFF'], dark: ['#1F1F1F','#5E5E5E','#FFFFFF'] };
+  const hex = (c) => '#' + c.slice(0,3).map(v => Math.round(v).toString(16).padStart(2,'0')).join('').toUpperCase();
+  for (const th of ['light','dark']) {
+    const c = col(themes[th],'--gm-attr-text'); const ok = allowed[th].includes(hex(c)); if(!ok) fails++;
+    rows.push(`${ok?'PASS':'FAIL'} ${th.padEnd(5)}   --gm-attr-text is one of Google's three allowed colours (${hex(c)})`);
+  }
+  const lightIsDarkText = hex(col(themes.light,'--gm-attr-text')) === '#1F1F1F' || hex(col(themes.light,'--gm-attr-text')) === '#5E5E5E';
+  const darkIsWhite = hex(col(themes.dark,'--gm-attr-text')) === '#FFFFFF';
+  for (const [ok,n] of [[lightIsDarkText,'light theme uses dark attribution text'],[darkIsWhite,'dark theme uses white attribution text']]) { if(!ok) fails++; rows.push(`${ok?'PASS':'FAIL'} ${n}`); }
+}
+for (const bg of ['--color-surface-sunken','--color-surface']) T('--gm-attr-text', bg, `"Google Maps" attribution text on ${bg} (Google: 4.5:1)`);
+T('--color-link','--color-surface-sunken','third-party attribution link on the panel header (4.5:1)');
+T('--color-text','--color-surface-sunken','third-party attribution text on the panel header');
+T('--color-field-border','--color-surface','Google panel border vs card (3:1)',3); T('--color-field-border','--color-bg','Google panel border vs page (3:1)',3);
+T('--color-text','--color-surface','result name and phone on card'); T('--color-text-muted','--color-surface','Google rating line and area on card');
+T('--color-link','--color-surface','View on Google Maps link on card'); T('--color-field-border','--color-surface','Call / Text / Website button edge vs card (3:1)',3);
+T('--color-text','--color-surface','Call / Text / Website label on card'); T('--color-on-primary','--color-primary','Save to this job label'); T('--color-primary','--color-surface','Save to this job fill vs card (3:1)',3);
+T('--color-text','--color-surface','Saved to this job text and bookmark icon (3:1 icon, 4.5 text)');
+T('--color-error','--color-surface','result save error on card'); T('--color-error','--color-surface-sunken','saved-pro failed state icon on sunken (3:1)',3);
+T('--color-text','--color-surface-sunken','saved-pro state text (loading, offline, failed, gone)'); T('--color-text-muted','--color-surface-sunken','saved-pro state info icon (3:1)',3);
+T('--color-text-muted','--color-surface','saved by and honest line on card'); T('--color-text-muted','--color-bg','search note and hint text on page');
+T('--color-text','--color-surface-sunken','honest note text on sunken'); T('--color-text-muted','--color-surface-sunken','honest note icon (3:1)',3);
+T('--color-text-muted','--color-surface','ZIP hint and label on card'); T('--color-text','--color-surface','ZIP value on card'); T('--color-field-border','--color-surface','ZIP and trade field border vs card (3:1)',3);
+T('--color-error','--color-surface','ZIP field error on card'); T('--color-error','--color-surface','Remove pro text on card');
+T('--color-text','--color-surface','Searching near line on card'); T('--color-link','--color-surface','Change and Edit text on card');
+T('--color-text','--color-surface','Increase Contrast panel edge vs card (3:1)',3);
+for (const th of ['light','dark']) {   // B8 and G6 are existing glass sheets; their new text and controls
+  glass(th,'B8 body text (muted) on strong glass','--glass-surface-strong','--color-text-muted');
+  glass(th,'B8 "Only mark it" quiet button on strong glass','--glass-surface-strong','--color-link');
+  glass(th,'G6 Remove ZIP code (critical text) on strong glass','--glass-surface-strong','--color-error');
+  glass(th,'G6 ZIP field border on strong glass (3:1)','--glass-surface-strong','--color-field-border',3);
+  glass(th,'G6 field hint on strong glass','--glass-surface-strong','--color-text-muted');
+}
+// pros.css structural rules: target sizes, Google's attribution specification, system-setting blocks (a regression here fails silently in a browser)
+{
+  const pc = fs.readFileSync(APPCSS+'pros.css','utf8'); const bc = fs.readFileSync(APPCSS+'board.css','utf8');
+  const decl = (src, sel) => { const m = src.match(new RegExp('(?:^|\\n)'+sel.replace(/[.\[\]="()*+?^$|\\/ >:-]/g, c=>'\\'+c)+' \\{([^}]*)\\}')); return m ? m[1] : ''; };
+  const ck = (ok, n) => { if(!ok) fails++; rows.push(`${ok?'PASS':'FAIL'} pros.css ${n}`); };
+  ck(/min-height:\s*var\(--target\)/.test(decl(bc,'.btn--compact')), 'target: .btn--compact (Call, Text, Website, Change, Edit, Try again) is >= 44 px');
+  ck(/min-height:\s*var\(--field-h\)/.test(decl(readApp('app.css'),'.btn')) , 'target: .btn (Save to this job, Search) is 48 px');
+  for (const sel of ['.pro__reviews','.gm-third a','.zip-line','.zip-card__row','.pro__saved']) ck(/min-height:\s*var\(--target\)/.test(decl(pc,sel)), `target: ${sel} is >= 44 px`);
+  ck(/min-height:\s*var\(--field-h\)/.test(decl(readApp('app.css'),'.field__input')), 'target: select and inputs are 48 px');
+  ck(/\.pro__actions \.btn \{[^}]*flex:\s*1 1 6\.5rem/.test(pc), 'row: action buttons wrap (flex-basis in rem) so 320 px and 200 % text stack, never clip');
+  ck(/\.pro__text \{ display: none; \}/.test(pc) && /@media \(any-pointer: coarse\) \{ \.pro__text \{ display: inline-flex; \} \}/.test(pc), 'Text is hidden unless a touch-first pointer exists');
+  // Google Maps text attribution spec
+  const a = decl(pc,'.gm-attr');
+  ck(/font-weight:\s*400/.test(a) && /font-style:\s*normal/.test(a) && /letter-spacing:\s*normal/.test(a) && /white-space:\s*nowrap/.test(a), 'attribution: weight 400, normal style and spacing, no wrapping');
+  const fz = a.match(/font-size:\s*([\d.]+)rem/); ck(fz && +fz[1]>=0.75 && +fz[1]<=1, `attribution: size ${fz?fz[1]:'?'}rem is within 12 to 16 px`);
+  ck(/color:\s*var\(--gm-attr-text\)/.test(a), 'attribution: colour is --gm-attr-text, not a brand colour');
+  const ih = decl(pc,'.gm-attr__img').match(/height:\s*(\d+)px/); ck(ih && +ih[1]>=16 && +ih[1]<=19, `logo: height ${ih?ih[1]:'?'} px is within Google's 16 to 19 (fixed px, not rem)`);
+  ck(/\.gm-panel__head:has\(\.gm-attr--logo\)[^{]*\{ padding: 10px 10px 5px; \}/.test(pc), 'logo: clear space 10 left, right, top and 5 bottom');
+  ck(/\.gm-panel \{[^}]*border:\s*1px solid var\(--color-field-border\)/.test(pc), 'Google content is visually separate: 1 px 3:1 border');
+  ck(/\.gm-panel \{[^}]*overflow:\s*hidden/.test(pc) && !/\.gm-panel[^{]*\{[^}]*(backdrop-filter|--glass)/.test(pc), 'Google content is solid, never glass');
+  // system settings
+  ck(/@media \(prefers-contrast: more\)/.test(pc) && /@media \(forced-colors: active\)/.test(pc) && /@media \(prefers-reduced-motion: reduce\)/.test(pc), 'Increase Contrast, forced colors and Reduce Motion blocks exist');
+  ck(/forced-colors: active\) \{[\s\S]*\.gm-attr--logo \.gm-attr__img \{ display: none; \}[\s\S]*\.gm-attr__fallback \{ display: inline; \}/.test(pc), 'forced colors: logo swaps to the text attribution');
+  ck(/gm-attr__img--dark, \.gm-attr__fallback \{ display: none; \}/.test(pc) && /prefers-color-scheme: dark/.test(pc) && /data-theme="dark"\] \.gm-attr__img--dark/.test(pc), 'logo: light and dark images follow the system and the Settings override');
+  ck(!/ style=|★|☆|⭐/.test(pc), 'no star glyphs or inline-style hooks');
+}
 // FAB must also stay distinct from the tab bar glass: ring colour vs tab bar fill (info, > 1)
 // literal-colour audit: only tokens.css may contain colour literals
-for (const f of ['app.css','board.css']) {
+for (const f of ['app.css','board.css','pros.css']) {
   const lines = fs.readFileSync(APPCSS+f,'utf8').split('\n').filter(l=>!/^\s*\/\*/.test(l)).map(l=>l.replace(/\/\*.*?\*\//g,''));
   const bad = lines.filter(l=>/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(l)).filter(l=>!/google|url\(/.test(l));
   rows.push(`${bad.length?'FAIL':'PASS'} ${f}: colour literals outside tokens.css: ${bad.length}${bad.length?'\n'+bad.slice(0,6).join('\n'):''}`); if (bad.length) fails++;

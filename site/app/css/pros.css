@@ -1,0 +1,183 @@
+/* Hearthlist "Find pros nearby" (v2.2, owner: Sable). Load after tokens.css, app.css and board.css.
+   Spec and markup recipes: docs/design/visual/find-a-pro.md. Flow: docs/design/flows/find-a-pro.md. Rules: docs/adr/0006-find-pros-nearby.md section 5.
+   No colour literals here (tokens only; checked by docs/design/visual/css/check-app.mjs). No inline styles needed: sizes are classes.
+   Glass: none added. B8 and G6 are the existing .sheet (glass); B11 and B12 are solid content. */
+
+/* ------------------------------------------------------------------ B8 Needs a pro (sheet) and the B4 card
+   Sheet: .sheet > .sheet__bar, p.sheet__body, button.sheet__alt, .sheet__footer > button.sheet__save. Primary lives in the pinned footer (v2.1). */
+.sheet__alt { display: flex; margin: var(--space-2) auto 0; }                                   /* "Only mark it": quiet text button, centred under the body copy */
+.sheet__alt + .btn__why { text-align: center; }
+.needs-pro { gap: var(--space-3); }                                                             /* B4 "Needs a pro" card: h2.card__title, p, a.btn.btn--primary.needs-pro__go */
+.needs-pro__text { color: var(--color-text-muted); }
+.needs-pro__go { text-decoration: none; }
+
+/* ------------------------------------------------------------------ ZIP: inline ask (P1), the "Searching near" line, inline change, G5 row, G6 field */
+.zip-ask { gap: var(--space-3); }                                                               /* section.card.zip-ask: h2.card__title, p.zip-ask__text, .field, button.btn.btn--primary */
+.zip-ask__text { color: var(--color-text-muted); }
+.zip-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); min-height: var(--target); }
+.zip-line__text { min-width: 0; overflow-wrap: anywhere; }
+.zip-line__zip, .zip__value { font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: 0.02em; }
+.zip-edit { display: grid; gap: var(--space-3); }                                               /* form.zip-edit: .field, p.field__hint, .zip-edit__actions (Save primary compact, Cancel quiet) */
+.zip-edit__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.zip-edit__actions .btn { flex: 1 1 8rem; width: auto; }
+.field__input--zip { font-variant-numeric: tabular-nums; letter-spacing: 0.08em; max-width: 12rem; }   /* ZIP is short: no need for a full-width field */
+/* G5: section.card.zip-card > h2.card__title, .zip-card__row (label, value, Edit), p.zip-card__hint */
+.zip-card { gap: var(--space-2); }
+.zip-card__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-height: var(--target); }
+.zip-card__label { color: var(--color-text-muted); font-size: var(--text-small); }
+.zip-card__main { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
+.zip-card__row .zip__value { font-size: var(--text-h5); }
+.zip-card__hint { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.zip-card--empty .zip-card__row { justify-content: flex-start; }
+.zip-card--empty .zip-card__hint { color: var(--color-text); font-size: var(--text-body); }     /* "Not set yet. Add your ZIP code so..." reads as body copy, not a footnote */
+.sheet__remove { justify-self: start; margin-top: var(--space-2); }                             /* G6 "Remove ZIP code": quiet critical button */
+
+/* ------------------------------------------------------------------ B11 search form and the honest note */
+.pros-form { gap: var(--space-3); }                                                             /* form.card.pros-form: .zip-line, .field (Trade), .field (Search words), button.btn.btn--primary */
+.pros-form .field__hint { margin-top: 0; }
+.pros-note { box-shadow: inset 4px 0 0 var(--color-field-border), inset 0 0 0 1px var(--color-border); }   /* calm information, never alert styling: .banner.pros-note[role=note] */
+.pros-note .banner__body > p + p { margin-top: var(--space-1); }
+.pros-note .icon { color: var(--color-text-muted); }
+.pros-results { display: grid; gap: var(--space-3); }                                           /* section.pros-results[aria-busy]: h2.pros-results__title, then .gm-panel (results) or .pros-state (anything else) */
+.pros-results__title { font-size: var(--text-h5); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.pros-results__title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+.pros-results--in { animation: fade-in var(--dur-base) var(--ease-out); }                       /* add when new results render; reduced motion below */
+/* No .pros-page rule: .page and html already keep the tab bar from covering a focused control (WCAG 2.4.11). */
+
+/* Search states that carry no Google content: empty, error, rate-limited, paused, not set up. Same look as the U1 card, no attribution. */
+.pros-state { display: grid; justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-4) min(var(--space-3), 4vw); }
+.pros-state .btn { max-width: min(22rem, 100%); }
+.pros-state__text { color: var(--color-text-muted); max-width: 26rem; }
+.pros-state__title { overflow-wrap: anywhere; }
+
+/* Skeletons while a search runs (aria-hidden; the polite status line is the announcement) */
+.pros-skeleton { list-style: none; margin: 0; padding: 0; background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-1); overflow: hidden; }   /* ul around the .pros-skel items: solid card, no Google panel (nothing from Google has loaded) */
+.pros-skel { display: grid; gap: var(--space-2); padding: var(--space-3); }
+.pros-skel + .pros-skel { border-top: 1px solid var(--color-border); }
+.pros-skel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pros-skel__actions .skeleton { flex: 1 1 6.5rem; height: var(--target); border-radius: var(--radius-control); }
+
+/* ------------------------------------------------------------------ Google container: every piece of Google content sits inside one .gm-panel
+   Google rules (checked 2026-12-09): attribution near the top or bottom, in the same visual container; Google content visually distinct
+   (border and background); never obscured; logo OR the text "Google Maps". Hearthlist copy (the note, the h2, "Saved by", buttons that act
+   on Hearthlist data) is outside or beneath the panel's Google content. */
+.gm-panel { background: var(--color-surface); border: 1px solid var(--color-field-border); border-radius: var(--radius-card); overflow: hidden; }
+.gm-panel__head, .gm-panel__foot {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3);
+  min-height: 2.25rem; padding: var(--space-2) min(var(--space-3), 4vw);
+  background: var(--color-surface-sunken);
+}
+.gm-panel__head { border-bottom: 1px solid var(--color-border); }
+.gm-panel__foot { border-top: 1px solid var(--color-border); }
+.gm-panel__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-3) min(var(--space-3), 4vw); }   /* single-business body (the saved pro) */
+
+/* The attribution itself. TEXT variant (shipped default): exactly "Google Maps", Inter 400 normal, 14 px (Google: 12 to 16, scales with text), no wrap,
+   colour is dark gray on light and white on dark, through --gm-attr-text (Google allows only its own black, its gray or white; see tokens.css). Markup: <span class="gm-attr" translate="no">Google Maps</span> */
+.gm-attr {
+  font-family: var(--font-ui); font-style: normal; font-weight: 400; font-size: 0.875rem; line-height: 1.25; letter-spacing: normal;
+  text-transform: none; white-space: nowrap; color: var(--gm-attr-text);
+}
+/* LOGO variant (swap in once the official files are self-hosted, see the spec section 5): <span class="gm-attr gm-attr--logo"> two <img> (light, dark) + the text fallback.
+   Height 18 px (Google: 16 to 19, fixed px not rem), clear space 10 left, right, top and 5 bottom, aspect ratio kept, never recoloured. */
+.gm-attr--logo { display: inline-flex; align-items: center; }
+.gm-attr__img { display: block; height: 18px; width: auto; }
+.gm-attr__img--dark, .gm-attr__fallback { display: none; }
+:root[data-theme="dark"] .gm-attr__img--light { display: none; }
+:root[data-theme="dark"] .gm-attr__img--dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .gm-attr__img--light { display: none; }
+  :root:not([data-theme="light"]) .gm-attr__img--dark { display: block; }
+}
+.gm-panel__head:has(.gm-attr--logo), .gm-panel__foot:has(.gm-attr--logo) { padding: 10px 10px 5px; }
+/* Third-party attributions Google returns with a place: text next to the Google Maps mark, each linked when a URI exists. */
+.gm-third { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-3); list-style: none; margin: 0; padding: 0; font-size: var(--text-small); color: var(--color-text); }
+.gm-third a { display: inline-flex; align-items: center; min-height: var(--target); }
+
+/* ------------------------------------------------------------------ the result card (li.pro, inside ul.pros-list inside .gm-panel) */
+.pros-list { list-style: none; margin: 0; padding: 0; }
+.pros-list > li + li { border-top: 1px solid var(--color-border); }
+.pro { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-3) min(var(--space-3), 4vw); }
+.pro__name { font-size: 1.0625rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.pro__area, .pro__rating { font-size: var(--text-small); line-height: var(--lh-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.pro__rating { font-variant-numeric: tabular-nums; }                                           /* "4.7 on Google · 213 reviews": text only, never a badge, never coloured */
+.pro__phone { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pro__phone-part { white-space: nowrap; }                                                       /* wrap a number at its first space only: "(415)" / "555-0100" never splits at the hyphen at huge text */
+.pro__phone--none { color: var(--color-text-muted); font-size: var(--text-small); }
+.pro__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }                          /* Call, Text, Website: real links styled .btn.btn--secondary.btn--compact */
+.pro__actions .btn { flex: 1 1 6.5rem; width: auto; min-width: 0; text-decoration: none; overflow-wrap: anywhere; }   /* last resort at huge text: wrap the word rather than clip it */
+.pro__actions .icon, .pro__reviews .icon { width: 1rem; height: 1rem; }
+.pro__text { display: none; }                                                                   /* Text only where a messages app exists: touch-first devices */
+@media (any-pointer: coarse) { .pro__text { display: inline-flex; } }
+.pro__reviews { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--target); justify-self: start; }
+.pro__save { margin-top: var(--space-1); }                                                      /* button.btn.btn--primary.pro__save: the card's one primary action */
+.pro__saved { display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); color: var(--color-text); font-weight: 600; }   /* status, not a control: no fill, no edge, so it can't be mistaken for a dimmed Save button */
+.pro__saved .icon { color: var(--color-text); }                                                 /* bookmark, not a check: a tick beside a business would read as approval */
+.pro__error { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-small); line-height: var(--lh-small); color: var(--color-error); }
+.pro__error .icon { width: 1rem; height: 1rem; margin-top: 0.2em; }
+.pro__error > span { min-width: 0; overflow-wrap: anywhere; }
+.pro .btn__why { margin-top: 0; }
+
+/* ------------------------------------------------------------------ B12 the saved pro on the job page
+   section.card.pro-card[aria-labelledby]: h2.card__title "Saved pro" (stable heading, so focus has a target in every state), then ONE of:
+   loaded  -> .gm-panel (head attribution, .gm-panel__body with h3.pro__name, area, rating, phone, actions, reviews link)
+   other   -> .pro-card__state (loading, offline, failed, gone, limited, paused): no Google content, so no attribution
+   then p.pro-card__meta (Saved by), p.pro-card__honest, .pro-card__manage. */
+.pro-card { gap: var(--space-3); padding-inline: min(var(--space-4), 5vw); }   /* the nested .gm-panel must stay wide enough for "Google Maps" on one line at 320 px and 200 % text */
+.pro-card__meta, .pro-card__honest { font-size: var(--text-small); line-height: var(--lh-small); color: var(--color-text-muted); }
+.pro-card__meta + .pro-card__honest { margin-top: calc(var(--space-1) * -1); }
+.pro-card__state { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-card); background: var(--color-surface-sunken); box-shadow: inset 0 0 0 1px var(--color-border); font-size: var(--text-small); line-height: var(--lh-small); color: var(--color-text); }
+.pro-card__state > .icon { color: var(--color-text-muted); margin-top: 0.1em; }
+.pro-card__state-body { display: grid; gap: var(--space-2); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pro-card__state--error > .icon { color: var(--color-error); }
+.pro-card__state .skeleton + .skeleton { margin-top: var(--space-2); }
+.pro-card__manage { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.pro-card__act { display: grid; justify-items: start; flex: 0 1 auto; }                         /* wraps a button and its .btn__why reason line */
+.pro-card__manage .btn--quiet { padding-inline: 0; justify-content: flex-start; }               /* text buttons align to the card's text edge */
+.pro-card__manage .icon { width: 1.125rem; height: 1.125rem; }
+
+/* Container queries, not media queries: the trigger is the card's width in rems, so it fires at large text sizes as well as on small phones.
+   Below 10 rem the action buttons drop their leading icon (.pro__ic-lead); below 6.5 rem the new-tab arrow (.pro__ic-ext) goes too (the accessible name still says "opens in a new tab"). */
+.pro, .gm-panel__body { container-type: inline-size; }
+@container (max-width: 10rem) {
+  .pro__actions .btn { padding-inline: var(--space-2); }
+  .pro__actions .pro__ic-lead { display: none; }
+}
+@container (max-width: 6.5rem) {
+  .pro__actions .pro__ic-ext, .pro__reviews .icon { display: none; }
+}
+
+/* ------------------------------------------------------------------ system settings */
+/* Increase Contrast: the Google panel gets a hard edge, hairlines go solid. No glass is used on these screens except the existing sheets (board.css handles those). */
+@media (prefers-contrast: more) {
+  .gm-panel { border-width: 2px; border-color: var(--color-text); }
+  .gm-panel__head, .gm-panel__foot, .pros-list > li + li, .pros-skel + .pros-skel { border-color: var(--color-text); }
+  .pros-note, .pro-card__state { box-shadow: inset 0 0 0 2px var(--color-text); }
+  .pros-skeleton { box-shadow: inset 0 0 0 1px var(--color-text); }
+  .pro__actions .btn { border-width: 2px; }
+}
+/* Reduce Motion: results cross-fade shortly; the skeleton shimmer is already stopped in app.css. */
+@media (prefers-reduced-motion: reduce) {
+  .pros-results--in { animation: fade-in var(--dur-reduced) linear; }
+}
+/* Forced colors: system colours, real borders; the text attribution replaces the logo (an image keeps its own colours and can vanish on Canvas). */
+@media (forced-colors: active) {
+  .gm-panel, .pros-note, .pro-card__state, .pros-skeleton { border: 1px solid CanvasText; box-shadow: none; }
+  .gm-panel__head, .gm-panel__foot, .pros-list > li + li, .pros-skel + .pros-skel { border-color: CanvasText; }
+  .gm-attr, .gm-third { color: CanvasText; }
+  .gm-attr--logo .gm-attr__img { display: none; }
+  .gm-attr--logo .gm-attr__fallback { display: inline; }
+  .gm-panel__head:has(.gm-attr--logo), .gm-panel__foot:has(.gm-attr--logo) { padding: var(--space-2) var(--space-3); }
+  .pro__actions .btn { border: 1px solid ButtonText; }
+  .skeleton { border: 1px solid GrayText; }
+}
+
+/* ------------------------------------------------------------------ large text and narrow widths (320 px at 200 % text) */
+@media (max-width: 22.5rem) {
+  .zip-card__main { flex-wrap: wrap; gap: 0 var(--space-2); }
+  .pro-card__manage { flex-direction: column; align-items: stretch; }
+  .pro-card__manage .btn { width: 100%; }
+  .zip-edit__actions .btn { flex-basis: 100%; }
+}
+@media (min-width: 640px) {
+  .pro__actions .btn { flex: 0 1 auto; min-width: 7rem; }
+}

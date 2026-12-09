@@ -68,16 +68,17 @@ export default requireMachine(handler);                      // signed hook (SUP
 
 Responses (section 6): 401 `{"error":"unauthorized"}`, 403 `{"error":"forbidden"}` (console may add `code`: `mfa_required`, `session_too_old`, `fresh_mfa_required`), 404 `{"error":"not_found"}`, 500 `{"error":"server_error"}`; each with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`.
 
-### 0.3 `dev-override.mjs` (ADR 0003 sections 2 and 3)
+### 0.3 `dev-override.mjs` (ADR 0003 sections 2 and 3; ADR 0006 section 2)
 
 ```js
 import { devBaseUrl, supabaseUrl } from "../lib/auth/dev-override.mjs";
 devBaseUrl("DEV_ANTHROPIC_BASE_URL") // string or undefined
-devBaseUrl("DEV_GITHUB_API_URL")     // string or undefined; any other name throws TypeError
+devBaseUrl("DEV_GITHUB_API_URL")     // string or undefined
+devBaseUrl("DEV_GOOGLE_PLACES_URL")  // string or undefined (ADR 0006: the pros functions, mock on 127.0.0.1:54333); any other name throws TypeError
 supabaseUrl()                        // SUPABASE_URL, or undefined (the caller answers 500 "not configured")
 ```
 
-`devBaseUrl` returns a value only when `CONTEXT === "dev"` and `new URL(value).hostname` is exactly `127.0.0.1` or `localhost` (http or https, no user info, query or fragment; trailing slash removed). Otherwise `undefined` and one log line per name per instance, naming the variable and the reason (`not dev`, `not loopback`, `unparseable`), never the value. `supabaseUrl()` accepts `https:` anywhere and `http:` only under the same double gate; the origin is returned without a trailing slash. There is no `DEV_SUPABASE_URL`. The guard builds its clients, the `iss` check (`<url>/auth/v1`) and so the JWKS fetch from this one value; when it is `undefined` the guard answers 500 before verifying anything. Rafa's `public-config` and Ines's console config route must read the URL through `supabaseUrl()` too, so page and function never disagree. Always build clients as `devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"` with an explicit `apiKey`.
+`devBaseUrl` returns a value only when `CONTEXT === "dev"` and `new URL(value).hostname` is exactly `127.0.0.1` or `localhost` (http or https, no user info, query or fragment; trailing slash removed). Otherwise `undefined` and one log line per name per instance, naming the variable and the reason (`not dev`, `not loopback`, `unparseable`), never the value. `supabaseUrl()` accepts `https:` anywhere and `http:` only under the same double gate; the origin is returned without a trailing slash. There is no `DEV_SUPABASE_URL`. The guard builds its clients, the `iss` check (`<url>/auth/v1`) and so the JWKS fetch from this one value; when it is `undefined` the guard answers 500 before verifying anything. Rafa's `public-config` and Ines's console config route must read the URL through `supabaseUrl()` too, so page and function never disagree. Always build clients as `devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com"` with an explicit `apiKey`. The Places client does the same: `devBaseUrl("DEV_GOOGLE_PLACES_URL") ?? "https://places.googleapis.com"`, with the key sent only in `X-Goog-Api-Key`. There is one copy of this file, imported read-only by the main and console functions; the allow-list is exactly three names (`DEV_NAMES`). The console never reads `DEV_GOOGLE_PLACES_URL` (it needs no Google); the name is simply allowed by the shared module, and the double gate protects any caller. Changed 2026-12-09: third name added (D26 amendment recorded by the orchestrator).
 
 Where things come from (they win over this note if they differ): `docs/adr/0002-supabase-auth-and-roles.md`, `docs/security/auth-and-console-review.md`, the owner decisions. Dashboard settings are **not** repeated here: they live in Ada's `docs/api/data-auth-settings.md` (the single checklist). Owner runbooks are in `docs/auth/README.md`.
 

@@ -5,16 +5,16 @@ import { assertClient, assertUuid, callRpc, run } from "./errors.mjs";
 /**
  * The caller's household, or null before they have one. One row of the `my_household` view.
  * @returns {Promise<null | { householdId: string, name: string, timezone: string, myRole: 'owner'|'member',
- *   myDisplayName: string, memberCount: number, hasChores: boolean }>}
+ *   myDisplayName: string, memberCount: number, hasChores: boolean, zip: string | null }>}
  */
 export async function getMyHousehold(supabase) {
   assertClient(supabase, "getMyHousehold");
   const row = await run(
-    supabase.from("my_household").select("household_id, name, timezone, my_role, my_display_name, member_count, has_chores").maybeSingle());
+    supabase.from("my_household").select("household_id, name, timezone, my_role, my_display_name, member_count, has_chores, zip").maybeSingle());
   if (!row) return null;
   return {
     householdId: row.household_id, name: row.name, timezone: row.timezone, myRole: row.my_role,
-    myDisplayName: row.my_display_name, memberCount: row.member_count, hasChores: row.has_chores,
+    myDisplayName: row.my_display_name, memberCount: row.member_count, hasChores: row.has_chores, zip: row.zip ?? null,
   };
 }
 

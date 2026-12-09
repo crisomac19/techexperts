@@ -4,6 +4,8 @@ Owner: Wren (UX). Status: draft for review, 2026-12-09, aligned with `docs/adr/0
 Format: `ux-flows` skill. Builds on `docs/design/flows/app-shell.md` (v1 shell, updated for v2), `docs/design/flows/auth.md` (log in, S8 session ended, §14 fairness), `docs/01-use-case-and-scoring.md` §2.1 and §3.1, and the v2 brief.
 HIG pages used: Tab bars, Sheets, Alerts, Writing, Privacy, Onboarding (`knowledge/ux-designer-apple-hig/docs/`, fetched 2026-12-07). No Apple page was re-fetched for this spec.
 
+**v2.2 update (2026-12-09).** "Needs a pro" is no longer a placeholder: it leads to **Find pros nearby**, specified in `docs/design/flows/find-a-pro.md` (ADR 0006). The changes to this file are marked "v2.2". Everything else is unchanged.
+
 **Marks.** "ADR §n" means the rule comes from ADR 0005. `[Q#]` is an open question (section 17). If the ADR changes, the lines that cite it change.
 
 ## 1. Goal
@@ -30,7 +32,7 @@ What is Jessica trying to get done right now? Usually one of three things: get a
 | 7 | Mark done always needs an after photo. There is no undo: Done only moves forward, or back through **Reopen** by the person who added the job. | ADR §2 has no "undo done" |
 | 8 | Fair share is counts only, in a fixed order that is never ranked. | Section 9.4 |
 | 9 | Jobs are removed ("cancelled"), never deleted. | ADR §1 |
-| 10 | No promise of reminders, notifications or pros anywhere. | `content-integrity`; none exists in v2 |
+| 10 | No promise of reminders or notifications. **v2.2:** pros appear only as Find pros nearby (Google listings Hearthlist hasn't checked, no booking), never as "vetted" or "booked". | `content-integrity`; reminders and notifications don't exist; Pro Match is not built |
 
 ## 3. Navigation
 
@@ -60,6 +62,7 @@ The final bar in `auth.md` §3 is Home, Jobs, Add, Pros, Profile. Recommendation
 |---|---|---|---|
 | `/app/` | B1 Jobs (or F1 if she has no household) | yes | `/app/login/?next=/app/` |
 | `/app/job/?id=<uuid>` | B4 Job detail (query string: no build step or redirect needed; a later notification link `/app/jobs/<id>` needs a redirect, Nico) | yes | log in, then back |
+| `/app/job/pros/?id=<uuid>` | v2.2: B11 Find pros (`find-a-pro.md`) | yes | log in, then back |
 | `/app/household/` | G1 Household | yes | log in, then back |
 | `/app/account/` | A1 Account | yes | log in, then back |
 | `/app/start/` | F1, F2, F3 (first run: one page, three views) | no | log in, then back |
@@ -84,12 +87,15 @@ Any signed-in page with no household sends her to `/app/start/`, except `/app/ac
 | B5 | Mark done (sheet) | After photo missing | Save busy "Uploading photo…" | Photo missing; upload failed; `photo_missing`; `bad_state` | Dimmed, photo and note kept | S8 | Sheet closes, toast "done" |
 | B6 | Reopen (sheet) | Reason empty | Busy | Reason missing; `bad_state`; `not_allowed` | Dimmed, reason kept | S8 | Sheet closes, toast "Reopened" |
 | B7 | Assign (sheet) | n/a | Busy on the tapped row | Couldn't assign; `bad_state`; `not_allowed` | Rows dimmed | S8 | Sheet closes, toast |
-| B8 | Needs a pro (sheet) | n/a | Busy | Couldn't save | Button dimmed | S8 | Closes, status changes |
+| B8 | Needs a pro (sheet, v2.2: **Mark and find pros** or **Only mark it**) | n/a | Busy | Couldn't save | Both buttons dimmed | S8 | Closes, status changes; Find pros opens |
+| B11 | Find pros (page, v2.2) | See `find-a-pro.md` §4 | | | | | |
+| B12 | Pro card on B4 (v2.2) | See `find-a-pro.md` §4 | | | | | |
 | B9 | Remove job (alert) | n/a | Busy | Couldn't remove; `not_allowed` | Button dimmed | S8 | Back to B1, toast |
 | B10 | Photo viewer (dialog) | n/a | Skeleton | "Couldn't load this photo" with Try again | "Photos need a connection" | n/a | Full photo |
 | G1 | Household | "It's just you for now" | Skeleton rows | "Couldn't load your household" | Members and fair share from cache; Invite, Cancel invite and Leave dimmed | Not a member: E1 | Lists |
 | G2 | Invite someone (sheet) | n/a | "Making your invite…" | Couldn't make; `limit_reached`; `household_full`; copy failed | Dimmed | S8 | Link and code shown |
 | G3 | Leave (alert, three variants) | n/a | Busy | Couldn't leave; `not_allowed` | Dimmed | S8 | F1, toast "You left the household." |
+| G5, G6 | Pro search area (section of G1) and ZIP code (sheet), v2.2 | See `find-a-pro.md` §4 | | | | | |
 | G4 | Fair share (section of G1) | "Nothing finished in the last 30 days yet" | Skeleton | Part of G1's error | Cached, "Last updated" | n/a | Counts |
 | A1 | Account | As v1, plus a Name row (10) | As v1 | As v1 | As v1 | S8 | As v1 |
 | E1 | "You're not in a household" | n/a | n/a | n/a | n/a | It is the denied state | F1 |
@@ -229,8 +235,9 @@ Default All, remembered for the session only. `role="radiogroup"` with `aria-lab
 | Assignee | Initials circle (`aria-hidden`) and first name; or a dashed circle and "Nobody yet" |
 | Quick action | **Claim** on a job nobody has (any member); **Mark done** on an active job that is mine. Nothing else on the card: tap it |
 | Photo marker | "Photo" icon and word if the job has photos. No thumbnails on the list in v2 (photos load on the detail screen only, ADR §6) |
+| Pro marker (v2.2) | "Pro saved" icon and words if the job has a saved pro, next to the Photo marker. **No name** on the board (ADR 0006 §3: Google's terms forbid storing it, and the list costs no Google call) |
 
-Accessible name of the title link: "{title}, {room}, {due text}, {band}, {status}, {assignee}". Quick buttons: "Claim: {title}", "Mark done: {title}".
+Accessible name of the title link: "{title}, {room}, {due text}, {band}, {status}, {assignee}", plus ", pro saved" when it applies (v2.2). Quick buttons: "Claim: {title}", "Mark done: {title}".
 
 **No swipe in v2.** If it is added later, it only repeats a visible button (WCAG 2.5.7, HIG).
 
@@ -435,6 +442,8 @@ I keep the severity question optional and neutral ("Minor, Normal, Serious") so 
 
 The primary action sits in the content near the top, not in a sticky bar, so it never fights the tab bar or the keyboard. A person with no allowed action sees none and no placeholder button.
 
+**v2.2:** when the job is Needs a pro, a **Needs a pro** card sits under the status line with the one button **Find pros nearby**. When a pro is saved, the **Pro** card (`find-a-pro.md` §8) sits in the same place, above Details, with Call, Text, Website, **Change pro** (only in Needs a pro) and **Remove pro**.
+
 ### 8.2 What each person can do, by status
 
 Actors: **Creator** (`created_by`), **Assignee**, **Any member**, and for checking, **a checker** (any member except the one who finished the job, `can_check`). Rules are ADR §2 and §10, one RPC per action. First names only.
@@ -447,7 +456,7 @@ Actors: **Creator** (`created_by`), **Assignee**, **Any member**, and for checki
 | **Assigned to someone else** | none | **Assign to…** if I am the creator | Needs a pro (any member); Edit and Remove if I am the creator |
 | **Done** | For a checker: **Looks good** | For a checker: **Reopen** (B6). The person who finished it sees "Someone else in the household can check this off." and no button | none |
 | **Checked** | none | none | none |
-| **Needs a pro** | none | **I'll handle it** (any member, if nobody has it: it takes the job on). **Assign to…** (creator or the assignee; "Nobody" puts it back to Open). **Mark done** (the assignee, or anyone if nobody has it) | Remove from board (creator) |
+| **Needs a pro** | **Find pros nearby** (any member; v2.2, `find-a-pro.md`), or **Change pro** if one is saved | **I'll handle it** (any member, if nobody has it: it takes the job on). **Assign to…** (creator or the assignee; "Nobody" puts it back to Open). **Mark done** (the assignee, or anyone if nobody has it) | Remove from board (creator) |
 | **Removed** | The page says "This job was removed." with **Back to jobs** | | |
 
 Consequences I designed around:
@@ -517,6 +526,8 @@ The first time a person opens this sheet, a tip shows once: "Tip: a clear photo 
 | `verified` | {Name} checked it off. |
 | `reopened` | {Name} reopened it. (the latest reopening also shows its reason underneath: "{reason}") |
 | `needs_pro` | {Name} marked it Needs a pro. |
+| `pro_saved` (v2.2) | {Name} saved a pro for this job. (a change is also a save; the event holds no business name, ADR 0006 §4) |
+| `pro_removed` (v2.2) | {Name} removed the saved pro. |
 | `cancelled` | {Name} removed it from the board. (only on the removed page) |
 
 Edits and photo additions are not events, so History doesn't show them. The person's own lines say "You". Dates in the locale, `<time datetime>`. The reopen reason is plain text, never HTML. A member who left shows as "A former member". History is neutral about assignment: it says what happened and never who "dumped" a job.
@@ -571,11 +582,13 @@ A `<dialog>` with the photo fit to the screen, a 44 px **Close** button, Escape 
 | Ryan   3 jobs                        |
 | Counts jobs marked done. Jobs come   |
 | in all sizes, so this isn't a score. |
+| Pro search area                  (h2)|  v2.2
+| ZIP code            33701   [ Edit ] |
 | [ Leave household ]                  |  plain row, error-colour text and icon
 +--------------------------------------+
 ```
 
-There is no member removal in v2: nobody can remove another member. Renaming the household is not in v2 either (`[Q7]`).
+**v2.2 Pro search area:** one ZIP for the household, any member may add or edit it, used only to search Google for local businesses (`find-a-pro.md` §5). It sits above Leave household. There is no member removal in v2: nobody can remove another member. Renaming the household is not in v2 either (`[Q7]`).
 
 ### 9.2 Members
 
@@ -668,13 +681,17 @@ ADR §7: no outbox in v2. The one plain line, shown wherever a change is blocked
 | I'm on it · Hand back · Assign to… | Back online to change who has this. |
 | Looks good | Back online to check this off. |
 | Reopen | Back online to reopen this. |
-| Needs a pro · Keep on the board | Back online to change this job. |
+| Needs a pro (More) | Back online to change this job. |
 | Edit job | Back online to edit this. |
 | Add a before photo | Back online to add a photo. |
 | Remove job | Back online to remove this. |
 | Invite someone · Make a new invite | Back online to make an invite. |
 | Cancel invite | Back online to cancel this invite. |
 | Leave household | Back online to leave. |
+| Search · Search again · Mark and find pros (v2.2) | Back online to search. |
+| Save to this job · Change pro · Remove pro (v2.2) | Back online to save this pro. · Back online to change the pro. · Back online to remove the pro. |
+| Add ZIP code · Edit (ZIP) · Remove ZIP code (v2.2) | Back online to change the ZIP code. |
+| Only mark it (v2.2) | Back online to change this job. |
 | Create household · Join household | Back online to set this up. |
 | Edit name | Back online to change your name. |
 
@@ -765,7 +782,7 @@ ADR §5 gives one `invalid_code` answer for no match, expired, used or revoked, 
 | Empty, Unassigned | Every job has someone on it. |
 | Empty, Done | Nothing finished yet. Finished jobs show up here for 30 days. |
 | All caught up | All caught up. Nothing is waiting. |
-| Card | {Name} · Nobody yet · Due today · Due tomorrow · Due {Dec 12} · Overdue · {Dec 2} · Done {Dec 8} by {Name} · Checked {Dec 9} · Photo |
+| Card | {Name} · Nobody yet · Due today · Due tomorrow · Due {Dec 12} · Overdue · {Dec 2} · Done {Dec 8} by {Name} · Checked {Dec 9} · Photo · Pro saved (v2.2) |
 | Quick actions | Claim · Mark done |
 | Chips | Urgent · Soon · Open · In progress · Done · Checked · Reopened · Needs a pro |
 | Invite card | Jobs are easier to share. Invite someone you live with. · Invite someone · Not now |
@@ -845,14 +862,18 @@ The camera copy shows when the browser reports the camera as blocked (Permission
 | B7 | Assign this job · Me · {Name} · Nobody (open to anyone) |
 | B9 | Remove this job? · It leaves the board for everyone. · It also stops the repeats. · Remove job · Keep job |
 
-### 12.8 Needs a pro (B8)
+### 12.8 Needs a pro (B8), v2.2
+
+The full copy deck for this feature, including the ZIP, search, result card, saved pro, History and error map, is `docs/design/flows/find-a-pro.md` §12. The two strings that replace the v2 placeholder:
 
 | Element | Text |
 |---|---|
-| Sheet title | Needs a pro |
-| Body | Pro Match isn't available yet. · It's the part of Hearthlist that will help you find a local pro. For now, Hearthlist can't find or book one for you. · You can keep this job on the board, marked Needs a pro, so it isn't forgotten. |
-| Button / toolbar | Keep on the board · Close |
-| Card on the detail screen | Waiting for a pro · Pro Match isn't available yet. This job stays on the board until someone takes it on or marks it done. |
+| Sheet title / toolbar | Needs a pro · Close |
+| Body | Mark this job as Needs a pro, then look up local businesses on Google. You choose who to call. Hearthlist doesn't book anyone for you. |
+| Buttons | **Mark and find pros** (pinned footer, primary) · Only mark it (quiet, in the body) |
+| Card on the detail screen | Needs a pro · Look up local businesses on Google, then call or text them yourself. Hearthlist doesn't book anyone for you. This job stays on the board until someone takes it on or marks it done. · **Find pros nearby** |
+
+The v2 lines "Pro Match isn't available yet", "It's the part of Hearthlist that will help you find a local pro…" and "Waiting for a pro" are removed.
 
 ### 12.9 Household (G1 to G3) and sharing
 
@@ -914,19 +935,21 @@ Shown when the API says a function or table is missing (PostgREST `PGRST202` or 
 
 `role="alert"` on the title once. In a sheet, the card replaces the form's content and keeps the draft. It does not show on first run's checking step as an error: F1 shows U1 instead of the two choices.
 
-## 13. "Needs a pro": an honest placeholder
+## 13. "Needs a pro" (v2.2: Find pros nearby)
 
-Pro Match, quotes and pros are not built in v2. This status only keeps a job visible and labelled.
+Until v2.2 this status was an honest placeholder. Now it leads to a search of real Google listings. **Pro Match, quotes, booking and payments are still not built.** The full flow is `docs/design/flows/find-a-pro.md`; this section keeps the status behaviour.
 
 | # | Screen | User action | System response |
 |---|---|---|---|
-| 1 | B4 | **More**, **Needs a pro** (on any active job except one already marked; any member) | B8 opens: title, three lines (12.8), **Keep on the board**, **Close** in the toolbar. One primary button, per HIG Privacy for pre-prompt screens |
-| 2 | B8 | **Keep on the board** | Status becomes Needs a pro. Sheet closes, toast "Marked as Needs a pro.", chip and "Waiting for a pro" card on B4 |
-| 3 | B8 | **Close** | Nothing changes |
-| 4 | B4 | **I'll handle it** (any member, if nobody has it), or **Assign to…** (creator or assignee; Nobody puts it back to Open) | The job is Open or assigned again |
-| 5 | B4 | **Mark done** | B5 as usual |
+| 1 | B4 | **More**, **Needs a pro** (on any active job except one already marked; any member) | B8 opens: title, one body paragraph (12.8), **Mark and find pros** (pinned footer, primary), **Only mark it**, **Close** in the toolbar |
+| 2 | B8 | **Mark and find pros** | Status becomes Needs a pro, toast "Marked as Needs a pro.", the sheet closes and B11 Find pros opens (focus on its h1) |
+| 3 | B8 | **Only mark it** | Status becomes Needs a pro. Sheet closes, toast, chip and the Needs a pro card on B4 with **Find pros nearby** |
+| 4 | B8 | **Close** | Nothing changes |
+| 5 | B4 | **Find pros nearby** (Needs a pro card) | B11 (`find-a-pro.md`) |
+| 6 | B4 | **I'll handle it** (any member, if nobody has it), or **Assign to…** (creator or assignee; Nobody puts it back to Open) | The job is Open or assigned again. A saved pro stays on the job; search, save and Change pro work only while the job is Needs a pro |
+| 7 | B4 | **Mark done** | B5 as usual |
 
-What it doesn't do: no list of pros, no quotes, no Places data, no price, no phone number, no "vetted", no date or "soon". The one forward-looking sentence ("will help you find a local pro") is allowed by the brief ("Pro Match is coming"); the owner can delete it if they prefer silence.
+What it still doesn't do: no booking, no quote, no price, no date, no payment, no chat, no Hearthlist score, no "vetted", "verified", "licensed" or "trusted" about any business. Results are Google listings that Hearthlist hasn't checked, with Google's attribution (ADR 0006 §5).
 
 ## 14. Accessibility notes (WCAG 2.2 AA)
 
@@ -937,7 +960,7 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 
 **Sheets and alerts**: `<dialog>` or equivalent, focus moves in (title field for B2 and Edit, the field for Reopen and Your name, sheet title for the rest), is trapped, Escape means Cancel or Close, focus returns to the opener. Alerts focus the safe choice. One sheet at a time; the page behind is inert.
 
-**Sheets with a primary action (v2.1)**: Add a job, Edit job, Mark done, Reopen, Add a before photo and Your name keep **Cancel** and the title in the top bar and put the one primary button (Save, Mark done, Reopen) full width in a footer pinned to the bottom of the sheet. Sheets without one (Assign, Needs a pro, Invite, More) are unchanged. Rules:
+**Sheets with a primary action (v2.1)**: Add a job, Edit job, Mark done, Reopen, Add a before photo and Your name keep **Cancel** and the title in the top bar and put the one primary button (Save, Mark done, Reopen) full width in a footer pinned to the bottom of the sheet. **v2.2** adds Needs a pro (primary **Mark and find pros**) and ZIP code (primary **Save**). Sheets without one (Assign, Invite, More) are unchanged. Rules:
 - Tab order: Cancel (top), then the opening focus, the fields, the footer button last; Shift+Tab from the first field reaches Cancel. The footer is the last child of the dialog.
 - Escape, a backdrop tap and a swipe down all mean Cancel, and the discard guards (12.5) run the same way.
 - The footer button is a submit button of the form (Enter in a text field submits).
@@ -954,6 +977,8 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 | Filter change | Stays on the chip |
 | Invite cancelled | **Invite someone** |
 | Leave | The h1 of F1 |
+| Mark and find pros | The h1 of B11 (`find-a-pro.md` §13) |
+| Save a pro from B11 | The Pro card heading on B4 |
 
 **Announcements**: toasts are `role="status"`, 6 s, pause on hover or focus (WCAG 2.2.1). Offline and online use the shared polite banner. Form errors: `role="alert"` once for the first, each linked by `aria-describedby`. Uploads: a polite "Uploading photo…", not a repeating percentage. A dimmed (`aria-disabled`) button announces the offline line when activated.
 
@@ -991,7 +1016,7 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 **Content integrity**
 - No user counts, testimonials or "trusted by". The numbers on screen are the household's own.
 - "Ideas to start" chips are labelled as ideas.
-- No "vetted", "verified pro", "book", "quote", "reminder" or "notification" promise. Pro Match is called "isn't available yet".
+- No "vetted", "verified", "background-checked", "licensed", "insured", "trusted", "book", "quote", "reminder" or "notification" promise. Pro results are Google listings that Hearthlist hasn't checked, shown with Google's attribution and in Google's order; "Pro Match" does not appear in the UI (v2.2, `find-a-pro.md` §14).
 - The photo-privacy line waits for Vera.
 
 ## 16. How this follows ADR 0005, and what I still need from Theo
@@ -1049,7 +1074,7 @@ Settled by ADR §10 (2026-12-09): who checks (any member except the finisher), C
 4. Board: grouping and sort (Urgent, Soon, Everything else; due date; no date last; a new gas job shows Soon; gas plus Serious shows Urgent); Ready to check only where `can_check` is true; every filter and empty state; offline cache with "Last updated"; two devices after Refresh.
 5. Actions: every row of 8.2 for each actor (creator, assignee, other member); Mark done without a photo refused; upload failure keeps the photo; `bad_state` when two people tap Claim at once; `not_allowed` messages; the finisher can't check or reopen (their own Done job shows the "Someone else…" line); a creator's own finished job waits for the partner; in a one-member household it goes straight to Checked; Checked can't be reopened; Reopen needs a reason and the assignee keeps the job; Checked has no buttons; Remove confirm, Keep job, repeat stops.
 6. Repeats: marking a repeating job done creates the next with the right date, once; a long-lapsed series skips past dates.
-7. Needs a pro: Keep on the board; Close; I'll handle it; no wording promises pros, quotes or dates.
+7. Needs a pro: Mark and find pros; Only mark it; Close; I'll handle it; Find pros nearby and the saved pro per `find-a-pro.md` §18; no wording promises booking, quotes, dates or vetting.
 8. Household: members on both devices; Copy link, Copy code, Share (where available), clipboard blocked, code shown once, new invite stops the old, Cancel invite; Leave with others; alone with no jobs (delete); alone with jobs (information alert); fair-share counts, 30-day cutoff, reopened job stops counting, order never by count.
 9. Accessibility: arrows through filters; focus return from every sheet; dimmed buttons reachable and announcing the line; reduced motion; 320 px and 200 % text; names on cards and quick buttons; photo alt text.
 10. Content: search shipped screens for "notified", "reminder", "vetted", "chore", "task", "Oops", exclamation marks, raw error codes.

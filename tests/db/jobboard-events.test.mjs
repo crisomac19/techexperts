@@ -100,7 +100,7 @@ describe("my_household (security_invoker view)", () => {
   test("a member gets exactly one row with the documented columns", async () => {
     const rows = await mine(w.A);
     assert.equal(rows.length, 1);
-    assert.deepEqual(Object.keys(rows[0]).sort(), ["has_chores", "household_id", "member_count", "my_display_name", "my_role", "name", "timezone"]);
+    assert.deepEqual(Object.keys(rows[0]).sort(), ["has_chores", "household_id", "member_count", "my_display_name", "my_role", "name", "timezone", "zip"]); // zip: v2.2 (ADR 0006 section 4)
     assert.equal(rows[0].household_id, w.H1); assert.equal(rows[0].name, "Home One"); assert.equal(rows[0].timezone, "Europe/London");
     assert.equal(rows[0].my_role, "owner"); assert.equal(rows[0].my_display_name, "Ana"); assert.equal(rows[0].member_count, 3);
     assert.equal((await mine(w.B))[0].my_role, "member"); assert.equal((await mine(w.B))[0].my_display_name, "Ben");

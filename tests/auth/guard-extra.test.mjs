@@ -12,7 +12,7 @@ const exists = (p) => stat(p).then(() => true, () => false);
 
 // ---- dev-override (ADR 0003 sections 2 and 3) -------------------------------------------------------------------------
 const dev = (env) => { const logs = []; return { ...createDevOverride({ env, log: (m) => logs.push(m) }), logs }; };
-test("devBaseUrl: two names only; CONTEXT=dev and an exact loopback hostname; value-free log line, once per name", () => {
+test("devBaseUrl: three names only; CONTEXT=dev and an exact loopback hostname; value-free log line, once per name", () => {
   assert.equal(dev({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: "http://127.0.0.1:54331" }).devBaseUrl("DEV_ANTHROPIC_BASE_URL"), "http://127.0.0.1:54331");
   assert.equal(dev({ CONTEXT: "dev", DEV_GITHUB_API_URL: "http://localhost:54332/" }).devBaseUrl("DEV_GITHUB_API_URL"), "http://localhost:54332");
   for (const name of ["DEV_SUPABASE_URL", "ANTHROPIC_BASE_URL", "GITHUB_API_URL", "", undefined]) assert.throws(() => dev({ CONTEXT: "dev" }).devBaseUrl(name), TypeError, String(name));
@@ -34,6 +34,26 @@ test("devBaseUrl: two names only; CONTEXT=dev and an exact loopback hostname; va
   assert.equal(unset.devBaseUrl("DEV_GITHUB_API_URL"), undefined); assert.equal(unset.logs.length, 0, "unset: no log");
   const two = dev({ CONTEXT: "dev", DEV_ANTHROPIC_BASE_URL: "http://evil.example", DEV_GITHUB_API_URL: "http://evil.example" });
   two.devBaseUrl("DEV_ANTHROPIC_BASE_URL"); two.devBaseUrl("DEV_GITHUB_API_URL"); assert.equal(two.logs.length, 2);
+});
+
+test("devBaseUrl: DEV_GOOGLE_PLACES_URL (ADR 0006 P2) passes the same double gate, and only that", () => {
+  const N = "DEV_GOOGLE_PLACES_URL";
+  assert.equal(dev({ CONTEXT: "dev", [N]: "http://127.0.0.1:54333" }).devBaseUrl(N), "http://127.0.0.1:54333");
+  assert.equal(dev({ CONTEXT: "dev", [N]: "http://localhost:54333/" }).devBaseUrl(N), "http://localhost:54333");
+  for (const CONTEXT of ["production", "deploy-preview", "branch-deploy", undefined]) {
+    const d = dev({ CONTEXT, [N]: "http://127.0.0.1:54333" });
+    assert.equal(d.devBaseUrl(N), undefined, `refused when CONTEXT=${CONTEXT}`);
+    assert.equal(d.logs.length, 1); assert.match(d.logs[0], /not dev/); assert.ok(!d.logs[0].includes("54333"), "value-free log");
+  }
+  for (const value of ["http://evil.example", "http://places.googleapis.com", "https://places.googleapis.com", "https://evil.example:443", "http://localhost.evil.example",
+    "http://127.0.0.1@evil.example", "http://user:pw@127.0.0.1:54333", "http://127.0.0.1:54333/?key=1", "https://api.example.com/v1"]) {
+    const d = dev({ CONTEXT: "dev", [N]: value });
+    assert.equal(d.devBaseUrl(N), undefined, value);
+    assert.equal(d.logs.length, 1, value); assert.match(d.logs[0], /not loopback|unparseable/); assert.ok(!d.logs[0].includes("evil") && !d.logs[0].includes("google"), "value-free log");
+  }
+  assert.equal(dev({ CONTEXT: "dev" }).devBaseUrl(N), undefined, "unset");
+  assert.equal(dev({ CONTEXT: "dev", [N]: "" }).devBaseUrl(N), undefined, "empty");
+  for (const name of ["GOOGLE_PLACES_URL", "DEV_GOOGLE_PLACES_URL2", "DEV_GOOGLE_MAPS_URL", "DEV_PLACES_URL"]) assert.throws(() => dev({ CONTEXT: "dev" }).devBaseUrl(name), TypeError, name);
 });
 
 test("supabaseUrl: https anywhere; http only with CONTEXT=dev and an exact loopback host; no DEV_SUPABASE_URL; undefined otherwise", () => {

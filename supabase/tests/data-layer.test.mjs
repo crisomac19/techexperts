@@ -43,7 +43,7 @@ describe("contract with the migrations", () => {
   let db;
   before(async () => {
     db = (await createDb({ migrations: false })).pg;
-    for (const m of ["20261209100000_households", "20261209100100_chores", "20261209100200_chore_photos_storage"]) await db.exec(read(`../migrations/${m}.sql`));
+    for (const m of ["20261209100000_households", "20261209100100_chores", "20261209100200_chore_photos_storage", "20261210100000_pros"]) await db.exec(read(`../migrations/${m}.sql`));
   });
   const sigs = async () => {
     const { rows } = await db.query(`select p.proname, p.proargnames, p.pronargs, p.pronargdefaults from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`);
@@ -69,6 +69,9 @@ describe("contract with the migrations", () => {
     await data.reopenChore(c, id, "why");
     await data.completeChore(c, id, { photoPath: "p", note: "n" });
     await data.addChorePhoto(c, { choreId: id, kind: "before", path: "p" });
+    await data.setHouseholdZip(c, { householdId: id, zip: "94110" });
+    await data.saveChorePro(c, { choreId: id, placeId: "ChIJabc_-123" });
+    await data.removeChorePro(c, id);
     const seen = new Set();
     for (const { fn, args } of c.calls.rpc) {
       seen.add(fn);
@@ -79,8 +82,8 @@ describe("contract with the migrations", () => {
     }
     const all = ["create_household", "set_display_name", "leave_household", "remove_member", "create_invite", "revoke_invite", "redeem_invite",
       "create_chore", "update_chore", "claim_chore", "start_chore", "mark_needs_pro", "cancel_chore", "verify_chore", "assign_chore",
-      "reopen_chore", "complete_chore", "add_chore_photo"];
-    assert.deepEqual([...seen].sort(), all.sort(), "the data layer wraps all 18 RPCs");
+      "reopen_chore", "complete_chore", "add_chore_photo", "set_household_zip", "save_chore_pro", "remove_chore_pro"];
+    assert.deepEqual([...seen].sort(), all.sort(), "the data layer wraps all 18 job-board RPCs and the 3 pros RPCs (the two _begin RPCs are for the functions)");
   });
 
   test("every table and column the data layer reads exists", async () => {
@@ -93,7 +96,9 @@ describe("contract with the migrations", () => {
     await data.listEvents(c, U1);
     await data.listChorePhotos(c, U1);
     await data.getFairShare(c, U1);
-    assert.equal(c.calls.reads.length, 8);
+    await data.getChorePro(c, U1);
+    await data.listChorePros(c, U1);
+    assert.equal(c.calls.reads.length, 10);
     for (const r of c.calls.reads) await db.query(`select ${r.cols} from public.${r.table} limit 0`);
   });
 });
@@ -234,5 +239,46 @@ describe("board helpers", () => {
   test("fair share is sorted by name and carries counts only", async () => {
     const c = fakeClient({ rows: [{ user_id: U2, display_name: "Ben", completed_30d: 3 }, { user_id: U1, display_name: "Ana", completed_30d: 1 }] });
     assert.deepEqual(await data.getFairShare(c, U1), [{ userId: U1, displayName: "Ana", completed30d: 1 }, { userId: U2, displayName: "Ben", completed30d: 3 }]);
+  });
+});
+
+describe("pros (ADR 0006)", () => {
+  const row = { chore_id: U1, household_id: U2, place_id: "ChIJabc_-123", saved_by: U3, saved_at: "2026-12-10T10:00:00Z" };
+  test("isZip and isPlaceId mirror the database checks", () => {
+    for (const z of ["94110", " 94110 "]) assert.equal(data.isZip(z), true, z);
+    for (const z of ["9411", "94110-1234", "abcde", "", null, 94110]) assert.equal(data.isZip(z), false, String(z));
+    for (const p of ["ChIJabc_-123", "a", "x".repeat(512)]) assert.equal(data.isPlaceId(p), true, p);
+    for (const p of ["", "x".repeat(513), "has space", "a/b", "a;b", null]) assert.equal(data.isPlaceId(p), false, String(p));
+  });
+  test("setHouseholdZip sends the RPC arguments; null clears; a bad id is refused locally", async () => {
+    const c = fakeClient({ rpcData: {} });
+    await data.setHouseholdZip(c, { householdId: U1, zip: "94110" });
+    await data.setHouseholdZip(c, { householdId: U1, zip: null });
+    assert.deepEqual(c.calls.rpc, [
+      { fn: "set_household_zip", args: { p_household_id: U1, p_zip: "94110" } },
+      { fn: "set_household_zip", args: { p_household_id: U1, p_zip: null } }]);
+    await assert.rejects(() => data.setHouseholdZip(c, { householdId: "nope", zip: "94110" }), TypeError);
+  });
+  test("getChorePro returns the row only (no business details), or null", async () => {
+    assert.deepEqual(await data.getChorePro(fakeClient({ rows: [row] }), U1),
+      { choreId: U1, householdId: U2, placeId: "ChIJabc_-123", savedBy: U3, savedAt: "2026-12-10T10:00:00Z" });
+    assert.equal(await data.getChorePro(fakeClient({ rows: [] }), U1), null);
+    const c = fakeClient({ rows: [row] });
+    await data.getChorePro(c, U1);
+    assert.equal(c.calls.reads[0].table, "chore_pros");
+    assert.equal(c.calls.reads[0].cols, "chore_id, household_id, place_id, saved_by, saved_at");
+  });
+  test("saveChorePro and removeChorePro call the RPCs; a database error becomes its DataError code", async () => {
+    const c = fakeClient({ rpcData: row });
+    assert.equal((await data.saveChorePro(c, { choreId: U1, placeId: "ChIJabc_-123" })).placeId, "ChIJabc_-123");
+    await data.removeChorePro(c, U1);
+    assert.deepEqual(c.calls.rpc.map((x) => x.fn), ["save_chore_pro", "remove_chore_pro"]);
+    const bad = { rpc: async () => ({ data: null, error: { message: "bad_state", code: "P0001" } }), from: () => ({}) };
+    await assert.rejects(() => data.removeChorePro(bad, U1), (e) => e.code === "bad_state");
+  });
+  test("getMyHousehold carries the zip (null when unset)", async () => {
+    const base = { household_id: U1, name: "n", timezone: "UTC", my_role: "owner", my_display_name: "A", member_count: 1, has_chores: false };
+    assert.equal((await data.getMyHousehold(fakeClient({ rows: [{ ...base, zip: "94110" }] }))).zip, "94110");
+    assert.equal((await data.getMyHousehold(fakeClient({ rows: [{ ...base, zip: null }] }))).zip, null);
   });
 });

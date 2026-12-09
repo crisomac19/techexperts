@@ -80,9 +80,11 @@ So each site needs its own publish folder and its own function folder.
 | `ANTHROPIC_API_KEY` | **yes** | `/api/chat` only | the main site's own key, with a monthly spend limit in the Claude Console | unset in Deploy Previews (chat then answers "not configured"); a local key in `.env` for `netlify dev` | Live (own key to be split from the console's) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | **yes** | `/api/hooks/*` only, if the owner accepts ADR 0002 §8a | production value | unset | Conditional |
 | `CHAT_ENABLED` | no | `/api/chat` kill switch: only `false` disables it (busy text); effective on the next deploy | unset (chat on) | unset | Optional, in code |
+| `GOOGLE_MAPS_API_KEY` | **yes** | `/api/pros/search` and `/api/pros/saved` only (Places API (New), ADR 0006 §2). Read with `process.env`; a missing value gives 500 `server_error` and logs the name only | the Google key restricted to Places API (New) only, created in section 14 | **unset** (no Google calls from previews or branch deploys; the endpoints then answer 500) | Planned (ADR 0006 §6, section 14). Main site only, never on the console |
+| `PROS_ENABLED` | no | `/api/pros/search` and `/api/pros/saved` kill switch (ADR 0006 §2). **Default: unset means on.** Only the exact value `"false"` turns both off: 503 `unavailable`, with no database call and no Google call. Any other value, including `"true"`, means on | unset (on), or `"false"` to ship dark | unset | Planned (ADR 0006 §6, optional, section 14) |
 | `NPM_FLAGS` | no | the build's `npm install` (A48) | `--ignore-scripts` | `--ignore-scripts` | Planned |
 
-Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, `GOOGLE_MAPS_SERVER_KEY`, Stripe and Twilio keys. Each is secret and goes here.
+Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API_KEY`, `RESEND_API_KEY`, Stripe and Twilio keys. Each is secret and goes here. The Google key is `GOOGLE_MAPS_API_KEY` (ADR 0006 §6); the earlier name `GOOGLE_MAPS_SERVER_KEY` is superseded and must not be used.
 
 ### 3.3 Console site
 
@@ -109,7 +111,7 @@ Later, owned by the api-integration-expert (not part of T7): `ONESIGNAL_REST_API
 | `SUPABASE_ANON_KEY` | Renamed to `SUPABASE_PUBLISHABLE_KEY`. Disable the legacy anon key in Supabase once nothing uses it. |
 | Legacy JWT secret | Never copied out of Supabase (review A22). |
 
-Also check: `GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on the main site.
+Also check: `GITHUB_TOKEN` and `CONSOLE_ENABLED` must **not** exist on the main site. `GOOGLE_MAPS_API_KEY` must **not** exist on the console site (ADR 0006 §6). `DEV_GOOGLE_PLACES_URL` (the local-only override planned in ADR 0006 §2) is never set in Netlify on either site.
 
 ## 4. Supabase redirect URLs
 
@@ -167,7 +169,7 @@ Free allows **2 code-based rules per project** (per site). Enforcement can lag b
 
 | Site | Rule 1 | Rule 2 | Notes |
 |---|---|---|---|
-| Main | `/api/chat`: 20 requests per 60 s, `aggregateBy: ["ip", "domain"]` (review N6) | Reserved for the first money-spending app endpoint. Proposed: `/api/places-search`, 10 per 60 s, set with api-integration-expert | Rule 1 is in code: `config.rateLimit = { windowLimit: 20, windowSize: 60, aggregateBy: ["ip", "domain"] }` in `netlify/functions/chat.mjs`. Not live until the next deploy; confirm in the deploy log. |
+| Main | `/api/chat`: 20 requests per 60 s, `aggregateBy: ["ip", "domain"]` (review N6) | Not set. Reserved for the next money-spending app endpoint. The Find a pro endpoints (`/api/pros/search`, `/api/pros/saved`; the older name `/api/places-search` is retired) keep their limits in the database (ADR 0006 §2), so no platform rule is planned for them. Whether they should use one is open: ADR 0006's alternatives section says both Free rules are used, which this table does not show (Needs: Theo) | Rule 1 is in code: `config.rateLimit = { windowLimit: 20, windowSize: 60, aggregateBy: ["ip", "domain"] }` in `netlify/functions/chat.mjs`. Not live until the next deploy; confirm in the deploy log. |
 | Console | `/api/console/run`: 5 per 60 s (starts a background Claude and GitHub job) | `/api/console/chat`: 20 per 60 s (Claude spend) | Proposed. Both are set by agent-console-engineer in function config. |
 
 Not covered by a platform rule, on purpose:
@@ -299,6 +301,7 @@ Steps marked **owner** are yours. Steps marked with a name are that agent's (rou
 **Netlify, main site (owner)**
 
 6. Set the main site's variables from section 3.2 in the right contexts. Remove the removed-list variables from section 3.4 if present. Redeploy.
+6a. **Owner (ADR 0006 §6, section 14):** the Google Cloud project, the budget alerts, the Places API (New) enablement, the daily quota caps and the Find a pro key. Do the caps before the key, and the key before the Find a pro front end ships.
 
 **Netlify, console site (owner, after decision 2)**
 
@@ -433,6 +436,66 @@ These are visible on purpose and must be replaced before a public launch (see th
 - "See Hearthlist in action" video, Sign In, For Pros, Help and footer links point to `#` anchors.
 - `[SOURCED RANGE]` in the DIY guidance mockup and `[LEGAL ENTITY NAME]` in the footer.
 - The three statistics in the Problem section must be re-verified against their sources.
+
+## 14. Find a pro: Google key, quota caps and smoke check (owner runbook, ADR 0006 §6)
+
+Card P8, written 2026-12-09. Nothing in this section is done yet. The owner does every step here; no agent creates the key or deploys. The functions `pros-search.mjs` and `pros-saved.mjs` (card P3) and `netlify/lib/places.mjs` are not in the repo when this was written, so their function config paths are not checked. Vera reviews the key setup before any push (ADR 0006 §8, P9).
+
+**Order.** Steps 1 to 4 (project, billing, budget alerts, API, daily caps) come before step 5 (the key). Step 5 comes before step 6 (the variable), then the redeploy (step 7) and the smoke check (step 8). The Find a pro front end ships after all of this, and after the migration (ADR 0006 D23).
+
+**Why the numbers.** Google's free allowance is 1,000 requests a month for Text Search Enterprise and 1,000 for Place Details Enterprise. Past that, Text Search is $35 per 1,000 and Place Details is $20 per 1,000 ([Google pricing list](https://developers.google.com/maps/billing-and-pricing/pricing), checked 2026-12-09). The field masks in ADR 0006 §1 and §3 include rating and phone fields, which puts both calls on the Enterprise SKUs. Google's quota guidance: divide the free cap by 31 days and round down (1,000 ÷ 31 gives 32). A cap of **30 a day** keeps each method at 930 a month at most, under 1,000 in every month. A quota is the spending ceiling; a budget only sends email.
+
+1. **Create the Google Cloud project and link billing (owner).** Create a project for Hearthlist's server use only. Link a billing account (Billing, then Link a billing account). Places needs billing even inside the free allowance. Google advises separate projects for browser and server use. Hearthlist has no browser Maps key (ADR 0006 §6), so this project holds only the server key.
+
+2. **Set budget alerts at $1 and $10 (owner).** In Billing, open Budgets & alerts, then Create budget. Scope: the billing account. Amount: a specified amount of $10. Threshold rules, on actual cost: 10% (that is $1) and 100% (that is $10). Recipients: the default billing admins. Alerts-only budgets send email and **do not stop spending**. Step 4 is what stops it.
+
+3. **Enable Places API (New) (owner).** Open the API library for the project, search for **Places API (New)**, and click Enable. Leave the legacy Places API, Geocoding API and Maps JavaScript API disabled.
+
+4. **Set the daily quota caps (owner).** Open Google Maps Platform, then Quotas ([console link](https://console.cloud.google.com/project/_/google/maps-apis/quotas)). Select **Places API (New)**. Quotas are per method, so there is one daily quota for Text Search and one for Place Details. For each one:
+   - tick its checkbox, click **Edit**, enter **30**, and click **Submit request**;
+   - confirm the Quotas page then shows 30 for that method.
+
+   Google describes a quota change as an adjustment request, so the Quotas page is the proof. If it does not show 30 for both methods, stop here and tell Nico before step 5.
+
+   What the cap does: once a method reaches 30 requests in a day, Google refuses further requests of that method until midnight Pacific. The app then shows "Finding pros is paused. Try again tomorrow." (ADR 0006 §2: 503 `unavailable`). ADR 0006 §7 expects Google to answer 429 `RESOURCE_EXHAUSTED` at the cap; the live check confirms this. Raising a cap is the owner's decision: each extra 1,000 searches costs about $35.
+
+5. **Create the API key (owner).** In Google Maps Platform, open Credentials, then Create credentials, then API key. Click **Edit** on the new key and name it `hearthlist-pros-server`.
+   - **API restrictions:** select **Restrict key**, then choose **Places API (New)** only. Save.
+   - **Application restrictions:** **None.** This is deliberate, and Google's guidance says otherwise for server keys, so Vera checks it (P9). Google recommends IP restrictions for server-side keys. Here they would break the function: Netlify says functions do not have a fixed outbound address, the addresses change as the platform scales, and static addresses come only from Private Connectivity, an add-on for Enterprise plans ([Netlify docs](https://docs.netlify.com/manage/security/private-connectivity/), checked 2026-12-09). A referrer restriction matches browser requests, and this call is made by the server, which sends no referrer.
+   - The protections that remain: the API restriction; the key lives only in Netlify; the guard in `netlify/lib/auth/`; the daily caps in step 4; and rotation (below).
+   - Copy the key once. It goes into step 6 and nowhere else: not in chat, a commit, a document or a log.
+
+6. **Set the variables on the main site only (owner).** Netlify, the main site, Site configuration, Environment variables.
+   - `GOOGLE_MAPS_API_KEY`: the key. Mark it secret. Set a value for the **Production** context only. Leave Deploy previews, Branch deploys and Local development **unset**. If the dashboard offers "Contains secret values" for this variable, tick it (unverified on Free, section 3.1).
+   - `PROS_ENABLED`: optional. **Leave it unset to keep Find a pro on** (ADR 0006 §2: unset means on). To ship dark, set it to exactly `false`: both functions then answer 503 `unavailable`, with no database call and no Google call. Only the exact value `false` turns it off. Any other value, including `true`, means on.
+   - **Never** add `GOOGLE_MAPS_API_KEY` to the console site.
+
+7. **Redeploy the main site (owner).** Deploys, then Trigger deploy, then Deploy site. Values are fixed at deploy time, so a variable changed without a deploy has no effect. Read the deploy log to confirm the build finished.
+
+8. **Smoke check (owner, after the deploy).** A request with no token is answered by the guard, so it never reaches Google or the database and costs nothing:
+
+   ```bash
+   curl -sS -i -X POST https://<main-host>/api/pros/search \
+     -H 'Origin: https://<main-host>' -H 'Content-Type: application/json' -d '{}'
+   curl -sS -i -X POST https://<main-host>/api/pros/saved \
+     -H 'Origin: https://<main-host>' -H 'Content-Type: application/json' -d '{}'
+   ```
+
+   Each should answer **401** (`{"error":"unauthorized"}`) or **403** (`{"error":"forbidden"}`), with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex` in the headers. If either answers 404 or 500, stop and send the deploy log to Nico.
+
+   Two checks that need a signed-in test account:
+   - **Kill switch (recommended before the first real use):** set `PROS_ENABLED` to `false`, redeploy, and check a signed-in request returns 503 `unavailable`. Then unset `PROS_ENABLED` and redeploy. An unsigned request may get 401 first, so it does not test the switch.
+   - **One live search (after Juno's Find a pro screens ship, card P7):** sign in on the main site with a test account in a test household that has a ZIP. Open a job marked Needs a pro, tap Find a pro, and search once. Expect a list of businesses. Then check the Quotas page shows one Text Search request. Use a test household only: until the owner publishes the Terms and Privacy Policy, no real household uses pros (ADR 0006, owner question 3). Quinn's live-check script (card P4) replaces this by hand when it exists.
+
+**Monthly check and rotation.**
+- Once a month, read the Places usage in the Google Cloud project. At **800** requests in a month for either method (80% of the 1,000 free), warn the orchestrator, as section 8 asks. The daily caps allow at most 930 a month per method.
+- To rotate the key: create a new key with the same restrictions (step 5), update `GOOGLE_MAPS_API_KEY` (step 6), redeploy (step 7), then delete the old key in Credentials. Rotate at once on any suspicion, and check the usage for calls you did not make.
+- Record the key's name, creation date and restriction in your password manager. Not in the repo.
+
+**Not verified here:**
+- The quota names and the console labels in steps 2 to 5 come from Google's documentation pages, not from a live console. Check them as you go.
+- The Netlify "Contains secret values" option on Free (section 3.1).
+- Google's response at the daily cap (429 `RESOURCE_EXHAUSTED`, ADR 0006 §7).
 
 ## Handoff
 

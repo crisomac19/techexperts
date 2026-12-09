@@ -9,6 +9,8 @@ Limits: 8 members per household, 500 active jobs, 10 photos per job, 3 MB per ph
 Side effects: transitions write one `chore_events` row each; completing a repeating job creates its next occurrence; leaving or removal returns the person's unfinished jobs to the board.
 Changed: 2026-12-09 first version. Shape: [ADR 0005](../adr/0005-v2-job-board.md) (proposed) including section 10. Migrations written, tested on PGlite and a real PG16 (section 9), **not yet run on a hosted Supabase project**. 2026-12-09 fix batch: Vera's review JB-1 to JB-9, ADR section 11, Quinn F-1, Q-QA-1, JB-P2-2 (section 10).
 
+**v2.2 "Find pros nearby"** adds `households.zip`, `chore_pros`, the `pro_saved` and `pro_removed` events and 5 RPCs in `20261210100000_pros.sql`: see [data-pros.md](data-pros.md). It runs after the three files below.
+
 ## 1. Run order for the owner (SQL editor, dev project first, then production)
 
 | Step | File | What it does |
@@ -54,9 +56,9 @@ All have RLS on. Clients hold `select` only.
 | `household_members` | `role` (`owner`, `member`), `display_name` (1-40), `joined_at`; **unique `user_id`** (one household per user in v2: drop `household_members_user_id_key` to allow more) | members of the household |
 | `household_invites` | `expires_at` (7 days), `used_by`, `used_at`, `revoked_at`; `code_hash` is a SHA-256 of the normalised code and **has no select grant** | members (hash column excluded: `select *` fails, list the columns) |
 | `chores` | `title`, `notes`, `room`, `category`, `severity` (`low`, `normal`, `high`), `status`, `due_on` (date), `repeat_unit` + `repeat_every` (day 1-365, week 1-52, month 1-12; a repeat needs `due_on`), `repeat_of` (unique), `created_by`, `assignee_id`, `completed_by/at`, `completion_note`, `verified_by/at`, `reopen_reason`, `reopened_at`, `cancelled_at`, `created_at`, `updated_at` | members |
-| `chore_events` | `event` (`created`, `claimed`, `assigned`, `unassigned`, `started`, `done`, `verified`, `reopened`, `needs_pro`, `cancelled`), `actor_id`, `assignee_id`, `created_at`; no free text | members |
+| `chore_events` | `event` (`created`, `claimed`, `assigned`, `unassigned`, `started`, `done`, `verified`, `reopened`, `needs_pro`, `cancelled`, and from v2.2 `pro_saved`, `pro_removed`), `actor_id`, `assignee_id`, `created_at`; no free text | members |
 | `chore_photos` | `kind` (`before`, `after`, `progress`), `storage_path` (unique, checked shape), `uploaded_by`; composite key to the chore so the household always matches | members |
-| view `my_household` | `household_id, name, timezone, my_role, my_display_name, member_count, has_chores`; one row, or none before the first household | caller's own |
+| view `my_household` | `household_id, name, timezone, my_role, my_display_name, member_count, has_chores`, and from v2.2 `zip` (last); one row, or none before the first household | caller's own |
 | view `chore_board` | every `chores` column plus `urgency_band` (`'urgent'`, `'soon'` or null), `urgency_rank` (0, 1, 2), `is_overdue`, `can_check` (`status = 'done'` and `completed_by` is not the caller). **The score is never exposed.** | members |
 | view `household_fair_share` | `household_id, user_id, display_name, completed_30d`; every current member (0 included); done or verified in the last 30 days; counts only | members |
 
@@ -146,6 +148,7 @@ Every function takes a supabase-js client (publishable key + the member's sessio
 | `photos.mjs` | `uploadChorePhoto`, `addChorePhoto`, `attachPhoto`, `listChorePhotos`, `downloadPhoto`, `createPhotoLoader`, `buildPhotoPath`, `isPhotoPath`, `BUCKET`, `MAX_PHOTO_BYTES` |
 | `fair-share.mjs` | `getFairShare` |
 | `profile.mjs` | unchanged (v1) |
+| `pros.mjs` | v2.2: `setHouseholdZip`, `getChorePro`, `listChorePros`, `saveChorePro`, `removeChorePro`, `isZip`, `isPlaceId` (see [data-pros.md](data-pros.md)) |
 
 Photo flow for a screen: `createChore` (pass `id: newChoreId()` so a retry is safe) -> `attachPhoto({kind:'before'})`; to finish: `uploadChorePhoto` -> `completeChore(id, {photoPath, note})`. Resizing and re-encoding (long edge 1600 px, WebP, JPEG when the browser returns PNG) happens in the browser **before** these calls and is not in this layer.
 

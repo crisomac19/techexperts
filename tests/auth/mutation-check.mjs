@@ -66,6 +66,7 @@ export const MUTATIONS = [
   M("ADR 0003: devBaseUrl without the CONTEXT gate", DEV, 'if (env.CONTEXT !== "dev") { once(name, "not dev"); return undefined; }', ""),
   M("ADR 0003: devBaseUrl without the loopback gate", DEV, 'if (!loopback(u)) { once(name, "not loopback"); return undefined; }', ""),
   M("ADR 0003: devBaseUrl accepts other names", DEV, 'if (!DEV_NAMES.includes(name)) throw new TypeError("devBaseUrl: unknown override name");', ""),
+  M("ADR 0006 P2: DEV_GOOGLE_PLACES_URL not in the allow-list", DEV, '"DEV_GITHUB_API_URL", "DEV_GOOGLE_PLACES_URL"]', '"DEV_GITHUB_API_URL"]'),
   M("ADR 0003: loopback by prefix, not exact", DEV, "LOOPBACK.has(u.hostname) &&", "(u.hostname.startsWith(\"127.0.0.1\") || u.hostname.startsWith(\"localhost\")) &&"),
   M("ADR 0003: devBaseUrl logs the value", DEV, 'log(`${name} ignored: ${reason}`)', 'log(`${name} ignored: ${reason} ${env[name]}`)'),
   // browser module (tests/auth/browser.test.mjs)

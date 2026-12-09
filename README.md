@@ -37,6 +37,8 @@ Netlify environment variables only. Values are never committed and never put in 
 | `SUPABASE_URL` | no | yes (app) | Production Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | no (public by design) | yes (app) | `sb_publishable_...` key, read by functions and `/api/public-config` |
 | `CHAT_ENABLED` | no | optional | Set only to `false` to turn the chat off (takes effect on the next deploy) |
+| `GOOGLE_MAPS_API_KEY` | yes | yes (Find a pro) | Google key for Places API (New), restricted to that API only. Used by `/api/pros/search` and `/api/pros/saved`. Production value only; never on the console site. Setup: `docs/deployment-netlify.md` section 14 |
+| `PROS_ENABLED` | no | optional | Kill switch for Find a pro. Unset means on. Set only to `false` to turn it off (503 `unavailable`, no Google call); takes effect on the next deploy |
 | `NPM_FLAGS` | no | yes | `--ignore-scripts` |
 
 **Console site**
@@ -53,7 +55,7 @@ Netlify environment variables only. Values are never committed and never put in 
 | `CONSOLE_GITHUB_BRANCH` | no | optional | Default `main` |
 | `NPM_FLAGS` | no | yes | `--ignore-scripts` |
 
-Never set: the Supabase secret key, `service_role` key or JWT secret (none exist in this project). `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` are never set. `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` and `DEV_SUPABASE_URL` are never set in Netlify (the dev overrides are read only in local runs, and there is no `DEV_SUPABASE_URL`). `CONSOLE_GITHUB_TOKEN` is not used. The name is `GITHUB_TOKEN` (D28).
+Never set: the Supabase secret key, `service_role` key or JWT secret (none exist in this project). `ANTHROPIC_LOG` and `ANTHROPIC_CUSTOM_HEADERS` are never set. `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` and `DEV_SUPABASE_URL` are never set in Netlify (the dev overrides are read only in local runs, and there is no `DEV_SUPABASE_URL`). `CONSOLE_GITHUB_TOKEN` is not used. The name is `GITHUB_TOKEN` (D28). `GOOGLE_MAPS_API_KEY` is never set on the console site (ADR 0006 §6), and `DEV_GOOGLE_PLACES_URL` is never set in Netlify.
 
 ## Placeholders to replace before the first deploy
 
