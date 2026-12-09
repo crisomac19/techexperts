@@ -224,23 +224,24 @@ Secrets held in the **Supabase dashboard**, not ours to deploy:
 
 ## 7. Data model (build plan + proposed changes)
 
-data-auth-engineer owns the schema. These are proposals for it to accept or reject:
+data-auth-engineer owns the schema. These are proposals for it to accept or reject. **v2 (Phase 2a, the household job board) builds a subset with the changes in [ADR 0005](adr/0005-v2-job-board.md) (proposed): households, members, invites, chores and chore photos only, all writes through `security definer` RPCs, urgency band computed in a view.**
 
 | Table | Change from the build plan | Why |
 |---|---|---|
 | `profiles` | `id` (= `auth.users.id`), `role` (`user`, `super_admin`), `created_at`; created by a signup trigger; select-own RLS; no client write grants; trigger lock on `role` | ADR 0002; spec and tests in [api/data-profiles.md](api/data-profiles.md) |
-| `household_members` (new) | `household_id, user_id, role (owner, member), joined_at` instead of a `members` array on `households` | RLS policies can join on it ("is the caller a member of this household?") |
-| `chores` | add `created_by, category, trade, severity, urgency_band, completed_by, completed_at, verified_at`; status enum: `open, assigned, in_progress, done, verified, reopened, needs_pro, cancelled` | Notify the creator on completion; urgency score in [01](01-use-case-and-scoring.md) |
-| `chore_photos` | add `uploaded_by`; `kind` in `before, after, progress, receipt, pro_completion` | Evidence trail |
+| `households` | `id, name, timezone (IANA), created_by, created_at` (ADR 0005 §1) | `timezone` decides "today" for due dates, repeats and the urgency band |
+| `household_members` (new) | `household_id, user_id, role (owner, member), display_name, joined_at` instead of a `members` array on `households`; unique `user_id` in v2 (one household per user) | RLS policies can join on it ("is the caller a member of this household?"); `display_name` because `profiles` is own-row only (ADR 0005 §1) |
+| `chores` | add `created_by, category, trade, severity, urgency_band, completed_by, completed_at, verified_at`; status enum: `open, assigned, in_progress, done, verified, reopened, needs_pro, cancelled`. **v2 (ADR 0005 §1–4):** no `trade` and no stored `urgency_band` (computed in the `chore_board` view); `due_on date` instead of `due_at`; adds `notes, room, assignee_id, repeat_unit, repeat_every, repeat_of, completion_note, verified_by, reopen_reason, reopened_at, cancelled_at, updated_at`; no client writes, one RPC per transition; no delete, cancel only | Notify the creator on completion; urgency score in [01](01-use-case-and-scoring.md) |
+| `chore_photos` | add `uploaded_by`; `kind` in `before, after, progress, receipt, pro_completion`. **v2:** adds `household_id, storage_path`; kinds `before, after, progress` only (ADR 0005 §6) | Evidence trail |
 | `quotes` (new) | `id, job_id, pro_id, amount_cents, currency, notes, valid_until, status (sent, accepted, declined, expired)` | Several pros quote one job |
 | `jobs` | keep; drop the single `quote` field; add `accepted_quote_id`, status `quote_requested, quoted, booked, pro_done, verified, paid, cancelled` | Matches the pro flow |
 | `pros` | add `user_id`, `place_id` (Google; allowed to store), `phone_verified`, `license_number`, `license_checked_at` | "Pro" is a row, not a `profiles.role`; verified flags set only by trusted paths (§11) |
 | `notification_prefs` (new) | `user_id, push, email, sms, quiet_start, quiet_end, timezone` | Reminders need it |
 | `reminders` | add `status (pending, sending, sent, failed)`, `attempts` | Postgres claims rows before sending, so retries are safe (§8) |
-| `household_invites` (new) | `household_id, code_hash, created_by, expires_at, used_by` | Invite a partner without the Auth admin API (§11) |
+| `household_invites` (new) | `household_id, code_hash, created_by, expires_at, used_by`. **v2:** adds `id, created_at, used_at, revoked_at`; 10-character code shared by link `/app/join/#code=…`, no email; redeemed by `redeem_invite()` (ADR 0005 §5) | Invite a partner without the Auth admin API (§11) |
 | `audit_events` (optional) | who changed what status, when | Disputes with pros |
 
-Storage: one private bucket `chore-photos`, path `household/{household_id}/chore/{chore_id}/{uuid}.webp`. Storage RLS policies allow household members, who view photos through short-lived signed URLs or `download()` from their own client (Storage policies govern signing too). **Pro access to photos is held** (ADR 0002 §9 row c): security-expert did not accept pro-made signed URLs, because the pro's client picks the expiry and access could outlive the quote. It needs a separate security review when photos are designed.
+Storage: one private bucket `chore-photos`, path `household/{household_id}/chore/{chore_id}/{uuid}.webp` (v2: `.jpg` when the browser can't encode WebP, as on iOS Safari; members view photos with `download()` and object URLs, not signed URLs; ADR 0005 §6). Storage RLS policies allow household members, who view photos through short-lived signed URLs or `download()` from their own client (Storage policies govern signing too). **Pro access to photos is held** (ADR 0002 §9 row c): security-expert did not accept pro-made signed URLs, because the pro's client picks the expiry and access could outlive the quote. It needs a separate security review when photos are designed.
 
 ## 8. Key flows
 

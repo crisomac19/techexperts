@@ -15,11 +15,8 @@ grant anon, authenticated to authenticator;
 create schema if not exists extensions;
 grant usage on schema extensions to anon, authenticated;
 
--- Hosted Supabase: public is usable by the API roles and new objects there are granted to them by default.
+-- Hosted Supabase: public is usable by the API roles (default privileges are set at the end of this file).
 grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
-alter default privileges in schema public grant all on functions to anon, authenticated;
-alter default privileges in schema public grant all on sequences to anon, authenticated;
 
 -- ---------- auth ----------
 create schema auth;
@@ -151,3 +148,12 @@ begin
 end
 $$;
 grant execute on function storage.foldername(text), storage.filename(text), storage.extension(text) to anon, authenticated;
+
+-- Default privileges, set LAST so only the migrations' objects are affected.
+-- Hosted Supabase grants ALL on new tables/functions/sequences in `public` to anon and authenticated. Whether it also
+-- does so outside `public` is unverified (docs/security/v1-review-platform.md P1-5), so this emulation takes the worst
+-- case and applies it everywhere: a migration that forgets to REVOKE from anon fails the contract tests here
+-- instead of passing by luck. Schema USAGE is still needed to reach an object, as on the real thing.
+alter default privileges grant all on tables to anon, authenticated;
+alter default privileges grant all on functions to anon, authenticated;
+alter default privileges grant all on sequences to anon, authenticated;

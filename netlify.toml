@@ -42,7 +42,7 @@
 [[headers]]
   for = "/app/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob: https://nttnkhjisccuyvqohcej.supabase.co; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 # The installable app's auth return pages get a code or token_hash in the URL: send no referrer.
 # Harmless until /app/auth/callback/ and /app/reset/ exist (security-expert review §18.3, R1).
@@ -53,6 +53,17 @@
 
 [[headers]]
   for = "/app/reset/*"
+  [headers.values]
+    Referrer-Policy = "no-referrer"
+
+# The household invite page gets the invite code in the URL fragment (ADR 0005): send no referrer.
+[[headers]]
+  for = "/app/join/"
+  [headers.values]
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/app/join/*"
   [headers.values]
     Referrer-Policy = "no-referrer"
 

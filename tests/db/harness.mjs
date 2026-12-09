@@ -22,7 +22,8 @@ import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(here, "../..");
-export const MIGRATIONS_DIR = path.join(REPO, "supabase", "migrations");
+// MIGRATIONS_DIR (env) points the suite at a mutated copy to prove the tests can fail (mutation checks only).
+export const MIGRATIONS_DIR = process.env.MIGRATIONS_DIR ? path.resolve(process.env.MIGRATIONS_DIR) : path.join(REPO, "supabase", "migrations");
 /** The last migration the owner has already run in production (v1). Later files must be re-runnable. */
 export const V1_LAST_MIGRATION = "20261208120000_private_anon_revoke_and_not_after.sql";
 

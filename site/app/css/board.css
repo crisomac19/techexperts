@@ -1,0 +1,227 @@
+/* Hearthlist v2 job board components (owner: Sable). Tokens only: no hex values (they live in tokens.css).
+   Load after app.css: <link href="/app/css/tokens.css">, app.css, board.css.
+   Class reference, states and contrast: docs/design/visual/job-board.md.
+   CSP note: the main site allows no inline style attributes. Nothing here needs one (bars use <progress>, sizes are classes). */
+
+/* ------------------------------------------------------------------ small shared pieces */
+.btn--compact { width: auto; min-height: var(--target); padding: 0 var(--space-3); font-size: var(--text-small); }   /* 44 px, for actions inside cards, rows and banners */
+.btn--critical { color: var(--color-error); }                                                                      /* quiet red text button: Remove, Cancel job */
+
+.tag {                                                                      /* tiny neutral label: You, Owner, Waiting to sync */
+  display: inline-flex; align-items: center; gap: var(--space-1); vertical-align: middle;
+  padding: 0 var(--space-2); min-height: 1.5rem; border-radius: var(--radius-full);
+  background: var(--color-surface-sunken); color: var(--color-text);
+  font-size: var(--text-caption); font-weight: 600; line-height: 1.2;
+}
+.tag .icon { width: 0.875rem; height: 0.875rem; }
+
+.avatar--sm { width: 2rem; height: 2rem; font-size: 0.8125rem; }
+.avatar--empty { background: transparent; color: var(--color-text-muted); box-shadow: inset 0 0 0 2px var(--color-field-border); }   /* nobody yet: ring + icon, not a name */
+.avatar--empty .icon { width: 1rem; height: 1rem; }
+
+/* ------------------------------------------------------------------ chips: status and urgency band
+   Always icon + words. The tint and ring only add emphasis; text is always --color-text. */
+.chip {
+  --chip-bg: transparent; --chip-accent: var(--color-text-muted); --chip-ring: var(--color-field-border); --chip-ring-w: 1px;
+  display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%;
+  min-height: 1.75rem; padding: 0.125rem var(--space-2) 0.125rem 0.375rem; border-radius: var(--radius-full);
+  background: var(--chip-bg); color: var(--color-text);
+  box-shadow: inset 0 0 0 var(--chip-ring-w) var(--chip-ring);
+  font-size: 0.8125rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere;
+}
+.chip .icon { width: 1rem; height: 1rem; color: var(--chip-accent); }
+/* Status (value = the database status, set as data-status) */
+.chip[data-status="open"] { --chip-accent: var(--color-text-muted); }                                                                                 /* outline only: waiting for someone */
+.chip[data-status="assigned"] { --chip-bg: var(--color-primary-bg); --chip-accent: var(--color-primary); --chip-ring: transparent; }
+.chip[data-status="in_progress"] { --chip-bg: var(--color-primary-bg); --chip-accent: var(--color-primary); --chip-ring: var(--color-primary); }      /* assigned + ring: started */
+.chip[data-status="done"] { --chip-bg: var(--color-success-bg); --chip-accent: var(--color-success); --chip-ring: transparent; }
+.chip[data-status="verified"] { --chip-bg: var(--color-success-bg); --chip-accent: var(--color-success); --chip-ring: var(--color-success); --chip-ring-w: 2px; }   /* done + 2 px ring: someone checked it */
+.chip[data-status="reopened"] { --chip-bg: var(--color-surface-sunken); --chip-accent: var(--color-text); --chip-ring: var(--color-text); --chip-ring-w: 1px; }   /* neutral, strong ring: look again; not a warning colour */
+.chip[data-status="needs_pro"] { --chip-bg: var(--color-info-bg); --chip-accent: var(--color-info); --chip-ring: transparent; }
+.chip[data-status="cancelled"] { --chip-bg: var(--color-surface-sunken); --chip-accent: var(--color-text-muted); --chip-ring: transparent; font-weight: 500; }
+/* Urgency band (data-band): words, never the score. Error red = Urgent, Warning = Soon. */
+.chip[data-band="urgent"] { --chip-bg: var(--color-error-bg); --chip-accent: var(--color-error); --chip-ring: var(--color-error); font-weight: 700; }
+.chip[data-band="soon"] { --chip-bg: var(--color-warning-bg); --chip-accent: var(--color-warning); --chip-ring: var(--color-warning); font-weight: 700; }
+
+/* ------------------------------------------------------------------ segmented filters (wrapping variant of .segmented) */
+.segmented--wrap { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); }
+
+/* ------------------------------------------------------------------ job card (solid content, never glass) */
+.job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.job {
+  position: relative; display: grid; gap: var(--space-2); min-width: 0;
+  padding: var(--space-3); border-radius: var(--radius-card);
+  background: var(--color-surface); box-shadow: var(--shadow-1);
+  transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.job--urgent { box-shadow: inset 4px 0 0 var(--color-error), var(--shadow-1); padding-left: calc(var(--space-3) + 4px); }
+.job--soon { box-shadow: inset 4px 0 0 var(--color-warning), var(--shadow-1); padding-left: calc(var(--space-3) + 4px); }   /* edge is extra: the chip carries the word */
+.job__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.job__chips { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); min-width: 0; }
+.job__avatar { margin-left: auto; }                                  /* aria-hidden; the assignee's name is in .job__meta */
+.job__title { font-size: 1.0625rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.job__link { color: var(--color-text); text-decoration: none; }
+.job__link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-card); }   /* whole card is the tap target (>= 44 px high) */
+.job__link:focus-visible { outline: none; }
+.job__link:focus-visible::after { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.job__meta { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.job__meta li { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
+.job__meta .icon { width: 1rem; height: 1rem; }
+.job__due--overdue { color: var(--color-error); font-weight: 600; }   /* "Overdue" is written out and has its own icon */
+.job__actions { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: var(--space-2); }   /* above the stretched link; visible buttons for every swipe (WCAG 2.5.7) */
+.job__sync { justify-self: start; }                                  /* .tag with an icon: "Waiting to sync" */
+@media (hover: hover) { .job:hover { box-shadow: var(--shadow-2); } .job--urgent:hover { box-shadow: inset 4px 0 0 var(--color-error), var(--shadow-2); } .job--soon:hover { box-shadow: inset 4px 0 0 var(--color-warning), var(--shadow-2); } }
+.job:active { background: var(--color-surface-sunken); }
+.job-group + .job-group { margin-top: var(--space-3); }
+
+/* ------------------------------------------------------------------ floating Add button (glass) */
+.app-shell--tabbed.app-shell--fab { --chrome-bottom: calc(var(--tabbar-h) + var(--space-3) + var(--fab-h) + var(--space-3)); }   /* page padding and toasts clear the button */
+html:has(.app-shell--fab) { scroll-padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--fab-h) + var(--space-6)); }   /* WCAG 2.4.11 */
+.fab {
+  position: fixed; z-index: 25;
+  right: max(var(--space-3), var(--safe-right), calc((100vw - var(--measure-page)) / 2 + var(--space-3)));
+  bottom: calc(var(--tabbar-h) + var(--space-2) + var(--space-3) + var(--safe-bottom));
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--fab-h); min-width: var(--fab-h); padding: 0 var(--space-4); border-radius: var(--radius-full);
+  background: var(--glass-surface-strong); color: var(--glass-active);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: inset 0 0 0 2px var(--glass-active), var(--shadow-2);
+  border: 0; font-size: var(--text-body); font-weight: 700; line-height: 1.2; text-decoration: none; text-align: center;
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.fab .icon { width: 1.5rem; height: 1.5rem; stroke-width: 2; }
+.fab:focus-visible { outline: 2px solid var(--glass-focus); outline-offset: 3px; }
+.fab:active { transform: scale(0.97); }
+@media (hover: hover) { .fab:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 2px var(--glass-active), var(--shadow-3); } }
+
+/* ------------------------------------------------------------------ photos (content: solid) */
+.photo { margin: 0; display: grid; gap: var(--space-1); min-width: 0; }
+.photo__frame { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-card); background: var(--color-surface-sunken); }
+.photo__img { width: 100%; height: 100%; object-fit: cover; }
+.photo__label {                                                      /* Before / After: solid backing, so it passes on any photo */
+  position: absolute; top: var(--space-2); left: var(--space-2); max-width: calc(100% - var(--space-3));
+  padding: 0.125rem var(--space-2); border-radius: var(--radius-full);
+  background: var(--color-text); color: var(--color-bg);
+  font-size: var(--text-caption); font-weight: 700; line-height: 1.4;
+}
+.photo__caption { font-size: var(--text-small); line-height: var(--lh-small); color: var(--color-text-muted); overflow-wrap: anywhere; }
+.photo__placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--space-2); padding: var(--space-3); text-align: center; color: var(--color-text); font-size: var(--text-small); line-height: var(--lh-small); }
+.photo__placeholder .icon { width: 2rem; height: 2rem; color: var(--color-text-muted); }
+.photo--loading .photo__frame::after {                               /* shimmer, same as .skeleton */
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--color-skeleton-hi), transparent); animation: shimmer 1.4s ease-in-out infinite;
+}
+.photo--broken .photo__frame, .photo--private .photo__frame { aspect-ratio: auto; min-height: 9rem; }   /* grows with large text */
+.photo--broken .photo__placeholder, .photo--private .photo__placeholder { position: static; }
+.photo-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: var(--space-3); }   /* before + after side by side, stacked when narrow */
+button.photo, a.photo { padding: 0; background: none; border: 0; text-align: left; text-decoration: none; color: inherit; border-radius: var(--radius-card); }   /* tappable tile (open full size) */
+
+/* ------------------------------------------------------------------ photo picker field */
+.picker { display: grid; gap: var(--space-2); }
+.picker__input { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); opacity: 0; }   /* real <input type="file">, focusable */
+.picker__button { cursor: pointer; }
+.picker__input:focus-visible + .picker__button { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.picker__preview { display: grid; gap: var(--space-2); max-width: 20rem; }
+.picker__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.picker[aria-busy="true"] .picker__button { cursor: progress; }
+.picker--invalid .picker__button { box-shadow: inset 0 0 0 1px var(--color-error); border-color: var(--color-error); }   /* + .field__error with icon and words */
+.picker--invalid .field__error { display: flex; }
+
+/* ------------------------------------------------------------------ empty board */
+.empty__actions { display: grid; gap: var(--space-2); justify-items: center; width: 100%; }
+.empty__actions .btn { max-width: 22rem; }
+.empty__hint { color: var(--color-text-muted); font-size: var(--text-small); max-width: 22rem; }
+
+/* ------------------------------------------------------------------ household members */
+.member { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 4rem; padding: var(--space-2) var(--space-3); }
+.member__main { flex: 1 1 8rem; min-width: 0; }
+.member__name { font-weight: 600; overflow-wrap: anywhere; }
+.member__role { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.member__action { margin-left: auto; }
+
+/* ------------------------------------------------------------------ invite code card */
+.invite { display: grid; gap: var(--space-3); }
+.invite__code {
+  margin: 0; padding: var(--space-3); border-radius: var(--radius-field); text-align: center;
+  background: var(--color-surface-sunken); color: var(--color-text);
+  font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;   /* XXXXX-XXXXX: 0/O and 1/l stay distinct */
+  font-size: 1.5rem; font-weight: 700; line-height: 1.3; letter-spacing: 0.12em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all;
+}
+.invite__meta { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.invite__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: var(--space-2); }
+.invite--expired .invite__code { color: var(--color-text-muted); text-decoration: line-through; text-decoration-thickness: 2px; }   /* + the word "Expired" in .invite__meta */
+.btn[data-copied="true"] { background: var(--color-success-bg); border-color: var(--color-success); }               /* label changes to "Copied" too */
+
+/* ------------------------------------------------------------------ fair share (counts as text, bars decorative) */
+.fair { display: grid; gap: var(--space-3); }
+.fair__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.fair__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.fair__name { font-weight: 600; overflow-wrap: anywhere; }
+.fair__count { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.fair__bar {                                                         /* <progress aria-hidden="true">: the text beside it is the data */
+  grid-column: 1 / -1; width: 100%; height: 0.75rem; border: 0; border-radius: var(--radius-full); overflow: hidden;
+  -webkit-appearance: none; appearance: none; background: var(--color-surface-sunken); color: var(--color-primary);
+}
+.fair__bar::-webkit-progress-bar { background: var(--color-surface-sunken); border-radius: var(--radius-full); }
+.fair__bar::-webkit-progress-value { background: var(--color-primary); border-radius: var(--radius-full); }
+.fair__bar::-moz-progress-bar { background: var(--color-primary); border-radius: var(--radius-full); }
+.fair__total { color: var(--color-text-muted); font-size: var(--text-small); }
+
+/* ------------------------------------------------------------------ confirm sheet and toast additions */
+.sheet__subject { color: var(--color-text); font-weight: 600; overflow-wrap: anywhere; }   /* the job or person being affected, quoted in the body */
+.toast__action { margin-left: auto; min-height: var(--target); min-width: var(--target); padding: 0 var(--space-2); background: none; border: 0; border-radius: var(--radius-field); color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 0.2em; }   /* Undo */
+.toast .toast__text { min-width: 0; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------------ offline banner */
+.banner--offline { box-shadow: inset 4px 0 0 var(--banner-accent), inset 0 0 0 1px var(--color-border); }
+.banner--sticky { position: sticky; top: calc(var(--navbar-h) + var(--safe-top)); z-index: 15; }
+.banner--sticky.banner--offline { box-shadow: inset 4px 0 0 var(--banner-accent), inset 0 0 0 1px var(--color-border), var(--shadow-1); }
+.banner__meta { margin-top: var(--space-1); color: var(--color-text-muted); }   /* "2 changes waiting" */
+
+/* ------------------------------------------------------------------ offline: writes are off (ADR 0005) */
+/* Disabled-offline button: stays focusable (aria-disabled="true"), keeps full-contrast text, loses its fill, and says why in .btn__why. */
+.btn[aria-disabled="true"][data-offline], .btn--primary[aria-disabled="true"][data-offline] {
+  background: var(--color-surface-sunken); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-field-border); border-style: dashed; cursor: not-allowed;
+}
+.btn__why { display: block; width: 100%; margin-top: var(--space-1); color: var(--color-text-muted); font-size: var(--text-small); font-weight: 400; line-height: var(--lh-small); text-align: center; }   /* "Back online to add jobs." */
+.fab[aria-disabled="true"] { background: var(--glass-opaque); color: var(--color-text); box-shadow: inset 0 0 0 2px var(--color-field-border), var(--shadow-1); -webkit-backdrop-filter: none; backdrop-filter: none; cursor: not-allowed; }
+/* "Being updated": a backend function is missing. Calm info banner, no alarm; actions stay disabled-offline style. */
+.banner--updating { background: var(--color-info-bg); --banner-accent: var(--color-info); }
+
+/* ------------------------------------------------------------------ fallbacks */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .fab { background: var(--glass-opaque); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .fab { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-opaque); }
+}
+@media (prefers-contrast: more) {
+  .fab { box-shadow: inset 0 0 0 3px var(--color-text), var(--shadow-3); color: var(--color-text); }
+  .job, .photo__frame, .invite__code { box-shadow: inset 0 0 0 1px var(--color-text); }
+  .job--urgent { box-shadow: inset 4px 0 0 var(--color-error), inset 0 0 0 1px var(--color-text); }
+  .job--soon { box-shadow: inset 4px 0 0 var(--color-warning), inset 0 0 0 1px var(--color-text); }
+  .chip, .chip[data-status], .chip[data-band] { box-shadow: inset 0 0 0 2px var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fab:active, .fab:hover { transform: none; }
+  .photo--loading .photo__frame::after { animation: none; transform: none; background: none; }
+}
+@media (forced-colors: active) {
+  .fab, .job, .chip, .tag, .photo__frame, .invite__code, .avatar--empty { border: 1px solid CanvasText; }
+  .photo__label { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .fair__bar::-webkit-progress-value { background: Highlight; }
+  .fair__bar::-moz-progress-bar { background: Highlight; }
+  .fair__bar { border: 1px solid CanvasText; }
+  .job__link:focus-visible::after, .fab:focus-visible { outline-color: Highlight; }
+}
+
+/* ------------------------------------------------------------------ wider screens and large text */
+@media (min-width: 640px) {
+  .job-list { gap: var(--space-3); }
+  .photo-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 22.5rem) {
+  .invite__code { font-size: 1.25rem; letter-spacing: 0.04em; }
+  .fab { padding: 0 var(--space-3); }
+  .toast__action { margin-left: 0; }
+  .toast { flex-wrap: wrap; }
+}

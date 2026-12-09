@@ -52,6 +52,8 @@
   --hl-tint-success-dark: #1A4150;
   --hl-tint-warning-dark: #3A3426;
   --hl-tint-info-dark: #1F4468;
+  --hl-tint-primary: #E1EEF1;       /* assigned / in progress chips (v2) */
+  --hl-tint-primary-dark: #1B4B5A;
   --hl-sunken: #EAEEF2;        /* skeletons, segmented track */
   --hl-sunken-dark: #2A4A73;
 
@@ -84,6 +86,7 @@
   --color-warning-bg: var(--hl-tint-warning);
   --color-error-bg: var(--hl-tint-error);
   --color-info-bg: var(--hl-tint-info);
+  --color-primary-bg: var(--hl-tint-primary);
   --color-skeleton: var(--hl-border);
   --color-skeleton-hi: var(--hl-light-gray);
   --color-scrim: rgb(15 30 51 / 0.45);
@@ -132,6 +135,7 @@
   --field-h: 3rem;          /* 48 px */
   --navbar-h: 3.5rem;
   --tabbar-h: 4rem;
+  --fab-h: 3.5rem;          /* floating Add button (v2) */
   --measure-auth: 26rem;
   --measure-page: 40rem;
 
@@ -178,6 +182,7 @@
     --color-warning-bg: var(--hl-tint-warning-dark);
     --color-error-bg: var(--hl-tint-error-dark);
     --color-info-bg: var(--hl-tint-info-dark);
+    --color-primary-bg: var(--hl-tint-primary-dark);
     --color-skeleton: var(--hl-sunken-dark);
     --color-skeleton-hi: rgb(255 255 255 / 0.18);
     --color-scrim: rgb(0 0 0 / 0.55);
@@ -225,6 +230,7 @@
   --color-warning-bg: var(--hl-tint-warning-dark);
   --color-error-bg: var(--hl-tint-error-dark);
   --color-info-bg: var(--hl-tint-info-dark);
+  --color-primary-bg: var(--hl-tint-primary-dark);
   --color-skeleton: var(--hl-sunken-dark);
   --color-skeleton-hi: rgb(255 255 255 / 0.18);
   --color-scrim: rgb(0 0 0 / 0.55);
