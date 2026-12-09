@@ -198,6 +198,10 @@ Everything else in the batch: **Security review: approved.**
 - **Mutants, run against the concurrency file through `MIGRATIONS_DIR`:** dropping the `detach_member` lock fails JB-R1a; dropping the re-check fails JB-R1b. Each half of the fix has its own test.
 - **Still open, not security blockers:** the owner's decision on `remove_member` (§3.3), JB-P2-1 (the flag, the only red test), and the hosted checks T-JB-10 and T-JB-P2-5.
 
+### 7.1b F-3 sign-off (2026-12-09)
+
+**Security review: approved for F-3.** The guarded `revoke execute on function private.profiles_lock_columns() from public, anon, authenticated` in `do $hard$` closes a client-executable trigger function. The role lock still works, because Postgres checks execute rights on a trigger function only when the trigger is created, not when it fires. `tests/db/roles.test.mjs` passes 17 of 17 with the role-lock tests, and dropping the revoke fails F-3.
+
 ### 7.2 The caps helper and its grant
 
 - `upload_within_caps` must be executable by `authenticated`, because the storage policy runs as the uploader. It is `security definer` with `search_path = ''`, takes one text argument, writes nothing and returns one boolean. It counts objects in **the folder named by the path being uploaded** and objects **owned by the caller** in the last 24 h.
