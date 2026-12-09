@@ -23,6 +23,9 @@ const status = (page) => page.locator("#pros-status");
 async function start(page, opts) { const t = await household(opts); await logIn(page, t.sam); return t; }
 async function search(page, trade) { if (trade) await page.getByLabel("Trade").selectOption({ label: trade }); await page.getByRole("button", { name: /^Search( again)?$/ }).click(); }
 
+/** A second person on a new browser context (the first page stays signed in, so /app/login/ would redirect away). */
+async function other(browser, page, user) { const ctx = await browser.newContext({ serviceWorkers: "block", baseURL: new URL(page.url()).origin }); const p = hydrated(await ctx.newPage()); await logIn(p, user); return p; }
+
 const SAFETY_NOTE = /If this is an emergency, call 911 or your gas or electric company first\./;
 const HONEST = /These are Google listings\. Hearthlist hasn't checked these businesses/;
 
@@ -47,7 +50,7 @@ test.describe("1 ZIP first time (P1)", () => {
     expect(body).not.toHaveProperty("zip"); // the server reads the household's ZIP; the browser never sends one
     await expect(toast(page, "ZIP code saved.").or(status(page).filter({ hasText: /ZIP code saved/ }))).toBeVisible();
     await expect(page.getByText("Searching near 94110")).toBeVisible();
-    expect((await placesRequests())[0].body.textQuery).toMatch(/ in 94110$/);
+    await expect.poll(async () => (await placesRequests())[0]?.body?.textQuery ?? "").toMatch(/ in 94110$/);
     expect(await page.evaluate(() => window.__geo)).toBe(0);
   });
 
@@ -102,7 +105,7 @@ test.describe("2 ZIP edit (G5, G6)", () => {
 });
 
 test.describe("3 entry points", () => {
-  test("a Needs a pro job shows the card with Find pros nearby; a job that is not marked has no entry", async ({ page }) => {
+  test("a Needs a pro job shows the card with Find pros nearby; a job that is not marked has no entry", async ({ page, browser }) => {
     const t = await start(page);
     await page.goto(JOB(t.cid));
     const np = page.locator("section.needs-pro");
@@ -111,27 +114,31 @@ test.describe("3 entry points", () => {
     await np.getByRole("link", { name: "Find pros nearby" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Find pros" })).toBeVisible();
     const open = await household({ status: "open" });
-    await page.context().clearCookies(); await logIn(page, open.sam);
-    await page.goto(JOB(open.cid));
-    await expect(page.getByRole("link", { name: "Find pros nearby" })).toHaveCount(0);
+    const p2 = await other(browser, page, open.sam);
+    await p2.goto(JOB(open.cid));
+    await expect(p2.locator("h1, h2").first()).toBeVisible();
+    await expect(p2.getByRole("link", { name: "Find pros nearby" })).toHaveCount(0);
+    await expect(p2.locator("section.needs-pro")).toHaveCount(0);
   });
 
-  test("Mark and find pros: the job becomes Needs a pro and the search page opens; Only mark it keeps her on the job", async ({ page }) => {
+  test("Mark and find pros: the job becomes Needs a pro and the search page opens; Only mark it keeps her on the job", async ({ page, browser }) => {
     const a = await start(page, { status: "open" });
     await page.goto(JOB(a.cid));
-    await page.getByRole("button", { name: /Needs a pro/ }).click();
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Needs a pro" }).click();
     const sheet = page.getByRole("dialog", { name: "Needs a pro" });
     await expect(sheet).toContainText("You choose who to call.");
     await sheet.getByRole("button", { name: "Mark and find pros" }).click();
     await expect(toast(page, "Marked as Needs a pro.")).toBeVisible();
     await expect(page).toHaveURL(/\/app\/job\/pros\/\?id=/);
     const b = await household({ status: "open" });
-    await page.context().clearCookies(); await logIn(page, b.sam);
-    await page.goto(JOB(b.cid));
-    await page.getByRole("button", { name: /Needs a pro/ }).click();
-    await page.getByRole("dialog", { name: "Needs a pro" }).getByRole("button", { name: "Only mark it" }).click();
-    await expect(toast(page, "Marked as Needs a pro.")).toBeVisible();
-    await expect(page).toHaveURL(/\/app\/job\//);
+    const p2 = await other(browser, page, b.sam);
+    await p2.goto(JOB(b.cid));
+    await p2.getByRole("button", { name: "More" }).click();
+    await p2.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Needs a pro" }).click();
+    await p2.getByRole("dialog", { name: "Needs a pro" }).getByRole("button", { name: "Only mark it" }).click();
+    await expect(toast(p2, "Marked as Needs a pro.")).toBeVisible();
+    await expect(p2).toHaveURL(/\/app\/job\/(?!pros)/);
   });
 
   test("a job with a saved pro shows the Pro card and the 'Pro saved' marker on the board; a Done job shows it read-only; Checked has no Change or Remove", async ({ page }) => {
@@ -248,7 +255,11 @@ test.describe("6 the result card", () => {
     await expect(full.locator(".pro__rating .visually-hidden")).toHaveText(/Google rating 4\.7 out of 5, 213 reviews|Rated 4\.7 out of 5 on Google, 213 reviews/);
     await expect(full.locator(".pro__area")).toHaveText("Mission District, San Francisco");
     await expect(full.getByRole("link", { name: "Call: Example Plumbing 1" })).toHaveAttribute("href", "tel:+14155550101");
-    await expect(full.getByRole("link", { name: "Text: Example Plumbing 1" })).toHaveAttribute("href", "sms:+14155550101");
+    // Text exists on every device but is shown only where a messages app does (a coarse pointer: the phone project)
+    const text = full.locator("a.pro__text");
+    await expect(text).toHaveAttribute("href", "sms:+14155550101");
+    await expect(text).toHaveAttribute("aria-label", "Text: Example Plumbing 1");
+    if (test.info().project.name.startsWith("phone")) await expect(text).toBeVisible(); else await expect(text).toBeHidden();
     const web = full.getByRole("link", { name: /Website: Example Plumbing 1/ });
     await expect(web).toHaveAttribute("href", "https://example.test/p1");
     await expect(web).toHaveAttribute("target", "_blank");
@@ -260,7 +271,7 @@ test.describe("6 the result card", () => {
     await expect(card(page, "Example Plumbing 3").locator(".pro__phone")).toContainText("No phone number listed.");
     await expect(card(page, "Example Plumbing 3").getByRole("link", { name: /^(Call|Text):/ })).toHaveCount(0);
     await expect(card(page, "Example Plumbing 4").getByRole("link", { name: /^Website:/ })).toHaveCount(0);
-    await expect(card(page, "Example Plumbing 9").locator(".pro__rating")).toContainText("5 on Google · 1 review");
+    await expect(card(page, "Example Plumbing 9").locator(".pro__rating")).toContainText("5.0 on Google · 1 review");
     await expect(card(page, "Example Plumbing 10").locator(".pro__rating")).toContainText("1,204 reviews");
     await expect(card(page, "Example Plumbing 8").getByRole("link", { name: /^Website:/ })).toHaveCount(0); // javascript: never becomes a link
     await expect(card(page, "Example Plumbing 5")).toHaveCount(0); // closed
@@ -304,7 +315,7 @@ test.describe("8 save, change, remove (any member)", () => {
     const t = await start(page); await page.goto(PROS(t.cid)); await search(page, "Plumber");
     await card(page, "Example Plumbing 1").getByRole("button", { name: "Save to this job: Example Plumbing 1" }).click();
     await expect(toast(page, "Saved to this job.")).toBeVisible();
-    await expect(card(page, "Example Plumbing 1").getByText("Saved to this job")).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/job\/(?!pros)/); // Save goes back to the job
     const ctx = await browser.newContext({ serviceWorkers: "block", baseURL: new URL(page.url()).origin });
     const b = hydrated(await ctx.newPage()); await logIn(b, t.alex);
     const saved = b.waitForRequest((r) => r.url().includes("/api/pros/saved"));
@@ -374,8 +385,9 @@ test.describe("9 saved pro states", () => {
     }
   });
   test("offline: 'Connect to see their details', and Change and Remove are dimmed with their reasons", async ({ page, context }) => {
-    const t = await withPro(page); await page.goto(JOB(t.cid)); await context.setOffline(true);
-    await expect(page.getByText(/(A pro|Pro) saved\. Connect to see their details\./)).toBeVisible();
+    const t = await withPro(page); await page.goto(JOB(t.cid));
+    await expect(page.locator("section.pro-card")).toContainText("Example Plumbing 2"); await context.setOffline(true);
+    await expect(page.getByText(/A pro is saved\. Connect to see their details\./)).toBeVisible();
     await expect(page.getByRole("button", { name: "Change pro for this job" })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("Back online to change the pro.")).toBeVisible();
     await expect(page.getByText("Back online to remove the pro.")).toBeVisible();
@@ -383,7 +395,7 @@ test.describe("9 saved pro states", () => {
   test("the details are fetched once per visit, not after a claim or an edit", async ({ page }) => {
     const t = await withPro(page); await page.goto(JOB(t.cid)); await expect(page.locator("section.pro-card")).toContainText("Example Plumbing 2");
     const n = (await placesRequests()).filter((r) => r.kind === "details").length;
-    await page.getByRole("button", { name: /^Claim/ }).click(); await page.waitForTimeout(600);
+    await page.getByRole("button", { name: /^(Claim|I'll handle it)/ }).click(); await page.waitForTimeout(600);
     expect((await placesRequests()).filter((r) => r.kind === "details").length).toBe(n);
   });
 });
@@ -431,7 +443,7 @@ test.describe("11 accessibility (axe on every state; both colour schemes; reflow
   test("reflow at 320 px and 200% text: no horizontal scroll, the tab bar never covers a focused control, targets are 44 px", async ({ page }) => {
     const t = await start(page); await page.setViewportSize({ width: 320, height: 640 }); await page.goto(PROS(t.cid)); await search(page, "Plumber");
     await expect(page.locator("li.pro").first()).toBeVisible();
-    await page.addStyleTag({ content: "html{font-size:200% !important}" });
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important")); // CSSOM, not a <style> tag: the page CSP forbids that
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true);
     for (const el of await page.locator("li.pro .btn, li.pro a.btn").all()) { const b = await el.boundingBox(); if (b) expect(b.height).toBeGreaterThanOrEqual(43.5); }
     const bar = await page.getByRole("navigation", { name: "Main" }).boundingBox();
@@ -465,6 +477,7 @@ test.describe("12 content scan", () => {
     await page.goto(JOB(t.cid)); await grab();
     await page.goto(PROS(t.cid)); await grab(); await search(page, "Plumber"); await expect(page.locator("li.pro").first()).toBeVisible(); await grab();
     await card(page, "Example Plumbing 1").getByRole("button", { name: /^Save to this job/ }).click(); await grab();
+    await expect(page).toHaveURL(/\/app\/job\/(?!pros)/);
     await page.goto(JOB(t.cid)); await expect(page.locator("section.pro-card")).toContainText("Example Plumbing 1"); await grab();
     await page.goto("/app/household/"); await grab();
     let text = seen.join("\n");

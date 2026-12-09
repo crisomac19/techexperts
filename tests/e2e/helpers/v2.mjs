@@ -129,7 +129,9 @@ export const requests = async () => (await fetch(`${MOCK.supabase}/__mock/reques
 export const ORIGIN_URL = ORIGIN;
 
 /** Re-run every migration (they are re-runnable) to restore what a test dropped. */
-export const restoreSchema = () => adminSql("", { migrations: true });
+// The v2.2 migration widens my_household (a view column cannot be dropped), so the older migration that recreates it with fewer
+// columns would fail on a replay: drop the view first and let the migrations rebuild it in order (chores, then pros adds zip).
+export const restoreSchema = async () => { await adminSql("drop view if exists public.my_household"); return adminSql("", { migrations: true }); };
 
 /** axe after every transition has finished (a dialog that is still fading in gives false contrast readings). */
 export async function axe(page, label) {

@@ -11,7 +11,7 @@ Sources: `docs/adr/0006-find-pros-nearby.md` section 7, `docs/api/pros.md`, `doc
 | Database tests (Ada's 52, RLS isolation, limits, grants, events, re-run) | `supabase/tests/pros.test.mjs` | `npm test` | Ada's; reviewed, see mutation results below |
 | Quotas under real concurrency on PG16 (4 new tests) | `tests/db/concurrency.test.mjs` | `npm run test:db` and `npm test` | done, passing (11 of 11 in the file) |
 | Functions end to end with no screens (29 tests: contract, every error row, limits, saved pro, nothing stored) | `tests/e2e/main/pros-api.spec.mjs` | `SITE=main`, desktop project only | done, passing |
-| Screens, scenarios 1 to 12 of the flow spec (about 30 tests) | `tests/e2e/main/pros-ui.spec.mjs` | `SITE=main`, both projects, with `QA_PROS_UI=1` | **written, not run**: the screens are not built; skipped by default (not run is not passed) |
+| Screens, scenarios 1 to 12 of the flow spec (36 tests per project) | `tests/e2e/main/pros-ui.spec.mjs` | `SITE=main`, both projects, always on (the `QA_PROS_UI` gate was removed) | run: 72 pass on both projects (reconciled with the build, see the v2.2 section of `v2-verdict.md`) |
 | Content integrity: no vetted, verified, background-checked, licensed, insured, Pro Match, quote or invented rating or review count in `netlify/lib/system-prompt.mjs` and `site/index.html` | `tests/content/integrity.test.mjs` | `npm test` | prompt clean; **`site/index.html` red until Juno applies `docs/design/copy/v2.2-vetted-rewording.md` section 1** |
 | Live check against real Google, once, by the owner | `tests/live/places-live-check.mjs` (+ `tests/mocks/places-live-check.test.mjs`, 6 tests) | by hand, never CI | done, self-tested against the mock; **not run against Google** |
 
@@ -21,7 +21,7 @@ Sources: `docs/adr/0006-find-pros-nearby.md` section 7, `docs/api/pros.md`, `doc
 
 ## Mutation checks run on this work (14 migration mutants, 4 function mutants; each in a scratch copy)
 
-Migration (`pros.test.mjs` and the new concurrency tests): household lock removed from search and from details, the four limits off by one (search 10 and 30, details 60 and 100), the membership check removed, anon allowed to execute `pro_search_begin`, `chore_pros` readable by everyone, the Needs a pro check removed, the quota row not recorded, clients allowed to read `private.pro_lookups`, a made-up ZIP default, and the person window widened. All 14 caught. Function (`pros-api.spec.mjs`): mask widened, closed businesses kept, an automatic retry, page size 20. See the handback for the result of the last one.
+Migration (`pros.test.mjs` and the new concurrency tests): household lock removed from search and from details, the four limits off by one (search 10 and 15, details 60 and 20), the membership check removed, anon allowed to execute `pro_search_begin`, `chore_pros` readable by everyone, the Needs a pro check removed, the quota row not recorded, clients allowed to read `private.pro_lookups`, a made-up ZIP default, and the person window widened. All 14 caught. Function (`pros-api.spec.mjs`): mask widened, closed businesses kept, an automatic retry, page size 20. See the handback for the result of the last one.
 
 ## Open points for the screens (conflicts between Wren's copy and Sable's markup; the UI spec accepts either until decided)
 

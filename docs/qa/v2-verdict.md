@@ -69,3 +69,37 @@ Owed for v2.1 (not run; added to the owner's device list above):
 - **iPhone, sticky footer:** with the on-screen keyboard open the footer must stay above the keyboard and Save must stay tappable; scrolling the sheet behind a sticky footer must not jump on iOS Safari.
 - **iPhone, home indicator:** the footer's bottom padding includes the safe-area inset; confirm the home indicator bar does not sit on Save or its reason line, in the installed app and in Safari.
 - Android (Chrome, installed): the same two checks with the gesture bar.
+
+## v2.2: Find pros nearby (Quinn, 2026-12-09)
+
+**Verdict: G2 (v2.2): PASS on everything that can be run here, with the live Google check and real devices owed.** One known intermittent test (N1, below) fails in the full run; it is not caused by v2.2.
+
+| Check | Result |
+|---|---|
+| `npm test` | 920 tests: **915 pass, 0 fail**, 5 skipped |
+| `npm run test:db` (PGlite plus real PG16 concurrency) | 233 tests: **233 pass, 0 fail** (the four new quota-race tests included) |
+| `SITE=main` e2e, desktop and phone, every spec (22.0 min, offset 100) | 480 run: **433 pass, 1 fail, 46 skipped**. Skips: 29 API tests that run on desktop only, plus the 17 footer and other desktop-or-phone-only skips from v2.1 |
+| `pros-ui.spec.mjs` (scenarios 1 to 12, axe light and dark on every state, reflow, reduced motion, content scan) | 72 of 72 pass, desktop and phone, `QA_PROS_UI` gate removed |
+| `pros-api.spec.mjs` (real functions, Places mock) | 29 of 29 pass (desktop) |
+| info-pages and landing, after Juno's demo batch ("Tour coming soon", no transcript link, no timestamps) | pass in the full run; no test asserted the old markup |
+| Console e2e (once, `netlify/lib/auth` changed) | 366 run: **365 pass, 0 fail, 1 skipped** |
+| Mutation checks | 14 of 14 migration mutants caught; 4 of 4 function mutants caught; Rafa's FP-4 and FP-5 tests: 4 of 5 mutants caught, the fifth (drop `encodeURIComponent`) is an equivalent mutant because `isPlaceId` is strict |
+
+The one failure: `auth.spec.mjs:137` "Try again repeats the call once" (N1), desktop. It expects 2 public-config calls and sees 3. In isolation, 3 of 8 repeats failed. It is the same intermittent as in the v2 verdict above and sits in the sign-in screens (Iris), not in find-a-pro.
+
+Fixes to my own tests in this gate (none weakened):
+- **FP-P2-1 (Vera).** Test 10 "no Google data on the device" now runs with the service worker allowed, waits for it to control the page, and asserts at least one cache exists before scanning every cache, so the check can fail. Result cards match by exact name (Plumbing 1 vs 10). The post-save toast has no business name. The `QA_PROS_UI` gate is gone.
+- **Sable.** The reduced-motion check allows durations up to 100 ms and measures `main`, toasts and sheets.
+- **Reconciled with the build.** "later", Save redirects to the job, "Saved pro" heading, `Needs a pro` is in the More sheet, `I'll handle it` on a Needs a pro job, Text link exists everywhere and is shown only on a coarse pointer (phone project), ratings show `5.0`, the 200% text check uses CSSOM because the page CSP forbids a style tag, a second person signs in on a fresh context.
+- **A real regression found by the full run.** The J12 "not deployed" tests replay all migrations to restore the schema; Ada's v2.2 migration widens the `my_household` view, so replaying the older chores migration fails ("cannot drop columns from view") and left the mock database broken, which failed 82 later tests. `restoreSchema()` in `tests/e2e/helpers/v2.mjs` now drops that view first. This was test infrastructure, not product code. Note for the owner: the pros migration says never to re-run the chores migration after it; that holds for the hosted project too.
+
+`dl.deno.land`: not a blocker for me. `netlify dev` started in every run here (six starts today). Juno's and Sable's difference looks like per-sandbox network access.
+
+Servers: mine (ports 8988, 9088, 9188) are stopped; no `.netlify/` in the repo.
+
+Owed, not run (so not passed):
+- **The live Google check.** The owner runs once, never in CI: `GOOGLE_MAPS_API_KEY=<key> node tests/live/places-live-check.mjs` (2 billed calls). Optional `--probe-429 --confirm-billing`. Then the manual billing-SKU check in the Google console (Text Search and Place Details Enterprise only). See `docs/qa/v2-pros-plan.md`. Until then the masks, place ID shape and error codes are verified only against my mock, which copies the ADR.
+- **Real devices.** `tel:` and `sms:` on iPhone and Android (including a landline number), Text link hidden on a desktop pointer, the call-and-return flow keeping results, the ZIP field keyboard.
+- **WebKit/iOS** (the v2 owed item stands).
+- **Kill switch and "not configured" through a running server** (only Rafa's unit tests and my stubbed-status UI tests cover them).
+- Earlier v2 owed items: hosted dev-project checks, `remove_member`.
