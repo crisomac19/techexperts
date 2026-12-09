@@ -10,7 +10,8 @@
 .notify__text { color: var(--color-text); overflow-wrap: anywhere; }
 .notify__note { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* "These two switches follow your account..." */
 .notify__actions { display: grid; gap: var(--space-2); justify-items: start; }
-.notify__actions .btn:not(.btn--quiet):not(.btn--compact) { justify-self: stretch; }   /* the one primary or "See how" is full width; the quiet text button keeps its own width */
+.notify__actions .btn:not(.btn--quiet):not(.btn--compact) { justify-self: stretch; }
+.notify__actions .btn--quiet { margin-inline-start: calc(-1 * var(--space-3)); }   /* the quiet button's own side padding would indent its words; pull it back so the text lines up with the copy above */   /* the one primary or "See how" is full width; the quiet text button keeps its own width */
 
 /* Status: icon + words, always. The tint and ring only add emphasis; the text is --color-text. data-state is the one hook Juno sets. */
 .notify__status {
@@ -45,6 +46,9 @@
 /* Loading: skeleton lines, no status word until known. */
 .notify__skeleton { display: grid; gap: var(--space-2); }
 .notify__skeleton .skeleton--pill { height: 2rem; width: 45%; border-radius: var(--radius-full); }
+
+/* Large text on a small phone: "notifications" is one long word and .btn pads in rem, so at 200 % on 320 px the label did not fit. Cap the side padding by viewport width, pad top and bottom for a wrapped label, and let a last-resort break happen. */
+:is(.notify, .notify-card, .notify-sheet) .btn:not(.btn--quiet):not(.btn--compact) { padding: var(--space-2) min(var(--space-4), 4vw); overflow-wrap: anywhere; }
 
 /* Busy button: a small ring before the label ("Turning on..."). aria-busy stays the real signal; the label changes too. */
 @keyframes notify-spin { to { transform: rotate(360deg); } }

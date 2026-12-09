@@ -95,7 +95,7 @@ const TESTS = ["guard.test.mjs", "guard-extra.test.mjs", "real-supabase-js.test.
 const only = process.argv[2];
 const scratch = await mkdtemp(path.join(tmpdir(), "hl-mut-"));
 try {
-  for (const d of ["netlify/lib/auth", "tests/auth", "site/app/js/auth"]) await cp(path.join(ROOT, d), path.join(scratch, d), { recursive: true });
+  for (const d of ["netlify/lib", "tests/auth", "site/app/js/auth"]) await cp(path.join(ROOT, d), path.join(scratch, d), { recursive: true });
   await cp(path.join(ROOT, "package.json"), path.join(scratch, "package.json"));
   await symlink(path.join(ROOT, "node_modules"), path.join(scratch, "node_modules"), "dir");
   await cp(path.join(ROOT, "netlify/functions"), path.join(scratch, "netlify/functions"), { recursive: true });
