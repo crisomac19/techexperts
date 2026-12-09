@@ -99,7 +99,7 @@ Any signed-in page with no household sends her to `/app/start/`, except `/app/ac
 
 ### 5.1 Rules
 
-After any successful sign-in the app asks whether she belongs to a household. If not, she goes to `/app/start/` (F1), keeping her `next` (a job link from a partner opens E1 if she isn't in that household, which is correct).
+After any successful sign-in the app asks whether she belongs to a household. If not, she goes to `/app/start/` (F1), keeping her `next` (a job link from a partner, opened by someone with no household, goes to F1; settled in the P3 review, E1 is kept only for a person who is in a household but can't see that job).
 
 - One screen to choose, one short form to finish. No carousel, no tour, no permission asks (HIG Launching, Onboarding, Privacy).
 - The **display name** is asked once, in the same form as the household name or the code, so there is no extra screen: "What should we call you?" It is stored per household (`household_members.display_name`, 1 to 40, ADR §1). I folded it into the form instead of a separate step: it is one submit, nothing is asked twice (WCAG 3.3.7), and `create_household` and `redeem_invite` both take it as a parameter. If Juno finds a reason for a separate step, only the layout changes. Google sign-in may prefill the first name from the account's provider data; she can edit it.
@@ -261,7 +261,7 @@ One at a time, none on the empty first-run board:
 
 ### 6.8 The Add job button
 
-A labelled pill, "+ Add job", 44 px tall at least, trailing edge, above the tab bar and safe area. It is the screen's one primary action. In the DOM it follows the filter chips and comes before the list. The list has `padding-bottom` and `scroll-padding-bottom` for it and the tab bar, so a focused card is never covered (WCAG 2.4.11). At 200 % text the label may wrap.
+A labelled pill, "+ Add job", 44 px tall at least, trailing edge, above the tab bar and safe area. It is the screen's one primary action; while the empty-board card (6.5) is showing, the pill is hidden so there is one **Add job**, the card's. In the DOM it follows the filter chips and comes before the list. The list has `padding-bottom` and `scroll-padding-bottom` for it and the tab bar, so a focused card is never covered (WCAG 2.4.11). At 200 % text the label may wrap.
 
 ## 7. B2 Add a job
 
@@ -495,6 +495,8 @@ Title "Mark done", job title under it. **Cancel** and **Mark done** (prominent).
 | 5 | `bad_state` | "This job changed while you were looking. Here's the latest." Sheet closes, B4 refreshes |
 
 The first time a person opens this sheet, a tip shows once: "Tip: a clear photo of the finished job is all anyone needs." (remembered per device).
+
+**Cancel with a photo or note chosen** asks first, the same alert as Edit (12.5): "Discard your changes?", **Discard changes**, **Keep editing**. With nothing entered it closes at once.
 
 ### 8.5 Repeat, notes and History on the detail screen
 
@@ -782,6 +784,8 @@ Toasts
 | Needs a pro | Marked as Needs a pro. |
 | Handled | On your list: {title}. |
 | Removed | Removed from the board. |
+| Edit saved | Saved. |
+| Before photo added | Photo added. |
 
 ### 12.5 Add and edit a job (B2, B3)
 
@@ -801,7 +805,9 @@ Toasts
 | Month drift note | Short months move this earlier. A job due on the 31st lands on the 28th after February and stays there. |
 | Notes | Notes (optional) |
 | Safety note | If this is an emergency, call 911 or your gas or electric company first. The job can wait on the board. |
-| Discard | Discard this job? · Discard job · Keep editing |
+| Discard (Add) | Discard this job? · What you've entered won't be saved. · Discard job · Keep editing |
+| Discard (Edit, Mark done) | Discard your changes? · What you've entered won't be saved. · Discard changes · Keep editing. Shows only when something was entered or changed |
+| Add a before photo (sheet) | Add a before photo · Photo · A before photo helps whoever takes it on. · Save · Take or choose a photo first. · toast: Photo added. |
 | Camera blocked | Hearthlist can't use the camera. Choose a photo from your library instead, or allow the camera for this site in your phone's settings. |
 | Photo upload failed | Job saved. The photo didn't upload. Try again, or add it later from the job. |
 
@@ -869,7 +875,7 @@ The share text carries no household name, address or email.
 
 ### 12.10 Account additions (A1)
 
-Name · {Name} · Edit · Your name · What should we call you? · Cancel · Save · Add the name we should show to the others.
+Row: Name · {Name} · Edit (accessible name "Edit name"). Sheet (confirmed in the P3 review): title Your name · label What should we call you? · hint Everyone in the household sees it. · Cancel · Save · empty: Add the name we should show to the others. · 1 to 40 characters, `autocomplete="nickname"` · toast Saved.
 
 ### 12.11 Server error codes (ADR §2, §5): one meaning each, no blame
 
@@ -879,13 +885,13 @@ The client maps each code to words; the raw code is never shown. Always paired w
 |---|---|---|
 | `not_found` | A job | This job was removed. (the page, with **Back to jobs**) |
 | `not_found` | Anything else (the ADR also uses it for "not your household") | We can't find that. It may have been removed. |
-| `not_allowed` | Edit, assign or remove | You can't do that on this job. {Name} added it, so {Name} can. |
+| `not_allowed` | Edit, assign, hand back or remove | You can't do that on this job. Only the person who added it, or the person who has it, can. (ADR 0005 §11: creator or current assignee; no names, so it stays true when they are the same person) |
 | `not_allowed` | Check or reopen | Someone else in the household checks the jobs you finish. |
 | `not_allowed` | Anything else | You can't do that on this job. |
 | `not_allowed` | Leave (last member, jobs left) | The "can't be closed yet" alert (9.5) |
 | `bad_state` | Any job action | This job changed while you were looking. Here's the latest. |
 | `bad_input` | A form (usually caught first on the device) | Something didn't look right. Check what you entered and try again. |
-| `photo_missing` | Mark done, add photo | The photo didn't arrive. Add it again, then try once more. |
+| `photo_missing` | Mark done, add photo | The photo didn't arrive. Try again, and we'll send it once more. |
 | `limit_reached` | Adding a job | This household has the most open jobs it can hold. Finish or remove some, then add more. |
 | `limit_reached` | Adding a photo | This job has the most photos it can hold. |
 | `limit_reached` | Invites | You've made a lot of invites today. Try again tomorrow. |
@@ -923,7 +929,7 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 
 **Focus order**
 - B1: skip link, h1, banner, filter group (one tab stop, arrows inside), Refresh, cards in order (title link, then its quick button), tab bar; **Add job** follows the filters in the DOM (a labelled region "Add a job"), so a keyboard user reaches it early. Same order in every state.
-- B4: skip link, back link, h1, status and assignment, primary action, other buttons, More, details, photo buttons, History, tab bar.
+- B4: skip link, back link, More (the navigation bar's trailing button, as on iOS), h1, status and assignment, primary action, other buttons, details, photo buttons, History, tab bar.
 - G1: skip link, h1, members, **Invite someone**, waiting invite (**Cancel invite**), fair share, **Leave household**, tab bar.
 
 **Sheets and alerts**: `<dialog>` or equivalent, focus moves in (title field for B2, sheet title for others), is trapped, Escape means Cancel or Close, focus returns to the opener. Alerts focus the safe choice. One sheet at a time; the page behind is inert.

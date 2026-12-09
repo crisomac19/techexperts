@@ -120,4 +120,60 @@ describe("two connections at the same instant", () => {
     for (const u of [J, K]) assert.ok(pg.psql("hl", `select count(*) from public.household_members where user_id = '${u}'`).stdout.trim() <= "1");
     assert.ok(told(rK) || told(rJ), `at least one redeem must succeed: ${rK.out} | ${rJ.out}`);
   });
+
+  // ---- Vera section 7: the removed or departing member's own invite made at the same instant (JB-R1, both orderings) ----
+  const redeemOk = async (u, code, name) => /"ok": true/.test((await pg.session("hl", asUser(u, `select public.redeem_invite('${code}', '${name}');`))).out);
+  const isMember = (u, hid) => pg.psql("hl", `select count(*) from public.household_members where user_id = '${u}' and household_id = '${hid}'`).stdout.trim() === "1";
+
+  test("JB-R1a: an invite B makes while the owner removes B can never bring B back", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "66666666-6666-4666-8666-6666666666a1", R = "66666666-6666-4666-8666-6666666666b1";
+    const hid = await household(O, "RaceRemove"); await mkUser(R);
+    const c0 = codeOf(await pg.session("hl", asUser(O, `select code from public.create_invite('${hid}');`)));
+    assert.ok(await redeemOk(R, c0, "R"));
+    const pR = pg.session("hl", asUser(R, `select code from public.create_invite('${hid}'); select pg_sleep(1.5);`)); // R holds its transaction open
+    await sleep(500);
+    const pO = pg.session("hl", asUser(O, `select public.remove_member('${hid}', '${R}');`));
+    const [rR, rO] = await Promise.all([pR, pO]);
+    assert.equal(rO.code, 0, rO.err);
+    assert.equal(isMember(R, hid), false, "R is removed");
+    const code = codeOf(rR); // may be absent if create_invite lost the race, which is fine
+    if (code) assert.equal(await redeemOk(R, code, "R"), false, "R rejoined with the invite it made during its own removal");
+    const live = pg.psql("hl", `select count(*) from public.household_invites where household_id = '${hid}' and used_at is null and revoked_at is null and expires_at > now()`).stdout.trim();
+    assert.equal(live, "0", "a live invite created by the removed member survived the removal");
+    assert.equal(isMember(R, hid), false);
+  });
+
+  test("JB-R1b: an invite B asks for while B's own leave_household holds the lock can never bring B back", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "77777777-7777-4777-8777-7777777777a1", L = "77777777-7777-4777-8777-7777777777b1";
+    const hid = await household(O, "RaceLeave"); await mkUser(L);
+    const c0 = codeOf(await pg.session("hl", asUser(O, `select code from public.create_invite('${hid}');`)));
+    assert.ok(await redeemOk(L, c0, "L"));
+    const pL = pg.session("hl", asUser(L, `select public.leave_household('${hid}'); select pg_sleep(1.5);`));
+    await sleep(500);
+    const pI = pg.session("hl", asUser(L, `select code from public.create_invite('${hid}');`)); // waits behind the leave, with a membership check made before the wait
+    const [rL, rI] = await Promise.all([pL, pI]);
+    assert.equal(rL.code, 0, rL.err);
+    assert.equal(isMember(L, hid), false, "L left");
+    const code = codeOf(rI);
+    if (code) assert.equal(await redeemOk(L, code, "L"), false, "L rejoined with an invite made while leaving");
+    const live = pg.psql("hl", `select count(*) from public.household_invites where household_id = '${hid}' and used_at is null and revoked_at is null and expires_at > now()`).stdout.trim();
+    assert.equal(live, "0", "a live invite made by someone who had left survived");
+  });
+
+  // ---- JB-R2 / JB-9: membership is checked BEFORE the lock, so a stranger cannot make members wait ----
+  test("JB-R2: a stranger who knows a household id cannot queue on its lock: leave_household answers not_found at once while a member holds the lock", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const O = "88888888-8888-4888-8888-8888888888a1", S = "88888888-8888-4888-8888-8888888888b1";
+    const hid = await household(O, "LockProbe"); await mkUser(S);
+    const holder = pg.session("hl", asUser(O, `select code from public.create_invite('${hid}'); select pg_sleep(2.5);`)); // owner holds the household lock
+    await sleep(600);
+    const t0 = Date.now();
+    const probe = await pg.session("hl", asUser(S, `select public.leave_household('${hid}');`));
+    const took = Date.now() - t0;
+    assert.match(sessionOut(probe), /not_found/, `a stranger must get not_found: ${sessionOut(probe)}`);
+    assert.ok(took < 1500, `the stranger waited ${took} ms: leave_household locks the household before checking membership (JB-9)`);
+    assert.equal((await holder).code, 0);
+  });
 });

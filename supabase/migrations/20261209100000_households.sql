@@ -139,6 +139,9 @@ $$;
 create or replace function private.detach_member(p_household uuid, p_user uuid) returns void
 language plpgsql set search_path = '' as $$
 begin
+  -- JB-R1: take the household lock first (lock order: households by id, then invites), so an invite being created by
+  -- the leaving member finishes before this runs, and one that starts after it sees they are no longer a member.
+  perform 1 from public.households where id = p_household for update;
   if to_regclass('public.chores') is not null then
     -- each job handed back to the board gets an 'unassigned' event (chore_events exists from migration 2)
     with moved as (
@@ -243,6 +246,8 @@ begin
   -- JB-5a: serialise with other invite creations and redeems on this household (one live invite, member cap).
   -- Lock order everywhere: households (by id), then invites.
   perform 1 from public.households h where h.id = p_household_id for update;
+  -- JB-R1: membership may have ended while we waited for the lock (leave or remove); check again now that we hold it.
+  if not private.is_member(p_household_id) then raise exception 'not_found' using errcode = 'P0002'; end if;
   if (select count(*) from public.household_members m where m.household_id = p_household_id) >= 8 then
     raise exception 'household_full' using errcode = 'P0001';
   end if;

@@ -117,6 +117,7 @@ Repeats: created **on done** (not verify), once (`unique repeat_of`), same detai
 | `not_allowed` | 42501 | you are a member but this action is not yours (for example checking your own completion); also RLS and Storage refusals |
 | `bad_state` | P0001 | someone acted first or the status doesn't allow it; refresh the job |
 | `bad_input` | 22023 | a value was refused (length, category, repeat range, date, unknown assignee) |
+| `bad_input` on `create_chore` | 22023 | **JB-7 (decided: accept):** a chore id that already exists, including one in another household, is refused as `bad_input`; it tells only someone who already holds a 122-bit id that it is taken |
 | `photo_missing` | P0001 | the photo object is not in Storage, is not yours, or is for another job; upload again |
 | `limit_reached` | P0001 | 10 photos, 500 active jobs, or 10 invites a day |
 | `already_in_household`, `household_full` | P0001 | `create_household` raises the first; `create_invite` raises the second; `redeem_invite` returns both |
@@ -191,6 +192,7 @@ All eight differences I listed are accepted in ADR section 11. Where code and AD
 | JB-5 | `create_invite` locks the household row first. `redeem_invite` looks the code up, then locks the joined and the caller's own household **in id order**, re-checks the invite under the lock, and re-reads the caller's household before the emptiness check, so a join racing the auto-delete waits and then sees a household that is gone or no longer empty. Lock order everywhere: households (by id), then invites. Concurrency tests on a real PG16: `tests/db/concurrency.test.mjs` (Quinn). |
 | JB-6 | `private.photo_object_ok` fails closed: migration 2 raises an error when `storage.objects.owner_id` is missing. Test T-JB-6. |
 | JB-7 | **Decision: accept.** `create_chore` with an existing chore id of **another** household answers `bad_input`, while a fresh id succeeds. It tells only someone who already holds a 122-bit chore id that the id is taken. Not worth a second code path; written down here. Test pins the behaviour. |
+| JB-R1 high | `private.detach_member` takes the household row lock first, and `create_invite` re-checks membership after taking its lock (`not_found` if the caller has since left or been removed). An invite created by someone as they leave or are removed can no longer stay live. Applies to `leave_household` and `remove_member`. Tests: Quinn's JB-R1 orderings in `tests/db/concurrency.test.mjs`. |
 | JB-8 | Expiry tested on its own (the revoke in the old test had masked it); every public view must be `security_invoker`. |
 | JB-9 | `leave_household` checks membership **before** taking the household lock. |
 | JB-P2-2 | `downloadPhoto` refuses any blob that is not `image/webp` or `image/jpeg` (`bad_input`): hosted Storage does not sniff content. Test T-JB-P2-2. |
