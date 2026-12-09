@@ -112,7 +112,9 @@ create table storage.objects (
   bucket_id text references storage.buckets (id),
   name text,
   owner uuid,
-  owner_id text,
+  -- The hosted Storage API fills owner_id with the caller's sub on upload; the default emulates that for tests that
+  -- insert rows directly as a user (tests/mocks/storage-pglite.mjs sets it explicitly).
+  owner_id text default coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')),
   created_at timestamptz default now(),
   updated_at timestamptz default now(),
   last_accessed_at timestamptz default now(),

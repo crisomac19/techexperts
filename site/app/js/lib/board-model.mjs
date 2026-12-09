@@ -91,12 +91,9 @@ export function viewFor(filter, jobs, me, now) {
   return { ready, ...g, flat: null, count: ready.length + g.urgent.length + g.soon.length + g.rest.length };
 }
 
-// ---- invite codes (ADR 0005 section 5)
-export function normalizeCode(text) {
-  let t = String(text ?? "");
+// ---- invite codes: pull the code out of pasted text (a whole link, or just the code); data/invites.mjs validates and normalises it
+export function codeFromText(text) {
+  const t = String(text ?? "");
   const at = t.search(/code=/i);
-  if (at >= 0) t = t.slice(at + 5).split(/[&#\s]/)[0];
-  return t.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  return at >= 0 ? t.slice(at + 5).split(/[&#\s]/)[0] : t;
 }
-export const validCode = (n) => /^[0-9A-HJKMNP-TV-Z]{10}$/.test(n);
-export const formatCode = (raw) => { const c = String(raw ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase(); return c.length === 10 ? `${c.slice(0, 5)}-${c.slice(5)}` : String(raw ?? ""); };

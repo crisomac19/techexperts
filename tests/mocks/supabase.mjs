@@ -28,6 +28,33 @@ const FACTOR_IDS = Object.freeze({
 });
 
 const uuid = () => crypto.randomUUID();
+
+/** Does an uploaded image still carry metadata? JPEG: APP1 Exif/XMP, APP13 or a GPS tag; WebP: EXIF/XMP chunks. */
+export function inspectImage(b) {
+  const out = { format: "unknown", hasExif: false, hasXmp: false, hasGps: false };
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    out.format = "jpeg";
+    let i = 2;
+    while (i + 4 < b.length && b[i] === 0xff) {
+      const marker = b[i + 1]; const len = b.readUInt16BE(i + 2);
+      if (marker === 0xe1 && b.subarray(i + 4, i + 8).toString("latin1") === "Exif") out.hasExif = true;
+      if (marker === 0xe1 && b.subarray(i + 4, i + 33).toString("latin1").startsWith("http://ns.adobe.com/xap")) out.hasXmp = true;
+      if (marker === 0xda) break;
+      i += 2 + len;
+    }
+  } else if (b.length > 12 && b.subarray(0, 4).toString("latin1") === "RIFF" && b.subarray(8, 12).toString("latin1") === "WEBP") {
+    out.format = "webp";
+    let i = 12;
+    while (i + 8 <= b.length) {
+      const id = b.subarray(i, i + 4).toString("latin1"); const len = b.readUInt32LE(i + 4);
+      if (id === "EXIF") out.hasExif = true;
+      if (id === "XMP ") out.hasXmp = true;
+      i += 8 + len + (len % 2);
+    }
+  }
+  out.hasGps = /GPS\0|GPSLatitude|GPSLongitude/.test(b.toString("latin1"));
+  return out;
+}
 const sha256hex = (s) => crypto.createHash("sha256").update(s).digest("hex");
 const nowSec = () => Math.floor(Date.now() / 1000);
 const iso = (sec = nowSec()) => new Date(sec * 1000).toISOString();
@@ -584,6 +611,9 @@ export async function startSupabaseMock(opts = {}) {
     if (path === "/seed" && req.method === "GET") return sendJson(res, 200, seedInfo());
     if (path === "/reset" && req.method === "POST") { seed(); return sendJson(res, 200, { ok: true }); }
     if (path === "/requests" && req.method === "GET") return sendJson(res, 200, requestLog);
+    if (path === "/storage/objects" && req.method === "GET" && storage) { // what the browser really uploaded (for the "no EXIF" check)
+      return sendJson(res, 200, [...storage.blobs].map(([k, v]) => ({ key: k, mime: v.mime, size: v.bytes.length, ...inspectImage(v.bytes) })));
+    }
     if (path === "/emails" && req.method === "GET") {
       const to = url.searchParams.get("to");
       return sendJson(res, 200, emails.filter((e) => !to || e.to === to.toLowerCase()));

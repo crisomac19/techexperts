@@ -41,7 +41,7 @@ if (auth && (await requireSession(auth))) {
       if (!ctx.household) { location.replace("/app/start/"); return; }
       let jobs, savedAt = ctx.savedAt, cached = ctx.cached;
       if (!cached) {
-        try { jobs = await listBoard(sb); savedAt = Date.now(); saveCache(ctx.me, { jobs }); }
+        try { jobs = await listBoard(sb, ctx.household.household_id); savedAt = Date.now(); saveCache(ctx.me, { jobs }); }
         catch (e) { if (e.code !== "network_error") throw e; cached = true; }
       }
       if (cached) { jobs = readCache(ctx.me)?.jobs; if (!jobs && !S.loaded) throw Object.assign(new Error("network_error"), { code: "network_error" }); jobs ??= S.jobs; savedAt = readCache(ctx.me)?.savedAt ?? savedAt; }
@@ -189,10 +189,10 @@ if (auth && (await requireSession(auth))) {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.loaded) load({ silent: true }); });
 
   const flash = takeFlash();
+  await load();
   if (flash === "password_updated") toast("Password updated. You're logged in, and other devices are logged out.");
   if (flash === "email_confirmed") toast("Email confirmed.");
   if (flash === "job_removed") toast("Removed from the board.");
   if (flash === "household_created") toast("Household created.");
-  if (flash === "joined") toast("You're in.");
-  await load();
+  if (flash === "joined") toast(`You're in. Welcome to ${S.household?.name ?? "your household"}.`);
 }

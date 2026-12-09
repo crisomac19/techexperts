@@ -3,11 +3,9 @@ import { h, icon, announce } from "../core/dom.mjs";
 import { makeSheet } from "./sheet.mjs";
 import { explain } from "./report.mjs";
 import { copyText, canShare, shareLink } from "../lib/share.mjs";
-import { createInvite } from "../lib/board-data.mjs";
-import { formatCode } from "../lib/board-model.mjs";
+import { createInvite, inviteLink, formatInviteCode } from "../lib/board-data.mjs";
 import { blockedWrite } from "../lib/guard.mjs";
 
-const inviteUrl = (code) => `${location.origin}/app/join/#code=${encodeURIComponent(code)}`;
 
 export function openInvite({ sb, household, opener, onMade }) {
   if (blockedWrite("invite")) return null;
@@ -22,12 +20,12 @@ export function openInvite({ sb, household, opener, onMade }) {
     let inv;
     try { inv = await createInvite(sb, household.household_id); } catch (err) {
       const where = err.code === "limit_reached" ? "invite" : "";
-      const text = err.code === "not_allowed" || err.code === "bad_state" ? "This household is full, so it can't take anyone else yet." : explain(err, { where }) ?? "";
+      const text = explain(err, { where }) ?? "";
       const retry = h("button", { type: "button", class: "btn btn--secondary", text: "Try again" }); retry.addEventListener("click", make);
       content.replaceChildren(h("p", { role: "alert", text: err.code === "request_failed" || err.code === "network_error" ? "Couldn't make an invite. Check your connection and try again." : text }), err.code === "limit_reached" || err.code === "household_full" ? null : retry);
       return;
     }
-    const code = formatCode(inv.code), url = inviteUrl(code);
+    const code = formatInviteCode(inv.code), url = inviteLink(location.origin, inv.code);
     const copyBtn = (label, text, done) => {
       const b = h("button", { type: "button", class: "btn btn--secondary", text: label }, );
       b.prepend(icon("clipboard-document"));

@@ -2,17 +2,21 @@
 // No role, no "admin" badge, no link to anything else (A13).
 import { boot } from "../core/boot.mjs";
 import { h, icon, enterScreen } from "../core/dom.mjs";
-import { watchConnection } from "../core/connection.mjs";
 import { requireSession, watchSession, currentEmail, logOut } from "../core/session.mjs";
 import { takeFlash } from "../core/flash.mjs";
 import { toast } from "../core/toast.mjs";
+import { loadHousehold } from "../lib/context.mjs";
+import { setDisplayName } from "../lib/board-data.mjs";
+import { watchOffline } from "../lib/offline.mjs";
+import { makeSheet } from "../components/sheet.mjs";
+import { explain, showAlert } from "../components/report.mjs";
 import { installKind, installContent, onInstallChange, runInstall } from "../core/install.mjs";
 
 const $ = (s) => document.querySelector(s);
 const auth = await boot();
 if (auth && (await requireSession(auth))) {
   watchSession(auth);
-  watchConnection({ offlineText: "You're offline. Everything here still works." });
+  watchOffline();
   const view = (id) => { for (const v of ["loading", "error", "content"]) $(`#account-${v}`).hidden = v !== id; };
   const sheet = $("#install-sheet");
 
@@ -30,6 +34,34 @@ if (auth && (await requireSession(auth))) {
     $("#install-sheet-body").replaceChildren(...nodes);
   }
 
+  let hctx = null;
+  async function renderName() {
+    try { hctx = await loadHousehold(auth); } catch { hctx = null; }
+    const list = $("#name-list");
+    if (!hctx?.household) { list.hidden = true; return; }
+    $("#account-name").textContent = hctx.household.my_display_name || "";
+    list.hidden = false;
+  }
+
+  function editName(opener) {
+    const input = h("input", { class: "input", id: "edit-name-input", name: "name", type: "text", autocomplete: "name", maxlength: "60", value: hctx.household.my_display_name || "" });
+    const slot = h("div", { role: "alert" });
+    const form = h("form", { id: "edit-name-form", method: "post", novalidate: "" },
+      h("div", { class: "field" }, h("label", { class: "field__label", for: "edit-name-input", text: "Name shown to your household" }), input), slot);
+    const sh = makeSheet({ title: "Name", save: { label: "Save", form: "edit-name-form", write: "name" }, opener });
+    sh.body.append(form);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) { showAlert(slot, "Add the name we should show to the others."); input.focus(); return; }
+      try {
+        await setDisplayName(auth.supabase, hctx.household.household_id, v);
+        sh.close(); toast("Saved."); await renderName();
+      } catch (err) { const t = explain(err, { where: "name" }); if (t) showAlert(slot, t); }
+    });
+    sh.open(input);
+  }
+
   async function render() {
     try {
       const email = await currentEmail(auth);
@@ -37,6 +69,7 @@ if (auth && (await requireSession(auth))) {
     } catch { view("error"); return; }
     renderDevice();
     view("content");
+    renderName();
     enterScreen("Account");
     // "Version" comes from the shell cache name the service worker made (hl-shell-<version>); left out when there is none.
     try {
@@ -48,6 +81,7 @@ if (auth && (await requireSession(auth))) {
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (t.closest("[data-action='retry']")) { view("loading"); render(); }
+    else if (t.closest("[data-action='edit-name']")) { if (hctx) editName(t.closest("button")); }
     else if (t.closest("[data-action='logout']")) logOut(auth);
     else if (t.closest("[data-action='open-install']")) { fillSheet(); sheet.showModal(); $("#install-sheet-title").focus(); }
     else if (t.closest("[data-action='close-sheet']")) sheet.close();

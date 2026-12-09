@@ -12,7 +12,7 @@ let loggingOut = false;
 export async function clearDeviceData() {
   try { Object.keys(localStorage).filter((k) => k.startsWith("hl.data.")).forEach((k) => localStorage.removeItem(k)); } catch { /* blocked */ }
   try { indexedDB?.deleteDatabase("hl-outbox"); } catch { /* none */ }
-  try { sessionStorage.removeItem("hl.carry.email"); } catch { /* blocked */ }
+  try { sessionStorage.removeItem("hl.carry.email"); sessionStorage.removeItem("hl.carry.invite"); } catch { /* blocked */ }
 }
 
 export async function requireSession(auth) {

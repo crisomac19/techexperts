@@ -2,27 +2,27 @@
 // What it does: keeps the app shell (pages, CSS, JS, icons, fonts) in a versioned cache so the app opens offline.
 // What it never does: cache tokens, the sign-in and password pages, /api/*, Supabase, or anything not on this origin.
 // Bump VERSION on every release (it is also the "Version" line on Account). Old caches are deleted on activate.
-const VERSION = "1.0.4";
+const VERSION = "2.0.0";
 const CACHE = `hl-shell-${VERSION}`;
 
 const PRECACHE = [
-  "/app/", "/app/account/", "/app/offline/",
-  "/app/css/tokens.css", "/app/css/app.css", "/app/css/google-g.svg",
+  "/app/", "/app/household/", "/app/job/", "/app/start/", "/app/account/", "/app/offline/",
+  "/app/css/tokens.css", "/app/css/app.css", "/app/css/board.css", "/app/css/google-g.svg",
   "/app/icons/mark.svg", "/app/icons/icon.svg",
-  "/app/js/pages/home.mjs", "/app/js/pages/account.mjs", "/app/js/pages/offline.mjs",
+  "/app/js/pages/board.mjs", "/app/js/pages/household.mjs", "/app/js/pages/job.mjs", "/app/js/pages/start.mjs", "/app/js/pages/join.mjs", "/app/js/pages/join-carry.js", "/app/js/pages/account.mjs", "/app/js/pages/offline.mjs",
   "/app/js/pages/login.mjs", "/app/js/pages/signup.mjs", "/app/js/pages/forgot.mjs", "/app/js/pages/reset.mjs", "/app/js/pages/callback.mjs", // code only; the pages themselves are never cached
   "/app/js/core/boot.mjs", "/app/js/core/banner.mjs", "/app/js/core/cant-start.mjs", "/app/js/core/chrome.mjs", "/app/js/core/config.mjs",
   "/app/js/core/connection.mjs", "/app/js/core/dom.mjs", "/app/js/core/flash.mjs", "/app/js/core/form.mjs", "/app/js/core/install.mjs",
   "/app/js/core/register-sw.mjs", "/app/js/core/session.mjs", "/app/js/core/toast.mjs",
   "/app/js/auth/index.js", "/app/js/auth/client.js", "/app/js/auth/config.js", "/app/js/auth/flows.js", "/app/js/auth/mfa.js", "/app/js/auth/safe-next.js",
   "/app/js/auth/vendor/supabase-js-2.120.0.esm.min.js",
-  "/app/js/data/profile.mjs",
+  "/app/js/components/chips.mjs", "/app/js/components/invite-sheet.mjs", "/app/js/components/job-actions.mjs", "/app/js/components/job-card.mjs", "/app/js/components/job-form.mjs", "/app/js/components/photo-picker.mjs", "/app/js/components/report.mjs", "/app/js/components/sheet.mjs", "/app/js/components/state-cards.mjs", "/app/js/lib/board-cache.mjs", "/app/js/lib/board-data.mjs", "/app/js/lib/board-model.mjs", "/app/js/lib/context.mjs", "/app/js/lib/copy.mjs", "/app/js/lib/guard.mjs", "/app/js/lib/offline.mjs", "/app/js/lib/photo.mjs", "/app/js/lib/share.mjs", "/app/js/data/chores.mjs", "/app/js/data/errors.mjs", "/app/js/data/fair-share.mjs", "/app/js/data/households.mjs", "/app/js/data/index.mjs", "/app/js/data/invites.mjs", "/app/js/data/photos.mjs", "/app/js/data/profile.mjs",
   "/assets/fonts/inter-latin.woff2", "/assets/fonts/dm-serif-display-latin.woff2",
 ];
 
 // These pages carry one-time codes in their address or handle passwords: the page itself always comes from the network, never a cache (fallback: the offline page).
-const NEVER_CACHE = ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/"];
-const SHELL_PAGES = new Set(["/app/", "/app/account/", "/app/offline/"]);
+const NEVER_CACHE = ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/", "/app/join/"];
+const SHELL_PAGES = new Set(["/app/", "/app/household/", "/app/job/", "/app/start/", "/app/account/", "/app/offline/"]);
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE))); // one failure fails the install, on purpose: no half shell

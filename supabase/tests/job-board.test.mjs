@@ -912,7 +912,8 @@ describe("photos and the chore-photos bucket", () => {
     assert.equal((await w.q(E, "select name from storage.objects")).rows.length, 0);
     await rlsDenied(w.putObject(C, w.photoPath(w.h1, c)));
     await rlsDenied(w.putObject(E, w.photoPath(w.h1, c)));
-    await rlsDenied(w.q(null, "select name from storage.objects"));
+    // hosted Supabase grants anon select on storage.objects; RLS leaves it nothing to see (the shared emulation does the same)
+    assert.equal((await w.q(null, "select name from storage.objects")).rows.length, 0);
     // no update and no delete policy: both touch zero rows, even for the owner of the household
     assert.equal((await w.q(A, "update storage.objects set name = name || 'x'")).affectedRows, 0);
     assert.equal((await w.q(A, "delete from storage.objects")).affectedRows, 0);

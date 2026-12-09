@@ -14,8 +14,9 @@ export async function loadHousehold(auth) {
   };
   if (navigator.onLine === false) return fromCache();
   try {
-    const [household, members] = await Promise.all([getMyHousehold(auth.supabase), listMembers(auth.supabase)]);
+    const household = await getMyHousehold(auth.supabase);
     if (!household) { dropHousehold(me); return { me, household: null, members: [], cached: false, savedAt: null }; }
+    const members = await listMembers(auth.supabase, household.household_id);
     saveCache(me, { household, members });
     return { me, household, members, cached: false, savedAt: Date.now() };
   } catch (err) {

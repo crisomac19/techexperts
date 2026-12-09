@@ -39,6 +39,8 @@ test("create household, my_household, invite, partner redeems, add job, claim, p
   const path = `household/${hid}/chore/${id}/${crypto.randomUUID()}.jpg`;
   const up = await b.storage.from("chore-photos").upload(path, new Blob([bytes], { type: "image/jpeg" }), { contentType: "image/jpeg", upsert: false });
   assert.equal(up.error, null);
+  const stored = await (await fetch(`${mock.url}/__mock/storage/objects`)).json();
+  assert.equal(stored.length, 1); assert.equal(stored[0].hasExif, false); assert.equal(stored[0].format, "jpeg");
   assert.equal((await a.rpc("add_chore_photo", { p_id: id, p_kind: "before", p_photo_path: path })).error.message, "photo_missing", "uploaded by B, not A");
   const done = await b.rpc("complete_chore", { p_id: id, p_photo_path: path, p_note: "Washer" });
   assert.equal(done.error, null); assert.equal(done.data.status, "done");
