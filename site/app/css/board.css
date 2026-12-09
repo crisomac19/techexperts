@@ -7,6 +7,14 @@
 /* Wide screens: the bar's fill still spans the window, but its items line up with the page column (brand and Back sit over the content edge, not the window edge). */
 .navbar { padding-left: max(var(--space-3), var(--safe-left), calc((100% - var(--measure-page)) / 2 + var(--space-3))); padding-right: max(var(--space-3), var(--safe-right), calc((100% - var(--measure-page)) / 2 + var(--space-3))); }
 
+/* Large text on a small screen: three tab labels and the brand plus an action must still fit 320 px. Nothing runs past the edge or into its neighbour. */
+.navbar { flex-wrap: wrap; }
+.page__title, .card__title, .empty__title { overflow-wrap: anywhere; }   /* a job title is the page title: one long word ("downspouts" at 200 % text) must not push the page sideways */
+.navbar__action { flex: none; white-space: nowrap; }
+.tabbar { container-type: inline-size; container-name: tabs; grid-auto-columns: minmax(0, 1fr); }
+.tabbar__label { max-width: 100%; text-align: center; overflow-wrap: anywhere; hyphens: auto; }   /* "House-hold" rather than "Househol" under "Account" */
+@container tabs (max-width: 15rem) { .tabbar__item { padding-inline: 2px; } }
+
 .btn--compact { width: auto; min-height: var(--target); padding: 0 var(--space-3); font-size: var(--text-small); }   /* 44 px, for actions inside cards, rows and banners */
 .btn--critical { color: var(--color-error); }                                                                      /* quiet red text button: Remove, Cancel job */
 
@@ -137,7 +145,7 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 
 /* ------------------------------------------------------------------ household members */
 .member { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 4rem; padding: var(--space-2) var(--space-3); }
-.member__main { flex: 1 1 8rem; min-width: 0; }
+.member__main { flex: 1 1 6rem; min-width: 0; }
 .member__name { font-weight: 600; overflow-wrap: anywhere; }
 .member__role { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
 .member__action { margin-left: auto; }
@@ -211,7 +219,7 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 .sheet__cancel { grid-area: cancel; justify-self: start; }
 .sheet__save { grid-area: save; justify-self: end; }
 .sheet__bar .btn { width: auto; }
-@container sheet (max-width: 17rem) {
+@container sheet (max-width: 15.5rem) {
   .sheet__bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "title title" "cancel save"; }
   .sheet__bar .btn { width: 100%; }
 }
@@ -254,6 +262,7 @@ textarea.field__input { min-height: 6rem; padding: var(--space-2) var(--space-3)
 .list__row--critical { justify-content: flex-start; color: var(--color-error); font-weight: 500; }   /* icon and words together on the leading side */
 .stack > * + .list { margin-top: var(--space-3); }   /* .list resets its margin; a list directly in a stack (Leave household) still gets the stack gap */   /* Leave household: plain row, error text plus icon */
 .list__row--action .icon:first-child { color: currentColor; }
+.list__row:has(> .avatar) { justify-content: flex-start; }   /* Assign sheet: initials then the name, not the name pushed to the far edge */
 .invite__link { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-field); background: var(--color-surface-sunken); color: var(--color-text); font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 
 /* First run (F1) and "not in a household" (E1) */

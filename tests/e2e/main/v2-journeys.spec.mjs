@@ -4,8 +4,7 @@ import { test, expect } from "@playwright/test";
 import { ORIGIN } from "../helpers/env.mjs";
 import { resetMocks, emailsFor, killSession, supabaseRequests } from "../helpers/mock.mjs";
 import { hydrated } from "../helpers/console.mjs";
-import { expectNoAxeViolations } from "../helpers/axe.mjs";
-import { makeUser, logIn, createHousehold, makeInvite, joinWithCode, addJob, openJob, card, board, gpsJpeg, jpegFile } from "../helpers/v2.mjs";
+import { axe, makeUser, logIn, createHousehold, makeInvite, joinWithCode, addJob, openJob, card, board, gpsJpeg, jpegFile } from "../helpers/v2.mjs";
 
 test.beforeEach(async ({ page }) => { hydrated(page); await resetMocks(); });
 
@@ -35,10 +34,10 @@ test.describe("J1 the household and the first job", () => {
     const sam = await makeUser("sam"), alex = await makeUser("alex");
     await logIn(page, sam);
     await expect(page).toHaveURL(/\/app\/start\//);
-    await expectNoAxeViolations(page, "F1 start (choice)");
+    await axe(page, "F1 start (choice)");
     await createHousehold(page, { name: "Our home", me: "Sam" });
     await expect(page.getByRole("heading", { name: "Nothing on the list yet." })).toBeVisible();
-    await expectNoAxeViolations(page, "B1 empty board");
+    await axe(page, "B1 empty board");
 
     // invite: link and code shown once, never again
     await page.goto("/app/household/");
@@ -49,7 +48,7 @@ test.describe("J1 the household and the first job", () => {
     const code = (await dlg.getByTestId("invite-code").textContent()).trim();
     const link = (await dlg.getByTestId("invite-link").textContent()).trim();
     expect(link).toContain(`/app/join/#code=${code}`);
-    await expectNoAxeViolations(page, "G2 invite sheet");
+    await axe(page, "G2 invite sheet");
     await dlg.getByRole("button", { name: "Close" }).click();
     await expect(page.getByText("Invite waiting")).toBeVisible();
     await expect(page.locator("main")).not.toContainText(code); // only a hash is kept: the code is never shown again
@@ -61,7 +60,7 @@ test.describe("J1 the household and the first job", () => {
     await b.page.waitForURL(/\/app\/start\/\?join=1/);
     expect(b.page.url()).not.toContain(code.replace("-", ""));
     await expect(b.page.getByRole("textbox", { name: "Invite link or code" })).toHaveValue(code);
-    await expectNoAxeViolations(b.page, "F3 join form");
+    await axe(b.page, "F3 join form");
     await b.page.getByRole("textbox", { name: "What should we call you?" }).fill("Alex");
     await b.page.getByRole("button", { name: "Join household" }).click();
     await b.page.waitForURL((u) => u.pathname === "/app/");
@@ -69,7 +68,7 @@ test.describe("J1 the household and the first job", () => {
 
     // a job with a before photo
     await addJob(page, "Fix the dripping faucet", { photo: await pngPhoto(page) });
-    await expectNoAxeViolations(page, "B1 board with a job");
+    await axe(page, "B1 board with a job");
     const c = card(page, "Fix the dripping faucet");
     await expect(c.getByText("Nobody yet")).toBeVisible();
 
@@ -83,12 +82,12 @@ test.describe("J1 the household and the first job", () => {
 
     // she finishes it: an after photo is required
     await openJob(b.page, "Fix the dripping faucet");
-    await expectNoAxeViolations(b.page, "B4 job detail");
+    await axe(b.page, "B4 job detail");
     await b.page.getByRole("button", { name: "Mark done" }).click();
     const done = b.page.getByRole("dialog", { name: "Mark done" });
     await done.getByRole("button", { name: "Mark done" }).click();
     await expect(done.getByText("Add an after photo to finish this job.")).toBeVisible(); // the deny case first
-    await expectNoAxeViolations(b.page, "B5 mark done sheet with its error");
+    await axe(b.page, "B5 mark done sheet with its error");
     await done.getByLabel("Choose photo").setInputFiles(await pngPhoto(b.page));
     await expect(done.getByRole("img", { name: "The photo you picked" })).toBeVisible();
     await done.getByRole("button", { name: "Mark done" }).click();
@@ -108,7 +107,7 @@ test.describe("J1 the household and the first job", () => {
     await page.goto("/app/household/");
     const counts = await page.getByTestId("fair-share-count").allTextContents();
     expect(counts.sort()).toEqual(["0 jobs", "1 job"]);
-    await expectNoAxeViolations(page, "G1 household with counts");
+    await axe(page, "G1 household with counts");
     await b.ctx.close();
   });
 });
@@ -127,7 +126,7 @@ test.describe("J2 joining with a typed code", () => {
     await b.page.getByRole("textbox", { name: "What should we call you?" }).fill("Alex");
     await b.page.getByRole("button", { name: "Join household" }).click();
     await expect(b.page.getByText("That code didn't work. It may have expired or been used already. Check it, or ask for a new invite.")).toBeVisible();
-    await expectNoAxeViolations(b.page, "F3 with invalid_code");
+    await axe(b.page, "F3 with invalid_code");
     await b.page.getByRole("textbox", { name: "Invite link or code" }).fill(code.replace("-", "").toLowerCase());
     await b.page.getByRole("button", { name: "Join household" }).click();
     await b.page.waitForURL((u) => u.pathname === "/app/");
@@ -156,7 +155,7 @@ test.describe("J2 joining with a typed code", () => {
       await expect(b.page.locator(".field__error").filter({ hasText: /.+/ }).first()).toBeVisible();
     }
     await expect(b.page.getByText("Too many tries. Wait about 15 minutes, then try again.")).toBeVisible();
-    await expectNoAxeViolations(b.page, "F3 locked out");
+    await axe(b.page, "F3 locked out");
     await b.page.getByRole("textbox", { name: "Invite link or code" }).fill(code);
     await b.page.getByRole("button", { name: "Join household" }).click();
     await expect(b.page.getByText("Too many tries. Wait about 15 minutes, then try again.")).toBeVisible();
@@ -168,11 +167,11 @@ test.describe("J2 joining with a typed code", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("You've been invited to join a household");
     expect(page.url()).not.toContain("ABCDE");
     expect(JSON.stringify(await supabaseRequests())).not.toContain("ABCDE");
-    await expectNoAxeViolations(page, "F4 invite landing");
+    await axe(page, "F4 invite landing");
     const fresh = hydrated(await (await page.context().browser().newContext({ baseURL: ORIGIN, serviceWorkers: "block" })).newPage()); // the carried code lives in this tab's sessionStorage
     await fresh.goto("/app/join/");
     await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("This link is missing its code.");
-    await expectNoAxeViolations(fresh, "F4 without a code");
+    await axe(fresh, "F4 without a code");
   });
 
   test("sign up from an invite link, confirm in a fresh browser context (no sessionStorage): lands on Join, typing the code by hand joins", async ({ page, browser }) => {
@@ -185,6 +184,7 @@ test.describe("J2 joining with a typed code", () => {
     await n.page.goto(link);
     await expect(n.page.getByRole("heading", { level: 1 })).toHaveText("You've been invited to join a household");
     await n.page.getByRole("link", { name: /Create account|Sign up/i }).first().click();
+    await n.page.waitForURL(/\/app\/signup\//); await n.page.waitForLoadState("networkidle"); // the page must be hydrated before it is typed into
     const email = `newcomer-${Date.now()}@hearthlist.test`;
     await n.page.getByLabel("Email").fill(email);
     await n.page.getByLabel("Password", { exact: true }).fill("a-long-enough-pass");
@@ -196,7 +196,7 @@ test.describe("J2 joining with a typed code", () => {
     await fresh.page.goto(`/app/auth/callback/?token_hash=${mail.token_hash}&type=email`);
     await fresh.page.waitForURL(/\/app\/start\//);
     await expect(fresh.page.getByRole("button", { name: /Join a household/ })).toBeVisible();
-    await expectNoAxeViolations(fresh.page, "F1 after confirming without a carried code");
+    await axe(fresh.page, "F1 after confirming without a carried code");
     await fresh.page.getByRole("button", { name: /Join a household/ }).click();
     await expect(fresh.page.getByRole("textbox", { name: "Invite link or code" })).toHaveValue("");
     await fresh.page.getByRole("textbox", { name: "Invite link or code" }).fill(code);
@@ -217,7 +217,7 @@ test.describe("J3 a repeating job comes back once", () => {
     const s = page.getByRole("dialog", { name: "Add a job" });
     await s.getByLabel("What needs doing?").fill("Change the furnace filter");
     await s.getByText("More details").click();
-    await s.getByLabel("Repeat").selectOption({ index: 1 });
+    await s.getByLabel("Repeat").selectOption({ label: "Every week" });
     await s.getByRole("button", { name: "Save" }).click(); // repeat without a due date is refused first
     await expect(s.getByText("Pick a due date so we know when to repeat it.")).toBeVisible();
     await s.getByLabel("Due date (optional)").fill("2027-01-10");
@@ -230,8 +230,11 @@ test.describe("J3 a repeating job comes back once", () => {
     await d.getByLabel("Choose photo").setInputFiles(await pngPhoto(page));
     await expect(d.getByRole("img", { name: "The photo you picked" })).toBeVisible();
     await d.getByRole("button", { name: "Mark done" }).click();
+    await expect(toast(page, /Change the furnace filter: done/)).toBeVisible();
     await page.goto("/app/");
-    await expect(card(page, "Change the furnace filter")).toHaveCount(1); // the open next one; the finished one is under Done
+    await expect(card(page, "Change the furnace filter")).toHaveCount(1); // exactly one: the next occurrence, open; the finished one is under Done
+    await expect(card(page, "Change the furnace filter")).not.toContainText("Done");
+    await expect(card(page, "Change the furnace filter")).toContainText("Due Jan 17"); // one week after Jan 10
     await page.getByRole("radio", { name: "Done" }).click();
     await expect(card(page, "Change the furnace filter")).toHaveCount(1);
   });
@@ -260,7 +263,7 @@ test.describe("J4 and J6 checking and reopening", () => {
     const r = t.a.getByRole("dialog", { name: "Reopen this job" });
     await r.getByRole("button", { name: "Reopen" }).click();
     await expect(r.getByText("Add a short note so the next person knows what's left.")).toBeVisible();
-    await expectNoAxeViolations(t.a, "B6 reopen sheet with its error");
+    await axe(t.a, "B6 reopen sheet with its error");
     await r.getByRole("button", { name: "Not finished yet" }).click();
     await r.getByRole("button", { name: "Reopen" }).click();
     await expect(t.a.getByText(/Reopened by You: "Not finished yet"/)).toBeVisible();
@@ -316,7 +319,7 @@ test.describe("J7 misuse in the UI", () => {
       await page.goto(`/app/job/?id=${id}`);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("This job was removed.");
     }
-    await expectNoAxeViolations(page, "B4 removed");
+    await axe(page, "B4 removed");
   });
 
   test("leave: with others there is an alert, Stay keeps her in, Leave sends her to first run and her jobs go back to the board", async ({ page, browser }) => {
@@ -326,7 +329,7 @@ test.describe("J7 misuse in the UI", () => {
     await t.b.getByRole("button", { name: "Leave household" }).click();
     const a = t.b.getByRole("alertdialog").or(t.b.getByRole("dialog", { name: "Leave this household?" }));
     await expect(a).toBeVisible();
-    await expectNoAxeViolations(t.b, "leave alert");
+    await axe(t.b, "leave alert");
     await a.getByRole("button", { name: "Stay" }).click();
     await expect(t.b.getByTestId("member-row")).toHaveCount(2);
     await t.a.goto("/app/household/");
@@ -349,7 +352,7 @@ test.describe("J7 misuse in the UI", () => {
     await page.getByRole("button", { name: "Leave household" }).click();
     const info = page.getByRole("dialog", { name: "This household can't be closed yet" });
     await expect(info).toBeVisible();
-    await expectNoAxeViolations(page, "last-member information alert");
+    await axe(page, "last-member information alert");
     await info.getByRole("button", { name: "Got it" }).click();
     await expect(page).toHaveURL(/\/app\/household\//);
     // a second person alone with no jobs may delete
@@ -361,7 +364,7 @@ test.describe("J7 misuse in the UI", () => {
     await p2.goto("/app/household/");
     await p2.getByRole("button", { name: "Leave household" }).click();
     const del = p2.getByRole("dialog", { name: "Delete this household?" });
-    await expectNoAxeViolations(p2, "delete household alert");
+    await axe(p2, "delete household alert");
     await del.getByRole("button", { name: "Delete household" }).click();
     await p2.waitForURL(/\/app\/start\//);
     await ctx2.close();

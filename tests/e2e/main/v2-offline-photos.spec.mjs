@@ -5,8 +5,7 @@ import { test, expect } from "@playwright/test";
 import { MOCK } from "../helpers/env.mjs";
 import { resetMocks } from "../helpers/mock.mjs";
 import { hydrated } from "../helpers/console.mjs";
-import { expectNoAxeViolations } from "../helpers/axe.mjs";
-import { makeUser, logIn, createHousehold, makeInvite, joinWithCode, addJob, openJob, card, gpsJpeg, jpegFile, storedObjects, adminSql, requests } from "../helpers/v2.mjs";
+import { axe, makeUser, logIn, createHousehold, makeInvite, joinWithCode, addJob, openJob, card, gpsJpeg, jpegFile, storedObjects, adminSql, restoreSchema, requests } from "../helpers/v2.mjs";
 import { ORIGIN } from "../helpers/env.mjs";
 
 test.beforeEach(async ({ page }) => { hydrated(page); await resetMocks(); });
@@ -41,7 +40,7 @@ test.describe("J8 offline: look, don't change", () => {
     const claim = card(page, "Fix the dripping faucet").getByRole("button", { name: /^Claim/ });
     await expect(claim).toHaveAttribute("aria-disabled", "true");
     await expect(claim).toHaveAccessibleDescription("Back online to claim this.");
-    await expectNoAxeViolations(page, "B1 offline");
+    await axe(page, "B1 offline");
     // acting on a dimmed control does nothing (force: Playwright treats aria-disabled as not actionable, a real finger does not)
     await add.click({ force: true });
     await claim.click({ force: true });
@@ -67,14 +66,14 @@ test.describe("J8 offline: look, don't change", () => {
     await expect(page.getByTestId("last-updated").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Invite someone" }).first()).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Leave household" })).toHaveAttribute("aria-disabled", "true");
-    await expectNoAxeViolations(page, "G1 offline");
+    await axe(page, "G1 offline");
     await page.goto(jobUrl).catch(() => {});
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Fix the dripping faucet" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Claim" })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Claim" })).toHaveAccessibleDescription("Back online to claim this.");
     await expect(page.getByText("Photos need a connection.").first()).toBeVisible();
-    await expectNoAxeViolations(page, "B4 offline");
+    await axe(page, "B4 offline");
     await context.setOffline(false);
   });
 
@@ -110,8 +109,28 @@ test.describe("J9 photo privacy: what is stored carries no location", () => {
     expect(o.hasXmp, "XMP left in the upload").toBe(false);
     expect(o.hasGps, "GPS left in the upload").toBe(false);
     expect(o.size).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(Math.max(o.width, o.height), "long edge").toBeGreaterThan(0);
+    expect(Math.max(o.width, o.height), "the 2400 px original is scaled down to 1600").toBeLessThanOrEqual(1600);
     expect(o.key).not.toMatch(/IMG_20261208|GPS_HOME/); // the picked filename is never part of the path
     expect(o.key).toMatch(/^chore-photos\/household\/[0-9a-f-]{36}\/chore\/[0-9a-f-]{36}\/[^/]+\.(webp|jpg|jpeg)$/);
+  });
+
+  test("the JPEG fallback (a browser whose canvas cannot encode WebP, like iOS Safari) also stores a clean JPEG: this is the Chromium stand-in for WebKit, which is not installed here", async ({ page }) => {
+    await page.addInitScript(() => { // behave like Safari: asking for image/webp yields a PNG
+      const real = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (cb, type, q) { return real.call(this, cb, type === "image/webp" ? "image/png" : type, q); };
+    });
+    await page.goto("/app/login/");
+    const tagged = await gpsJpeg(page, { w: 2000, h: 1500 });
+    await signedInWithJob(page, "Safari job", { photo: jpegFile(tagged) });
+    const objs = await storedObjects();
+    expect(objs.length).toBe(1);
+    expect(objs[0].format).toBe("jpeg");
+    expect(objs[0]).toMatchObject({ hasExif: false, hasXmp: false, hasGps: false });
+    expect(objs[0].size).toBeLessThanOrEqual(3 * 1024 * 1024);
+    expect(Math.max(objs[0].width, objs[0].height)).toBeGreaterThan(0);
+    expect(Math.max(objs[0].width, objs[0].height)).toBeLessThanOrEqual(1600);
+    expect(objs[0].key).toMatch(/\.jpe?g$/);
   });
 
   test("the after photo goes through the same path: a second stored object, also clean", async ({ page }) => {
@@ -156,12 +175,12 @@ test.describe("J10 photos are shown only through download and blob: URLs", () =>
     expect(calls.filter((u) => /\/object\/sign\/|createSignedUrl|\/object\/public\//.test(u))).toEqual([]);
     const srcs = await page.locator("img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
     expect(srcs.filter((s) => s && /^https?:/.test(s) && s.includes(new URL(MOCK.supabase).host))).toEqual([]);
-    await expectNoAxeViolations(page, "B4 with a photo");
+    await axe(page, "B4 with a photo");
     await img.click();
     const big = page.getByTestId("photo-viewer-img");
     await expect(big).toBeVisible();
     await expect(big).toHaveAttribute("src", /^blob:/);
-    await expectNoAxeViolations(page, "photo viewer");
+    await axe(page, "photo viewer");
     await page.getByRole("button", { name: "Close" }).click();
     await expect(big).toHaveCount(0);
   });
@@ -175,6 +194,7 @@ test.describe("J10 photos are shown only through download and blob: URLs", () =>
     const ctx = await browser.newContext({ baseURL: ORIGIN, serviceWorkers: "block" });
     const p = hydrated(await ctx.newPage());
     await logIn(p, eve);
+    await p.goto("/app/start/"); // settled page before evaluating
     const status = await p.evaluate(async ({ base, key }) => {
       const k = Object.keys(localStorage).find((x) => /auth-token/.test(x));
       const t = JSON.parse(localStorage.getItem(k)).access_token;
@@ -188,6 +208,7 @@ test.describe("J10 photos are shown only through download and blob: URLs", () =>
 });
 
 test.describe("J12 the backend is not deployed yet", () => {
+  test.afterEach(async () => { await restoreSchema(); }); // the tests drop objects; the next test needs them back
   test("with a v2 function missing, a write says the part is being updated and turns the write controls off; reading still works", async ({ page }) => {
     await signedInWithJob(page, "Update job");
     await page.goto("/app/");
@@ -197,7 +218,7 @@ test.describe("J12 the backend is not deployed yet", () => {
     await expect(card(page, "Update job")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add job" }).first()).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Add job" }).first()).toHaveAccessibleDescription("Not ready yet. Try again in a little while.");
-    await expectNoAxeViolations(page, "B1 being updated");
+    await axe(page, "B1 being updated");
   });
 
   test("first run with the create function missing shows the being-updated card, not a generic error", async ({ page }) => {
@@ -209,7 +230,7 @@ test.describe("J12 the backend is not deployed yet", () => {
     await page.getByRole("textbox", { name: "What should we call you?" }).fill("Sam");
     await page.getByRole("button", { name: "Create household" }).click();
     await expect(page.getByText("This part is being updated. Try again in a little while.").first()).toBeVisible();
-    await expectNoAxeViolations(page, "F2 being updated");
+    await axe(page, "F2 being updated");
   });
 
   test("with the board view missing the whole page is the being-updated card with Try again", async ({ page }) => {
@@ -218,7 +239,7 @@ test.describe("J12 the backend is not deployed yet", () => {
     await page.goto("/app/");
     await expect(page.getByText("This part is being updated.").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-    await expectNoAxeViolations(page, "U1 updating card");
+    await axe(page, "U1 updating card");
   });
 });
 
@@ -245,7 +266,7 @@ test.describe("Remove member (only while ENABLE_REMOVE_MEMBER is true)", () => {
     await expect(page.getByRole("button", { name: /^Remove Sam/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Remove Alex from the household" }).click();
     const a = page.getByRole("dialog", { name: "Remove Alex?" });
-    await expectNoAxeViolations(page, "remove member alert");
+    await axe(page, "remove member alert");
     await a.getByRole("button", { name: "Keep" }).click();
     await expect(page.getByTestId("member-row")).toHaveCount(2);
     await page.getByRole("button", { name: "Remove Alex from the household" }).click();

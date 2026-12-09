@@ -31,7 +31,7 @@ const uuid = () => crypto.randomUUID();
 
 /** Does an uploaded image still carry metadata? JPEG: APP1 Exif/XMP, APP13 or a GPS tag; WebP: EXIF/XMP chunks. */
 export function inspectImage(b) {
-  const out = { format: "unknown", hasExif: false, hasXmp: false, hasGps: false };
+  const out = { format: "unknown", hasExif: false, hasXmp: false, hasGps: false, width: 0, height: 0 };
   if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
     out.format = "jpeg";
     let i = 2;
@@ -39,6 +39,7 @@ export function inspectImage(b) {
       const marker = b[i + 1]; const len = b.readUInt16BE(i + 2);
       if (marker === 0xe1 && b.subarray(i + 4, i + 8).toString("latin1") === "Exif") out.hasExif = true;
       if (marker === 0xe1 && b.subarray(i + 4, i + 33).toString("latin1").startsWith("http://ns.adobe.com/xap")) out.hasXmp = true;
+      if ((marker >= 0xc0 && marker <= 0xcf) && ![0xc4, 0xc8, 0xcc].includes(marker)) { out.height = b.readUInt16BE(i + 5); out.width = b.readUInt16BE(i + 7); }
       if (marker === 0xda) break;
       i += 2 + len;
     }
@@ -49,6 +50,9 @@ export function inspectImage(b) {
       const id = b.subarray(i, i + 4).toString("latin1"); const len = b.readUInt32LE(i + 4);
       if (id === "EXIF") out.hasExif = true;
       if (id === "XMP ") out.hasXmp = true;
+      if (id === "VP8X") { out.width = 1 + b.readUIntLE(i + 12, 3); out.height = 1 + b.readUIntLE(i + 15, 3); }
+      else if (id === "VP8 " && !out.width) { out.width = b.readUInt16LE(i + 14) & 0x3fff; out.height = b.readUInt16LE(i + 16) & 0x3fff; }
+      else if (id === "VP8L" && !out.width) { const v = b.readUInt32LE(i + 9); out.width = 1 + (v & 0x3fff); out.height = 1 + ((v >> 14) & 0x3fff); }
       i += 8 + len + (len % 2);
     }
   }
@@ -625,9 +629,11 @@ export async function startSupabaseMock(opts = {}) {
     }
     if (path === "/sql" && req.method === "POST" && db) { // admin SQL for test setup only (e.g. dropping a function to simulate "not deployed"); 127.0.0.1 only
       await syncDb();
-      const r = await db.adminQuery(String(body.sql ?? ""));
+      if (body.migrations) await db.applyMigrations({ only: (f) => f >= "20261209" }); // the v2 migrations are re-runnable; put back anything a test dropped (the migrations are re-runnable)
+      let rows = [];
+      if (body.sql) { const r = await db.pg.exec(String(body.sql)); rows = r.at(-1)?.rows ?? []; }
       pgrest.invalidate();
-      return sendJson(res, 200, { rows: r.rows ?? [] });
+      return sendJson(res, 200, { rows });
     }
     if (path === "/emails" && req.method === "GET") {
       const to = url.searchParams.get("to");

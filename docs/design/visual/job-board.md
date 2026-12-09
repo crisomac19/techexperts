@@ -169,3 +169,40 @@ All screens: solid content, glass only on the tab bar, Add job, sheets, alerts a
 | A1 Account | v1 rows plus a Name row (`.list__row` with `.list__value` and an Edit button) that opens a small sheet (Cancel, Your name, Save). Tab bar now Jobs, Household, Account. |
 | E1 Not in a household | `.card > .empty`, one primary button. |
 | U1 Being updated | `.updating` card. |
+
+## 8. P4 visual review (Sable, 2026-12-09)
+
+Run against the real-SQL mock (`node tests/local/run.mjs main`, own scratch folder and `QA_PORT_OFFSET`), driven with Playwright from a script outside the repo. Every screen id in section 7 and every state in section 4 was opened at 320, 390 and 1280 px, light and dark (390 dark, others light), at 100 % and 200 % text (`html { font-size: 200% }`), plus reduced motion, increased contrast, reduced transparency and forced colors. Each page was checked for horizontal overflow, targets under 44 px, axe (`wcag2a` to `wcag22aa`), and a 40-Tab focus-ring walk.
+
+**Fixed in `board.css` (CSS only):**
+
+| Finding | Fix |
+|---|---|
+| Stray text `.btn__why. */` left a duplicate dimmed-button rule invalid (ignored by every browser) | Removed the broken block; the first rule (muted label) is the one in force |
+| `.choice-card` buttons showed the browser's grey border and centred their text under a left-aligned title | `border: 0; font: inherit; text-align: left; width: 100 %` |
+| Leave household row, and the Account Name and Log out rows, touched the card above (`.list` resets its margin and wins over `.stack > * + *`) | `.stack > * + .list { margin-top: var(--space-3) }` |
+| Leave household row pushed its words to the far edge, away from its icon | `.list__row--critical { justify-content: flex-start }` |
+| Assign sheet (B7) rows pushed the name to the far edge, away from the initials | `.list__row:has(> .avatar) { justify-content: flex-start }` |
+| "Details" in the U1 card was 51 x 26 px | `.updating summary` is 44 px |
+| Plain `.banner` (the Reopened note) lost its fill on a dark page and read as a stray bracket | Added the same 1 px hairline the offline banner has |
+| Dimmed Add job looked almost like the live one | Dashed 2 px edge and muted label, like every dimmed button |
+| Brand and nav actions sat at the window edge on 1280 px while content sat in the 40 rem column | Nav bar items line up with the page column (fill still spans the window) |
+| Legend of "Who's on it?" was 2 px right of the fields | `.choices > legend { padding: 0 }` |
+| Sheet toolbar stacked the title above Cancel and Save at 320 px and 100 % text | Container query now 15.5 rem (still stacks from about 125 % text at 320 px) |
+| Tab labels ran into each other at 320 px and 200 % text; the page grew sideways | `minmax(0, 1fr)` columns, labels wrap or hyphenate, tighter padding when the bar is narrow for its text |
+| "Log out" ran past the edge at 320 px and 200 % text (F1 to F3) | Nav bar wraps; actions do not shrink or wrap |
+| A long word in a job title ("downspouts") pushed the page 36 px sideways at 320 px and 200 % text | `overflow-wrap: anywhere` on page, card and empty titles |
+| Fill-in chips in the Reopen sheet were centred under a left-aligned field | Leading edge inside sheets |
+| Member row put "Remove" on its own line at 320 px | Name column basis 6 rem |
+
+**Needs a markup change (Juno):** see the Handoff of this review. Items: the Name input in the Account sheet, the Start and Join cards' chevron, the second "Needs a pro" chip, the doubled "Last updated" offline line, the Remove button, the E1 card.
+
+**Answers recorded here:**
+- E1 `notInHouseholdCard` (currently unused): yes, `section.card > .empty` (art, `h2.empty__title`, `p.empty__text`, one `a.btn.btn--primary`), the same as the empty board.
+- Photo viewer: matches section 3 (dark in both themes, 44 px Close, contain, caption, focus returns).
+- History list: matches (`ol.history > li`, text, optional quoted reason, `time`).
+- `.banner__meta` "Last updated": the style matches, but the board and detail pages also repeat it in the "Updated" row. Show it once (in the banner).
+- Section 3 says "No remove button (none in v2)"; the code ships an owner-only Remove behind `ENABLE_REMOVE_MEMBER` for an addition to ADR 0005 that Theo and Vera are still reviewing. Styled and 44 px; the spec follows the ADR once it is decided.
+
+**Still not verified:** real devices (blur on iOS Safari, one-thumb reach of Add job, `prefers-reduced-transparency` in a real browser, Safari's own hyphenation of tab labels), a screen-reader pass, mid-range Android.
+

@@ -2,6 +2,7 @@
 import { expect } from "@playwright/test";
 import crypto from "node:crypto";
 import { MOCK, seed, ORIGIN } from "./env.mjs";
+import { expectNoAxeViolations as axeNow } from "./axe.mjs";
 import { inspectImage } from "../../mocks/supabase.mjs";
 
 const j = (r) => r.json();
@@ -122,7 +123,17 @@ export const jpegFile = (buf, name = "IMG_0042.jpg") => ({ name, mimeType: "imag
 export const storedObjects = async () => (await control("/storage/objects", null, "GET")).json();
 
 /** Run SQL as the database owner (admin) through the mock's own handle, for setup the UI cannot do (J12). */
-export const adminSql = async (sql) => { const r = await control("/sql", { sql }); if (!r.ok) throw new Error(`mock /sql failed: ${r.status} ${await r.text()}`); return j(r); };
+export const adminSql = async (sql, opts = {}) => { const r = await control("/sql", { sql, ...opts }); if (!r.ok) throw new Error(`mock /sql failed: ${r.status} ${await r.text()}`); return j(r); };
 
 export const requests = async () => (await fetch(`${MOCK.supabase}/__mock/requests`)).json();
 export const ORIGIN_URL = ORIGIN;
+
+/** Re-run every migration (they are re-runnable) to restore what a test dropped. */
+export const restoreSchema = () => adminSql("", { migrations: true });
+
+/** axe after every transition has finished (a dialog that is still fading in gives false contrast readings). */
+export async function axe(page, label) {
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).catch(() => {});
+  await page.waitForTimeout(150);
+  await axeNow(page, label);
+}

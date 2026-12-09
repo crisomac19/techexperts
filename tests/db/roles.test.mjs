@@ -85,6 +85,21 @@ test("T-ROLE-4: signup trigger and role-lock functions cannot be called by clien
   }
 });
 
+const triggerFns = () => db.admin(`select p.oid::regprocedure::text as fn,
+      has_function_privilege('anon', p.oid, 'execute') as anon, has_function_privilege('authenticated', p.oid, 'execute') as auth
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and p.prorettype = 'trigger'::regtype`).then((r) => r.rows);
+
+test("F-2: the signup trigger function private.handle_new_user() is executable by neither anon nor authenticated (the privilege itself, not just the error on a direct call)", async () => {
+  const mine = (await triggerFns()).filter((r) => /handle_new_user/.test(r.fn));
+  assert.equal(mine.length, 1, "the signup trigger function exists");
+  assert.deepEqual(mine.filter((r) => r.anon || r.auth), []);
+});
+
+test("F-3: no trigger function in public or private is executable by anon or authenticated (hardening: a trigger function has no client caller)", async () => {
+  assert.deepEqual((await triggerFns()).filter((r) => r.anon || r.auth), [], "revoke execute on these from authenticated (profiles_lock_columns was never revoked)");
+});
+
 test("T-ROLE-4: the helper is not reachable by anon, and nothing in `public` (the only schema PostgREST exposes) is a helper or trigger", async () => {
   assert.equal((await db.asAnon().attempt("select private.is_super_admin()")).error?.code, "42501");
   const { rows } = await db.adminQuery(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
