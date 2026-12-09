@@ -10,7 +10,7 @@ const post = (base, p, body) => fetch(`${base}/__mock${p}`, { method: "POST", he
 const get = (base, p) => fetch(`${base}/__mock${p}`).then(j);
 
 export async function resetMocks() {
-  await Promise.all([post(MOCK.supabase, "/reset"), post(MOCK.anthropic, "/reset"), post(MOCK.github, "/reset")]);
+  await Promise.all([post(MOCK.supabase, "/reset"), post(MOCK.anthropic, "/reset"), post(MOCK.github, "/reset"), post(MOCK.places, "/reset")]);
   clearConsoleBlobs();
 }
 /**
@@ -31,6 +31,11 @@ export const killSession = (id) => post(MOCK.supabase, `/sessions/${id}/kill`);
 export const supabaseRequests = () => get(MOCK.supabase, "/requests");
 export const anthropicRequests = () => get(MOCK.anthropic, "/requests");
 export const scriptAnthropic = (body) => post(MOCK.anthropic, "/script", body);
+// Google Places mock (ADR 0006 section 7)
+export const placesRequests = () => get(MOCK.places, "/requests");
+export const scriptPlaces = (body) => post(MOCK.places, "/script", body); // { mode: "429"|"403"|"500"|"timeout"|"badjson"|null, times?, only?, delayMs? }
+export const placesFixtures = (set) => post(MOCK.places, "/fixtures", { set }); // "mixed" | "clean10" | "one" | "none"
+export const placesGone = (ids) => post(MOCK.places, "/gone", { ids });
 export const githubCommits = () => get(MOCK.github, "/commits");
 export const githubRequests = () => get(MOCK.github, "/requests");
 export const moveMain = (p, content) => post(MOCK.github, "/move-main", { path: p, content });
