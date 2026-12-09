@@ -88,7 +88,7 @@ const act = (fn, who) => async (supabase, choreId) => {
 export const claimChore = act("claim_chore", "claimChore");
 /** Assignee only: assigned or reopened to in progress. */
 export const startChore = act("start_chore", "startChore");
-/** Any member: flags the job for a pro (the app shows "Pro Match is coming"). */
+/** Any member: flags the job for a pro (the app then offers "Find pros nearby"). */
 export const markNeedsPro = act("mark_needs_pro", "markNeedsPro");
 /** Creator only: cancels the job and ends its repeat series. */
 export const cancelChore = act("cancel_chore", "cancelChore");
