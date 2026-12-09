@@ -30,6 +30,16 @@ Approximations (not verified against hosted Supabase): anti-enumeration sign-up 
 
 Contents API served read-only from the repo root (never `.git`, `node_modules`, `.env*`), overlaid with mock commits. `GET git/ref/heads/main`, `GET git/commits/:sha`, `POST git/blobs|trees|commits`, `PATCH git/refs/heads/main` (fast-forward only; non-ff and every `force: true` give 422). Needs an `Authorization` header; the log records only whether one was sent. `GET /__mock/commits` lists commits with `landed`, files (path, status, content) and message; `GET /__mock/requests` shows the PATCH body (`force`); `POST /__mock/move-main {path, content}` simulates someone else pushing (makes a proposal stale); `POST /__mock/reset`.
 
+## Google Places mock (v2.2 Find pros nearby, ADR 0006 section 7)
+
+`tests/mocks/google-places.mjs` on `127.0.0.1:54333` (shifted by `QA_PORT_OFFSET`). `POST /v1/places:searchText` and `GET /v1/places/{id}`. It needs `X-Goog-Api-Key` and `X-Goog-FieldMask` (400 without them) and refuses **any mask that is not exactly one of the two in the ADR** (a widened, narrowed, reordered or `*` mask is a 400), so a mask change breaks every test; the two masks are written out in the mock as an independent copy and `google-places.test.mjs` checks they equal the constants in `netlify/lib/places.mjs`. Only the masked fields come back. The search body may hold only what Hearthlist sends. Requests are recorded at `GET /__mock/requests` (kind, mask, `maskOk`, `keyPresent`, body, place id; never the key).
+
+Fixtures are invented ("Example Plumbing 1", `555-01xx`, `example.test`). Sets: `mixed` (default: a full place, no rating, no phone, no website, CLOSED_PERMANENTLY, third-party attributions, a maps link not on a Google host, a `javascript:` website, one review, 1,204 reviews; 8 of 10 reach the screen), `clean10`, `one`, `none`. Choose with `POST /__mock/fixtures {set}` or a keyword in the search words (`fixture-clean`, `fixture-one`, `fixture-none`). Place ids use only letters, digits, `_` and `-`. `ChIJgone` and unknown ids are 404 NOT_FOUND; `POST /__mock/gone {ids}` adds more.
+
+Failures: `POST /__mock/script {mode, only?, times?, delayMs?}` with `mode` `429` (RESOURCE_EXHAUSTED), `403` (PERMISSION_DENIED), `500`, `badjson`, `bad_body`, `timeout` (waits `delayMs`, default 10 s); `null` clears it. `POST /__mock/reset`. The runner sets `DEV_GOOGLE_PLACES_URL` and a **dummy** `GOOGLE_MAPS_API_KEY` in the scratch `.env` only (never a real key). Helpers for specs: `placesRequests`, `scriptPlaces`, `placesFixtures`, `placesGone` in `tests/e2e/helpers/mock.mjs`.
+
+The mock is not Google: it cannot tell us the real place-id character set, the billed SKU or the real 429 body. `tests/live/places-live-check.mjs` does that, once, by hand, with a real key (never in CI).
+
 ## Runner
 
 `node tests/local/run.mjs main|console [--check] [--probe-context] [--keep]`, see `tests/local/README.md`.

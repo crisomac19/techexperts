@@ -24,6 +24,12 @@ export const WRITE_REASONS = {
   leave: "Back online to leave.",
   setup: "Back online to set this up.",
   name: "Back online to change your name.",
+  // Find pros nearby (flow spec 12.9)
+  search: "Back online to search.",
+  "save-pro": "Back online to save this pro.",
+  "change-pro": "Back online to change the pro.",
+  "remove-pro": "Back online to remove the pro.",
+  zip: "Back online to change the ZIP code.",
 };
 
 export const STATUS_LABEL = {

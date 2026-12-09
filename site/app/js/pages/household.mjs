@@ -16,6 +16,8 @@ import { UPDATING_BANNER } from "../lib/copy.mjs";
 import { explain } from "../components/report.mjs";
 import { confirmSheet } from "../components/sheet.mjs";
 import { openInvite } from "../components/invite-sheet.mjs";
+import { openZipSheet } from "../components/zip-sheet.mjs";
+import { COPY as PROS } from "../lib/pros-copy.mjs";
 import { loadErrorCard, updatingCard, skeleton } from "../components/state-cards.mjs";
 
 // Owner-only "Remove" next to other members (remove_member, an addition to ADR 0005 that Theo and Vera are still reviewing).
@@ -85,6 +87,14 @@ if (auth && (await requireSession(auth))) {
         : h("p", { class: "empty__hint", text: "Nothing finished in the last 30 days yet. Finished jobs show up here." }),
       h("p", { class: "fair__note", text: "Counts jobs marked done. Jobs come in all sizes, so this isn't a score." })));
 
+    // G5 Pro search area (find-a-pro flow 5.5): the household's ZIP. Any member may add, edit or remove it.
+    const zip = hh.zip;
+    const zipBtn = h("button", { type: "button", class: "btn btn--secondary btn--compact", id: "zip-btn", dataset: { action: "zip", write: "zip" }, "aria-label": zip ? PROS.g5EditLabel : false, text: zip ? PROS.g5Edit : PROS.g5Add });
+    nodes.push(h("section", { class: `card zip-card${zip ? "" : " zip-card--empty"}`, "aria-labelledby": "g5-h" }, h("h2", { class: "card__title", id: "g5-h", text: PROS.g5Title }),
+      zip ? null : h("p", { class: "zip-card__hint", text: PROS.g5Empty }),
+      h("div", { class: "zip-card__row" }, zip ? h("div", { class: "zip-card__main" }, h("span", { class: "zip-card__label", text: PROS.zipLabel }), h("span", { class: "zip__value", dataset: { testid: "zip-value" }, text: zip })) : null, zipBtn),
+      zip ? h("p", { class: "zip-card__hint", text: PROS.g5Hint }) : null));
+
     nodes.push(h("ul", { class: "list" }, h("li", {}, h("button", { type: "button", class: "list__row list__row--action list__row--critical", dataset: { action: "leave", write: "leave", whyHidden: "" } }, icon("x-mark"), h("span", { text: "Leave household" })))));
     root.removeAttribute("aria-busy");
     root.replaceChildren(...nodes);
@@ -132,6 +142,9 @@ if (auth && (await requireSession(auth))) {
       toast("Invite cancelled."); S.focus = "#invite-btn"; await load({ silent: true });
     } else if (a === "leave") leave(t);
     else if (a === "remove-member") removeOther(t.dataset.id, t);
+    else if (a === "zip") {
+      openZipSheet({ sb, household: S.household, opener: t, onSaved: () => { S.focus = "#zip-btn"; load({ silent: true }); } }); // a cancel returns focus to the opener itself; a save re-renders, so focus goes by selector
+    }
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.loaded) load({ silent: true }); });
   await load();

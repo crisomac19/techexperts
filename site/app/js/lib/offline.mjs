@@ -17,7 +17,7 @@ function decorate() {
   if (savedAt) { const m = Object.assign(document.createElement("p"), { className: "banner__meta", textContent: `Last updated ${timeText(savedAt)}` }); m.dataset.testid = "last-updated"; b.querySelector(".banner__body")?.append(m); }
 }
 
-export function watchOffline({ onChange } = {}) {
+export function watchOffline({ onChange, offlineText = OFFLINE_LINE } = {}) {
   installGuard();
-  watchConnection({ offlineText: OFFLINE_LINE, onChange: (online) => { decorate(); refreshWrites(); onChange?.(online); } });
+  watchConnection({ offlineText, onChange: (online) => { decorate(); refreshWrites(); onChange?.(online); } });
 }

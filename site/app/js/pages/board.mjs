@@ -10,7 +10,7 @@ import { installKind, installContent, onInstallChange, runInstall, rememberDismi
 import { watchOffline, setLastUpdated } from "../lib/offline.mjs";
 import { refreshWrites, setUpdating } from "../lib/guard.mjs";
 import { loadHousehold } from "../lib/context.mjs";
-import { listBoard } from "../lib/board-data.mjs";
+import { listBoard, listPros } from "../lib/board-data.mjs";
 import { readCache, saveCache } from "../lib/board-cache.mjs";
 import { makeNames, permissions, viewFor } from "../lib/board-model.mjs";
 import { UPDATING_BANNER } from "../lib/copy.mjs";
@@ -27,7 +27,7 @@ if (auth && (await requireSession(auth))) {
   watchSession(auth);
   const sb = auth.supabase;
   const root = $("#board");
-  const S = { me: "", household: null, members: [], jobs: [], filter: "all", savedAt: null, loaded: false, focus: null };
+  const S = { me: "", household: null, members: [], jobs: [], pros: {}, filter: "all", savedAt: null, loaded: false, focus: null };
   const INVITE_KEY = "hl.ui.inviteCardUntil";
 
   watchOffline({ onChange: (online) => { if (online && S.loaded) load({ silent: true }); } });
@@ -43,13 +43,17 @@ if (auth && (await requireSession(auth))) {
     try {
       const ctx = await loadHousehold(auth);
       if (!ctx.household) { location.replace("/app/start/"); return; }
-      let jobs, savedAt = ctx.savedAt, cached = ctx.cached;
+      let jobs, pros, savedAt = ctx.savedAt, cached = ctx.cached;
       if (!cached) {
-        try { jobs = await listBoard(sb, ctx.household.household_id); savedAt = Date.now(); saveCache(ctx.me, { jobs }); }
+        try {
+          jobs = await listBoard(sb, ctx.household.household_id); savedAt = Date.now();
+          pros = await listPros(sb, ctx.household.household_id).catch(() => readCache(ctx.me)?.pros ?? {}); // place IDs only: the "Pro saved" mark. A failure just leaves the old marks
+          saveCache(ctx.me, { jobs, pros });
+        }
         catch (e) { if (e.code !== "network_error") throw e; cached = true; }
       }
-      if (cached) { jobs = readCache(ctx.me)?.jobs; if (!jobs && !S.loaded) throw Object.assign(new Error("network_error"), { code: "network_error" }); jobs ??= S.jobs; savedAt = readCache(ctx.me)?.savedAt ?? savedAt; }
-      Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, jobs, savedAt });
+      if (cached) { jobs = readCache(ctx.me)?.jobs; if (!jobs && !S.loaded) throw Object.assign(new Error("network_error"), { code: "network_error" }); jobs ??= S.jobs; pros = readCache(ctx.me)?.pros ?? S.pros; savedAt = readCache(ctx.me)?.savedAt ?? savedAt; }
+      Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, jobs, pros: pros ?? {}, savedAt });
       S.loaded = true;
       setLastUpdated(savedAt); // the banner shows it only while offline
       clearTimeout(S.loadingTimer);
@@ -84,7 +88,7 @@ if (auth && (await requireSession(auth))) {
   // ---------------------------------------------------------------- rendering
   function render() {
     const names = makeNames(S.members, S.me), tz = S.household.timezone, now = new Date();
-    const ctx = { me: S.me, tz, names, now, perms: (j) => permissions(j, S.me, names.ids) };
+    const ctx = { me: S.me, tz, names, now, perms: (j) => permissions(j, S.me, names.ids), hasPro: (j) => !!S.pros[j.id] };
     const v = viewFor(S.filter, S.jobs, S.me, now);
     const empty = !S.jobs.length && S.filter === "all";
     const nodes = [filterBar(), freshRow(), empty ? null : addButton()]; // on the empty board the card's Add job is the one primary action (6.8)

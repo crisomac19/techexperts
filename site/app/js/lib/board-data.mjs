@@ -8,7 +8,7 @@ export { DataError } from "../data/index.mjs";
 // ---- reads
 export async function getMyHousehold(sb) {
   const r = await D.getMyHousehold(sb);
-  return r && { household_id: r.householdId, name: r.name, timezone: r.timezone, my_role: r.myRole, my_display_name: r.myDisplayName, member_count: r.memberCount, has_chores: r.hasChores };
+  return r && { household_id: r.householdId, name: r.name, timezone: r.timezone, my_role: r.myRole, my_display_name: r.myDisplayName, member_count: r.memberCount, has_chores: r.hasChores, zip: r.zip ?? null };
 }
 export async function listMembers(sb, householdId) {
   return (await D.listMembers(sb, householdId)).map((m) => ({ household_id: householdId, user_id: m.userId, display_name: m.displayName, role: m.role }));
@@ -59,3 +59,12 @@ export const newJobId = () => D.newChoreId();
 export const uploadPhoto = (sb, { householdId, choreId, blob }) => D.uploadChorePhoto(sb, { householdId, choreId, blob });
 export const addPhotoRow = (sb, choreId, kind, path) => D.addChorePhoto(sb, { choreId, kind, path });
 export const createPhotoLoader = (sb) => D.createPhotoLoader(sb);
+
+// ---- find pros nearby (docs/api/data-pros.md). Place IDs only: names, phones and ratings come from /api/pros/* and are never stored.
+const proRow = (r) => ({ placeId: r.placeId, savedBy: r.savedBy, savedAt: r.savedAt });
+/** { [choreId]: { placeId, savedBy, savedAt } } for the "Pro saved" marks. */
+export async function listPros(sb, householdId) { return Object.fromEntries((await D.listChorePros(sb, householdId)).map((r) => [r.choreId, proRow(r)])); }
+export async function getPro(sb, choreId) { const r = await D.getChorePro(sb, choreId); return r ? proRow(r) : null; }
+export const savePro = (sb, choreId, placeId) => D.saveChorePro(sb, { choreId, placeId });
+export const removePro = (sb, choreId) => D.removeChorePro(sb, choreId);
+export const setZip = (sb, householdId, zip) => D.setHouseholdZip(sb, { householdId, zip });

@@ -19,7 +19,7 @@ export async function person(label) {
   const r = await fetch(`${MOCK.supabase}/auth/v1/token?grant_type=password`, { method: "POST", headers: { "content-type": "application/json", apikey: s.publishableKey }, body: JSON.stringify({ email, password: s.password }) });
   if (!r.ok) throw new Error(`mock sign-in failed: ${r.status}`);
   const t = await r.json();
-  return { id: made.id ?? t.user.id, email, token: t.access_token };
+  return { id: made.id ?? t.user.id, email, token: t.access_token, password: s.password };
 }
 
 /** PostgREST RPC as the person (their token and the publishable key, so RLS and the RPC's own checks apply). Returns { status, body }. */

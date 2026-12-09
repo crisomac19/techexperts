@@ -12,6 +12,8 @@ import { explain, showAlert } from "./report.mjs";
 import { openJobForm } from "./job-form.mjs";
 import { blockedWrite } from "../lib/guard.mjs";
 import { CHECK_COPY } from "../lib/copy.mjs";
+import { COPY } from "../lib/pros-copy.mjs";
+import { setFlash } from "../core/flash.mjs";
 import { claimJob, assignJob, startJob, completeJob, verifyJob, reopenJob, needsPro, removeJob, uploadPhoto } from "../lib/board-data.mjs";
 
 const ERR_WHERE = { check: "check", reopen: "check", assign: "creator", remove: "creator", edit: "creator", who: "creator" };
@@ -151,24 +153,32 @@ export function reopen(env, job, opener) {
   s.open(reason);
 }
 
-// ---- B8 Needs a pro (placeholder: Pro Match isn't built)
+// ---- B8 Needs a pro (find-a-pro flow 12.2): the primary, Mark and find pros, is the pinned footer; Only mark it is the quiet one in the body.
 export function needsAPro(env, job, opener) {
-  const s = makeSheet({ title: "Needs a pro", cancel: "Close", opener });
+  const s = makeSheet({ title: "Needs a pro", cancel: "Close", save: { label: COPY.markAndFind, form: "np-form", write: "search" }, opener });
   const alert = h("div", { role: "alert" });
-  s.body.append(alert, h("p", { text: "Pro Match isn't available yet." }), h("p", { text: "It's the part of Hearthlist that will help you find a local pro. For now, Hearthlist can't find or book one for you." }), h("p", { text: "You can keep this job on the board, marked Needs a pro, so it isn't forgotten." }));
-  const keep = h("button", { type: "button", class: "btn btn--primary", dataset: { write: "job" }, text: "Keep on the board" });
-  keep.addEventListener("click", async () => {
-    if (isBusy(keep) || blockedWrite("job")) return;
-    setBusy(keep, true, "Saving…");
+  const only = h("button", { type: "button", class: "btn btn--quiet btn--compact sheet__alt", dataset: { write: "job" }, text: COPY.onlyMark });
+  const form = h("form", { id: "np-form", method: "post", novalidate: true });
+  s.body.append(h("p", { class: "sheet__body", text: COPY.sheetBody }), alert, only, form);
+  const both = [only, s.save];
+  async function mark(tapped, key, then) {
+    if (both.some(isBusy) || blockedWrite(key)) return;
+    const other = both.find((b) => b !== tapped);
+    setBusy(tapped, true, COPY.marking); other.setAttribute("aria-disabled", "true");
+    alert.replaceChildren();
     try { await needsPro(env.sb, job.id); } catch (err) {
-      setBusy(keep, false);
+      setBusy(tapped, false); other.removeAttribute("aria-disabled");
       const msg = explain(err, { where: "job" });
       if (err.code === "bad_state") { s.close(); if (msg) toast(msg); await env.refresh(); return; }
       showAlert(alert, msg); return;
     }
-    s.close(); toast("Marked as Needs a pro."); await env.refresh({ focusStatus: true });
+    await then();
+  }
+  only.addEventListener("click", () => mark(only, "job", async () => { s.close(); toast(COPY.marked); await env.refresh({ focusStatus: true }); }));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    mark(s.save, "search", async () => { s.returnTo = null; s.close(); setFlash("needs_pro_marked"); location.assign(`/app/job/pros/?id=${encodeURIComponent(job.id)}`); }); // the page opens on the h1 and searches by itself
   });
-  s.body.append(keep);
   s.open();
 }
 

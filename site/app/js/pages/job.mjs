@@ -4,19 +4,21 @@ import { boot } from "../core/boot.mjs";
 import { h, icon, enterScreen, announce, isOnline } from "../core/dom.mjs";
 import { setBanner, clearBanner } from "../core/banner.mjs";
 import { requireSession, watchSession } from "../core/session.mjs";
-import { setFlash } from "../core/flash.mjs";
+import { setFlash, takeFlashIf } from "../core/flash.mjs";
 import { toast } from "../core/toast.mjs";
 import { setBusy, isBusy } from "../core/form.mjs";
 import { watchOffline, setLastUpdated } from "../lib/offline.mjs";
 import { refreshWrites, setUpdating, blockedWrite } from "../lib/guard.mjs";
 import { loadHousehold } from "../lib/context.mjs";
-import { getJob, jobEvents, jobPhotos, createPhotoLoader, uploadPhoto, addPhotoRow } from "../lib/board-data.mjs";
+import { getJob, jobEvents, jobPhotos, createPhotoLoader, uploadPhoto, addPhotoRow, getPro, savePro, removePro } from "../lib/board-data.mjs";
 import { readCache } from "../lib/board-cache.mjs";
-import { makeNames, permissions, dueText, stamp, dayStamp, newestPhoto } from "../lib/board-model.mjs";
+import { makeNames, permissions, dueText, stamp, dayStamp, newestPhoto, ACTIVE } from "../lib/board-model.mjs";
 import { categoryLabel, severityLabel, repeatLabel, CHECK_COPY, UPDATING_BANNER } from "../lib/copy.mjs";
 import { explain, showAlert } from "../components/report.mjs";
+import { COPY as PROS } from "../lib/pros-copy.mjs";
+import { createSavedPro, proCard, needsProCard } from "../components/saved-pro.mjs";
 import { statusChip, bandChip } from "../components/chips.mjs";
-import { makeSheet } from "../components/sheet.mjs";
+import { makeSheet, confirmSheet } from "../components/sheet.mjs";
 import { photoPicker } from "../components/photo-picker.mjs";
 import { loadErrorCard, updatingCard, skeleton } from "../components/state-cards.mjs";
 import { claim, start, handBack, check, assign, markDone, reopen, more, hasMore } from "../components/job-actions.mjs";
@@ -29,7 +31,9 @@ if (auth && (await requireSession(auth))) {
   const sb = auth.supabase;
   const root = $("#job");
   const id = new URLSearchParams(location.search).get("id") ?? "";
-  const S = { me: "", household: null, members: [], job: null, events: null, photos: null, loaded: false, focusStatus: false };
+  const S = { me: "", household: null, members: [], job: null, events: null, photos: null, pro: null, proErr: null, loaded: false, focusStatus: false, focusSel: null };
+  const savedPro = createSavedPro({ auth }); // the saved business's details: one call per visit, in memory only
+  const proHref = () => `/app/job/pros/?id=${encodeURIComponent(id)}`;
   let loader = createPhotoLoader(sb);
   const leave = () => loader.revokeAll();
   window.addEventListener("pagehide", leave);
@@ -50,17 +54,21 @@ if (auth && (await requireSession(auth))) {
     try {
       const ctx = await loadHousehold(auth);
       if (!ctx.household) { location.replace("/app/start/"); return; }
-      let job, events = null, photos = null, savedAt = ctx.savedAt, cached = ctx.cached;
+      let job, events = null, photos = null, savedAt = ctx.savedAt, cached = ctx.cached, pro = null, proErr = null;
       if (!cached) {
         try {
           job = await getJob(sb, id); savedAt = Date.now();
-          if (job && job.status !== "cancelled") [events, photos] = await Promise.all([jobEvents(sb, id).catch(() => null), jobPhotos(sb, id).catch(() => null)]);
+          if (job && job.status !== "cancelled") {
+            let pr;
+            [events, photos, pr] = await Promise.all([jobEvents(sb, id).catch(() => null), jobPhotos(sb, id).catch(() => null), getPro(sb, id).then((row) => ({ row }), (e) => ({ e }))]);
+            if (pr.e) { proErr = pr.e.code; pro = readCache(ctx.me)?.pros?.[id] ?? null; } else pro = pr.row; // an unreadable saved pro never takes the whole job page down
+          }
         } catch (e) { if (e.code !== "network_error") throw e; cached = true; }
       }
-      if (cached) { const c = readCache(ctx.me); job = c?.jobs?.find((j) => j.id === id); savedAt = c?.savedAt ?? savedAt; if (!job) throw Object.assign(new Error("network_error"), { code: "network_error" }); }
+      if (cached) { const c = readCache(ctx.me); job = c?.jobs?.find((j) => j.id === id); savedAt = c?.savedAt ?? savedAt; pro = c?.pros?.[id] ?? null; if (!job) throw Object.assign(new Error("network_error"), { code: "network_error" }); }
       if (!job || job.status === "cancelled") { removedPage(); return; }
       if (S.job?.id !== job.id || !silent) leave(), (loader = createPhotoLoader(sb));
-      Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, job, events, photos, loaded: true, offline: cached });
+      Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, job, events, photos, pro, proErr, loaded: true, offline: cached });
       setLastUpdated(savedAt); // the banner shows it only while offline (spec 6.6)
       render();
     } catch (err) {
@@ -108,7 +116,7 @@ if (auth && (await requireSession(auth))) {
       if (p.assign) act.push(btn("btn--quiet", "Assign to…", "assign", "who"));
     }
     if (act.length) nodes.push(h("div", { class: "detail__actions" }, act));
-    if (j.status === "needs_pro") nodes.push(h("section", { class: "card", "aria-labelledby": "wp-t" }, h("h2", { class: "card__title", id: "wp-t", text: "Waiting for a pro" }), h("p", { text: "Pro Match isn't available yet. This job stays on the board until someone takes it on or marks it done." })));
+    nodes.push(h("div", { id: "pro-slot" }, proSection(j, names, tz)));
 
     // details
     const due = dueText(j, tz, now);
@@ -138,8 +146,53 @@ if (auth && (await requireSession(auth))) {
     const slot = $("#navbar-more");
     slot.replaceChildren(hasMore(p) ? h("button", { type: "button", class: "navbar__action", "aria-haspopup": "dialog", dataset: { action: "more" }, text: "More" }) : "");
     refreshWrites();
+    ensurePro();
     if (!render.done) { enterScreen(j.title); render.done = true; } else document.title = `${j.title} – Hearthlist`;
     if (S.focusStatus) { S.focusStatus = false; $("#status-chip")?.focus({ preventScroll: true }); }
+    if (S.focusSel) { const el = $(S.focusSel); S.focusSel = null; el?.focus({ preventScroll: true }); }
+  }
+
+  // ---------------------------------------------------------------- B12 the saved pro (and the Needs a pro card when there is none)
+  function proSection(j, names, tz) {
+    if (S.pro) {
+      const entry = S.offline || !isOnline() ? null : savedPro.get(S.pro.placeId);
+      return proCard({ pro: S.pro, entry, offline: S.offline || !isOnline(), needsPro: j.status === "needs_pro", active: ACTIVE.has(j.status), who: names.by(S.pro.savedBy), day: dayStamp(S.pro.savedAt, tz), href: proHref() });
+    }
+    if (j.status === "needs_pro") {
+      if (S.proErr === "not_deployed") return h("section", { class: "card" }, h("p", { role: "alert", text: UPDATING_BANNER }));
+      return needsProCard(proHref());
+    }
+    return "";
+  }
+  const drawPro = () => { const slot = $("#pro-slot"); if (!slot || !S.job) return; const names = makeNames(S.members, S.me); slot.replaceChildren(proSection(S.job, names, S.household.timezone)); refreshWrites(slot); };
+  // One request per visit per saved business; a refresh after a claim or an edit finds the answer in memory.
+  function ensurePro() { if (S.pro && !S.offline && isOnline()) savedPro.ensure(id, S.pro.placeId, drawPro) && drawPro(); }
+
+  async function removeSavedPro(opener) {
+    if (blockedWrite("remove-pro")) return;
+    const j = S.job, placeId = S.pro?.placeId, undoable = j.status === "needs_pro";
+    if (!undoable) { // Undo would be a second save, which only works in Needs a pro: confirm instead (flow spec 8.3)
+      const ok = await confirmSheet({ title: PROS.removeAlertTitle, text: PROS.removeAlertText, confirm: PROS.removePro, cancel: PROS.keepPro, destructive: true, opener });
+      if (!ok) return;
+    }
+    try { await removePro(sb, id); } catch (err) {
+      const text = explain(err, { where: "" }); if (text) toast(err.code === "not_allowed" ? PROS.cantDo : text);
+      if (err.code === "bad_state" || err.code === "not_allowed" || err.code === "not_found") await load({ silent: true });
+      return;
+    }
+    if (undoable) {
+      S.focusSel = "#find-pros";
+      toast(PROS.removedToast, { ms: 8000, action: { label: PROS.undo, onClick: () => undoRemove(placeId) } });
+    } else S.focusStatus = true;
+    await load({ silent: true });
+  }
+  async function undoRemove(placeId) {
+    if (blockedWrite("save-pro")) return;
+    try { await savePro(sb, id, placeId); } catch (err) {
+      if (err.code === "bad_state") toast(PROS.undoFail); else { const t = explain(err, { where: "" }); if (t) toast(t); }
+      await load({ silent: true }); return;
+    }
+    toast(PROS.undoDone); S.focusSel = "#pro-h"; await load({ silent: true });
   }
 
   function history(j, names, tz) {
@@ -158,7 +211,7 @@ if (auth && (await requireSession(auth))) {
       const text = {
         created: e.assignee_id ? (e.assignee_id === e.actor_id ? `${a} added this job and took it.` : `${a} added this job for ${nm(e.assignee_id, true)}.`) : `${a} added this job.`,
         claimed: `${a} claimed it.`, assigned: `${a} assigned it to ${nm(e.assignee_id, true)}.`, unassigned: `${a} handed it back.`, started: `${a} started it.`,
-        done: `${a} marked it done, with a photo.`, verified: `${a} checked it off.`, reopened: `${a} reopened it.`, needs_pro: `${a} marked it Needs a pro.`, cancelled: `${a} removed it from the board.`,
+        done: `${a} marked it done, with a photo.`, verified: `${a} checked it off.`, reopened: `${a} reopened it.`, needs_pro: `${a} marked it Needs a pro.`, cancelled: `${a} removed it from the board.`, pro_saved: PROS.history.pro_saved(a), pro_removed: PROS.history.pro_removed(a),
       }[e.event] ?? `${a} updated it.`;
       return h("li", {}, h("span", { text }), e === firstReopen && j.reopen_reason ? h("span", { text: `"${j.reopen_reason}"` }) : null, when(e.created_at));
     });
@@ -235,6 +288,8 @@ if (auth && (await requireSession(auth))) {
     else if (a === "reopen") reopen(env, j, t);
     else if (a === "add-photo") addBeforePhoto(t);
     else if (a === "view") viewer(t.dataset.url, t.dataset.alt, t.dataset.caption, t);
+    else if (a === "remove-pro") await removeSavedPro(t);
+    else if (a === "retry-pro" && S.pro) { savedPro.retry(id, S.pro.placeId, drawPro); drawPro(); }
   });
   $("#navbar-more").addEventListener("click", (e) => {
     const t = e.target.closest("button"); if (!t) return;
@@ -243,5 +298,8 @@ if (auth && (await requireSession(auth))) {
   });
   $(".navbar__action")?.prepend(icon("chevron-left"));
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.loaded) load({ silent: true }); });
+  const flash = takeFlashIf(["pro_saved", "pro_replaced", "job_changed"]);
   await load();
+  if (flash === "pro_saved" || flash === "pro_replaced") { toast(flash === "pro_saved" ? PROS.savedToast : PROS.replacedToast); $("#pro-h")?.focus({ preventScroll: false }); }
+  else if (flash === "job_changed") toast(PROS.changed);
 }

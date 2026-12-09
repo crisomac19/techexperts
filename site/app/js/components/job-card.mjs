@@ -3,6 +3,7 @@ import { h, icon } from "../core/dom.mjs";
 import { statusChip, bandChip } from "./chips.mjs";
 import { STATUS_LABEL, BAND_LABEL } from "../lib/copy.mjs";
 import { dueText, dayStamp, initials } from "../lib/board-model.mjs";
+import { COPY as PROS } from "../lib/pros-copy.mjs";
 
 /** ctx: { me, tz, names, perms(job), now, showDone } */
 export function jobCard(job, ctx) {
@@ -15,8 +16,10 @@ export function jobCard(job, ctx) {
     const who = ctx.names.by(job.completed_by);
     metaItems.push(h("li", {}, icon("check-circle"), job.status === "verified" ? `Checked ${dayStamp(job.verified_at ?? job.completed_at, ctx.tz)}` : `Done ${dayStamp(job.completed_at, ctx.tz)} by ${who}`));
   } else if (due) metaItems.push(h("li", { class: due.overdue ? "job__due--overdue" : false }, icon(due.overdue ? "exclamation-circle" : "calendar"), due.text));
+  const hasPro = !!ctx.hasPro?.(job); // a saved pro: the mark only, never a name (ADR 0006 section 3)
+  if (hasPro) metaItems.push(h("li", { dataset: { testid: "pro-saved" } }, icon("bookmark"), PROS.marker));
 
-  const nameParts = [job.title, job.room, due?.text, BAND_LABEL[job.urgency_band], STATUS_LABEL[job.status], assignee ?? "Nobody yet"].filter(Boolean);
+  const nameParts = [job.title, job.room, due?.text, BAND_LABEL[job.urgency_band], STATUS_LABEL[job.status], assignee ?? "Nobody yet", hasPro ? PROS.marker.toLowerCase() : null].filter(Boolean);
   const link = h("a", { class: "job__link", href: `/app/job/?id=${encodeURIComponent(job.id)}`, "aria-label": nameParts.join(", ") }, job.title);
   const avatar = h("span", { class: "job__assignee" },
     assignee ? h("span", { class: "avatar avatar--sm", "aria-hidden": "true", text: initials(ctx.names.name(job.assignee_id)) }) : h("span", { class: "avatar avatar--sm avatar--empty", "aria-hidden": "true" }, icon("user")),
