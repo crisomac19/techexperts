@@ -36,10 +36,36 @@ None. **E1 is closed**: `board.mjs` re-sets the flash when there is no household
 ## Owed (not run, so not passed)
 
 1. **WebKit / iOS Safari.** WebKit is not installed here. The JPEG fallback path is exercised in Chromium by making the canvas refuse WebP; the real iOS photo path, camera capture and the Add to Home Screen install are untested.
-2. **Real devices.** The owner's iPhone and Android pass (v2-plan section 7), including **Q8** and a **VoiceOver check of the photo-error double speech** (the Mark done "Add an after photo" error: confirm it is spoken once, with the two photo inputs both describing it). Also TalkBack, and the offline cache on a phone with the real service worker.
+2. **Real devices.** The owner's iPhone and Android pass (v2-plan section 7), including **the v2.1 sheet footer on iPhone** (see v2.1 below: the sticky footer with the on-screen keyboard open, and the home indicator bar not covering Save), and including **Q8** and a **VoiceOver check of the photo-error double speech** (the Mark done "Add an after photo" error: confirm it is spoken once, with the two photo inputs both describing it). Also TalkBack, and the offline cache on a phone with the real service worker.
 3. **Hosted dev-project checks** (v2-plan section 10): run the migrations on the hosted project, the storage owner_id check, the real default privileges outside `public`, a real photo upload and download, the headers with `curl -I` (`/app/join/` gets `Referrer-Policy: no-referrer` alone locally).
 4. **`remove_member`.** Hidden behind `ENABLE_REMOVE_MEMBER` (false). Its e2e group and the SQL tests exist; the e2e group did not run (skipped). Run it with `QA_REMOVE_MEMBER=1` if the owner enables the feature. The RPC itself still exists in SQL and is covered by the database tests.
 
 ## To clear the gate
 
 The N1 intermittent explained or accepted, and the four owed items run by the owner and recorded in this file.
+
+
+## v2.1: the pinned sheet footer (Quinn, 2026-12-09)
+
+**Verdict: G2 (v2.1): PASS on everything that can be run here.** Juno moved Save, Mark done and Reopen into a sticky `.sheet__footer` (sw 2.1.0), Sable styled it, and Wren's F1 made the offline and being-updated reason a visible line under the dimmed button (`whyHidden` removed from the footer Save).
+
+| Check | Result |
+|---|---|
+| `npm test` | 772 tests: **767 pass, 0 fail**, 5 skipped |
+| `SITE=main` e2e, desktop and phone, every v1 and v2 spec plus the footer spec | 350 run: **333 pass, 0 fail, 17 skipped** (15.6 min). Skips: 13 footer tests on desktop (phone-only by design) and the 4 Remove member tests (flag off). The N1 call-count test passed this time |
+| Console e2e | Not re-run (this change does not touch it); last result stands above |
+| `v2-sheet-footer.spec.mjs` (Juno's, extended by me, phone only) | 13 tests, all pass |
+
+What the footer spec now proves (the original two tests did not scroll at 390x844):
+- **Real scroll cases.** Each sheet is measured at 390x420 (Your name at 390x300), with a positive control that the dialog really overflows. The button must be inside the screen and inside the sheet at scrollTop 0, half way and at the end, and be the only Save/Mark done/Reopen, in the footer and not in the bar. Covered: Add a job (More details open), Mark done, Reopen and Your name; Add a job at 390x844 as well.
+- **Negative control.** With `position: sticky` stripped from `.sheet__footer` in the served CSS, the button is below the fold, so the check can fail.
+- **WCAG 2.4.11.** The last field, focused, sits above the footer (checked in every scroll case, and with the offline and being-updated reason lines showing).
+- **F1.** Offline: "Back online to save." is visible under the dimmed Save, is its accessible description, and stays on screen at the top and end of the scroll. Being updated (create function dropped, Save tried once): the same visible line. J8 in `v2-offline-photos.spec.mjs` asserts it on both projects.
+- **axe, light and dark** (emulated colour scheme, animations settled): Add a job (More details open, at 844 and at 420), Mark done with its error, Your name, Reopen with and without its error, offline reason line (light and dark), being-updated reason line. All clean.
+
+Note: a mid-run edit of J8 by Juno made one earlier full run fail J8 on both projects; that was the test in flux, not the product. The final run above is on the landed code and spec.
+
+Owed for v2.1 (not run; added to the owner's device list above):
+- **iPhone, sticky footer:** with the on-screen keyboard open the footer must stay above the keyboard and Save must stay tappable; scrolling the sheet behind a sticky footer must not jump on iOS Safari.
+- **iPhone, home indicator:** the footer's bottom padding includes the safe-area inset; confirm the home indicator bar does not sit on Save or its reason line, in the installed app and in Safari.
+- Android (Chrome, installed): the same two checks with the gesture bar.

@@ -209,8 +209,8 @@ for (const scheme of ["light", "dark"]) {
     await expect(save).toHaveAttribute("aria-disabled", "true");
     const why = sheet.locator(".sheet__footer .btn__why");
     await expect(why).toBeVisible();
-    await expect(why).toHaveText(/offline/i);
-    await expect(save).toHaveAccessibleDescription(/offline/i);
+    await expect(why).toHaveText(/back online to save/i);
+    await expect(save).toHaveAccessibleDescription(/back online to save/i);
     await page.setViewportSize(SHORT);
     await settled(sheet);
     // the reason and the button are both inside the screen at the top and at the end of the scroll
