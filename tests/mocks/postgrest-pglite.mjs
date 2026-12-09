@@ -287,24 +287,29 @@ export function createPostgrest(db) {
       const rep = pref.return === "representation";
       const items = parseSelect(sel);
       let sql; const params = ctx.params;
+      let insertSqls = null;
       if (method === "POST") {
-        const cols = [...new Set(rowsIn.flatMap((r) => Object.keys(r)))];
-        params.push(JSON.stringify(rowsIn));
-        const p = `$${params.length}::jsonb`;
-        const colList = cols.length ? `(${cols.map(q).join(", ")}) select ${cols.map(q).join(", ")}` : "default values";
-        sql = cols.length
-          ? `insert into public.${q(table)} ${colList} from jsonb_populate_recordset(null::public.${q(table)}, ${p})`
-          : `insert into public.${q(table)} default values`;
+        // One INSERT per row: a key a row leaves out takes the column default (what supabase-js's missing=default asks for).
         const oc = url.searchParams.get("on_conflict");
+        let conflict = "";
         if (pref.resolution === "merge-duplicates" || pref.resolution === "ignore-duplicates") {
-          const target = oc ? `(${oc.split(",").map((c) => q(c.trim())).join(", ")})` : null;
+          let target = oc ? oc.split(",").map((c) => q(c.trim())).join(", ") : null;
           if (!target) {
             const pk = await db.adminQuery(`select a.attname from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = ('public.' || quote_ident($1))::regclass and i.indisprimary`, [table]);
             if (!pk.rows.length) throw httpErr(400, "PGRST100", "mock: upsert needs on_conflict or a primary key");
-            sql += ` on conflict (${pk.rows.map((r) => q(r.attname)).join(", ")})`;
-          } else sql += ` on conflict ${target}`;
-          sql += pref.resolution === "ignore-duplicates" ? " do nothing" : ` do update set ${cols.map((c) => `${q(c)} = excluded.${q(c)}`).join(", ")}`;
+            target = pk.rows.map((r) => q(r.attname)).join(", ");
+          }
+          conflict = ` on conflict (${target})`;
         }
+        insertSqls = rowsIn.map((row) => {
+          const cols = Object.keys(row);
+          const pr = [JSON.stringify([row])];
+          const base = cols.length
+            ? `insert into public.${q(table)} (${cols.map(q).join(", ")}) select ${cols.map(q).join(", ")} from jsonb_populate_recordset(null::public.${q(table)}, $1::jsonb)`
+            : `insert into public.${q(table)} default values`;
+          const tail = !conflict ? "" : pref.resolution === "ignore-duplicates" ? `${conflict} do nothing` : cols.length ? `${conflict} do update set ${cols.map((c) => `${q(c)} = excluded.${q(c)}`).join(", ")}` : `${conflict} do nothing`;
+          return { sql: `${base}${tail} returning *`, params: cols.length ? pr : [] };
+        });
       } else {
         const cols = Object.keys(body);
         if (!cols.length) throw httpErr(400, "PGRST102", "Empty or invalid json");
@@ -314,9 +319,10 @@ export function createPostgrest(db) {
         // `t` is the target alias so filters written for the select path work here too.
         sql = `update public.${q(table)} t set ${cols.map((c) => `${q(c)} = _r.${q(c)}`).join(", ")} from jsonb_populate_record(null::public.${q(table)}, ${p}) _r${where}`;
       }
-      sql += " returning *";
+      if (!insertSqls) insertSqls = [{ sql: `${sql} returning *`, params }];
       const result = await session.tx(async (run) => {
-        const written = (await run(`with w as (${sql}) select * from w`, params)).rows;
+        const written = [];
+        for (const st of insertSqls) written.push(...(await run(`with w as (${st.sql}) select * from w`, st.params)).rows);
         if (!rep) return { count: written.length, rows: null };
         // Re-read through the select expression. The returning clause already enforced the SELECT policy on these rows.
         let rows = written;

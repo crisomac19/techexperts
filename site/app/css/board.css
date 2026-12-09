@@ -44,7 +44,7 @@
 .chip[data-band="soon"] { --chip-bg: var(--color-warning-bg); --chip-accent: var(--color-warning); --chip-ring: var(--color-warning); font-weight: 700; }
 
 /* ------------------------------------------------------------------ segmented filters (wrapping variant of .segmented) */
-.segmented--wrap { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); }
+.segmented--wrap { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr)); }
 
 /* ------------------------------------------------------------------ job card (solid content, never glass) */
 .job-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
