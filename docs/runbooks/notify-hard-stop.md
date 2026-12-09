@@ -49,7 +49,7 @@ Then commit `netlify.toml` and the worker file. A push to `main` publishes the s
 
 ## 5. Sessions (only if the SDK or worker could have read a session)
 
-The OneSignal SDK runs on the app's origin, and the sign-in session sits in the browser's storage there. If it may have been read, refresh tokens must be revoked. Ada writes the owner's SQL step (ADR 0007 NT-SEC-10 (e4)) and tests it on the dev project first. **Not written yet: do not improvise this step.**
+The OneSignal SDK runs on the app's origin, and the sign-in session sits in the browser's storage there. If it may have been read, refresh tokens must be revoked. Ada's owner SQL step (ADR 0007 NT-SEC-10 (e4)) is in `docs/api/data-notify.md` section 6. It has **not yet been run on a hosted project**: run it on the dev project first, exactly as written, and do not improvise. (Pointer updated by Vera, N9 review; the step was written after this runbook.)
 
 ## 6. Checks after the hard stop
 

@@ -94,7 +94,7 @@ select attname from pg_attribute where attrelid = 'public.my_household'::regclas
 ```
 (The `search_path` check uses `= any (proconfig)`: `proconfig::text like '%search_path=""%'` never matches, because the array text escapes the quotes.)
 
-Then the live two-user check on the dev project: user A (household H) creates a job for user B; B calls `select public.notify_begin('<job id>', 'assigned')` as themselves and gets `no_event`; A calls it and gets `recipients: [B]` with a key, the title and A's display name; a second call returns the same key; a third-household account gets `not_found`. B turns `push_assigned` off with `select public.set_notification_prefs(false, true)` and the next job A creates for B settles as `opted_out`.
+Then the live two-user check on the dev project: user A (household H) creates a job for user B; B calls `select public.notify_begin('<job id>', 'assigned')` as themselves and gets `no_event`; A calls it and gets `recipients: [B]` with a key, the title and A's display name; a second call returns the same key; a third-household account gets `not_found`. B turns `push_assigned` off with `select public.set_notification_prefs(false, true)` and the next job A creates for B settles as `no_recipients` (opt-outs are folded into it, NT-SEC-4 (b); Vera N9 corrected this word).
 
 No profile, role or `super_admin` change is part of this migration.
 

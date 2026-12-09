@@ -12,6 +12,7 @@ export const MOCK = Object.freeze({
   anthropic: `http://127.0.0.1:${54331 + OFF}`,
   github: `http://127.0.0.1:${54332 + OFF}`,
   places: `http://127.0.0.1:${54333 + OFF}`,
+  onesignal: `http://127.0.0.1:${54334 + OFF}`,
 });
 export const SCRATCH = path.resolve(process.env.QA_SCRATCH ?? path.join(os.tmpdir(), "hearthlist-qa"));
 

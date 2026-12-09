@@ -161,7 +161,7 @@ async function cleanup() {
 async function main() {
   fs.mkdirSync(SCRATCH, { recursive: true });
   const netlify = findNetlify();
-  for (const [name, port] of [["site", SITE_PORT], ["supabase mock", LOCAL_PORTS.supabase], ["anthropic mock", LOCAL_PORTS.anthropic], ["github mock", LOCAL_PORTS.github], ["google places mock", LOCAL_PORTS.places]]) {
+  for (const [name, port] of [["site", SITE_PORT], ["supabase mock", LOCAL_PORTS.supabase], ["anthropic mock", LOCAL_PORTS.anthropic], ["github mock", LOCAL_PORTS.github], ["google places mock", LOCAL_PORTS.places], ["onesignal mock", LOCAL_PORTS.onesignal]]) {
     if (!(await portFree(port))) fail(`port ${port} (${name}) is already in use; stop the other process (one site at a time, ADR 0003 section 6)`);
   }
 
@@ -194,20 +194,21 @@ async function main() {
     DEV_ANTHROPIC_BASE_URL: mocks.anthropic.url,
     DEV_GITHUB_API_URL: mocks.github.url,
     DEV_GOOGLE_PLACES_URL: mocks.places.url,
+    DEV_ONESIGNAL_URL: mocks.onesignal.url, // ADR 0007: the OneSignal mock. No ONESIGNAL_APP_ID is set here, so the job-notification feature is NOT live in a default run (flow scenario 1).
     ANTHROPIC_API_KEY: dummy("mock-anthropic"),
     GITHUB_TOKEN: dummy("mock-github"),
     GOOGLE_MAPS_API_KEY: dummy("mock-google"), // a dummy: it only reaches the Places mock (ADR 0006 section 7); never a real key
     ...(site === "console" ? { CONSOLE_ENABLED: "true", CONSOLE_ADMIN_USER_IDS: seed.users.admin.id } : {}),
   };
   fs.mkdirSync(env.HOME, { recursive: true });
-  fs.writeFileSync(path.join(SCRATCH, `seed-${site}.json`), JSON.stringify({ ...seed, site: SITE_ORIGIN, publishableKey: mocks.supabase.publishableKey, mocks: { supabase: MOCK_SUPABASE, anthropic: mocks.anthropic.url, github: mocks.github.url, places: mocks.places.url } }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(SCRATCH, `seed-${site}.json`), JSON.stringify({ ...seed, site: SITE_ORIGIN, publishableKey: mocks.supabase.publishableKey, mocks: { supabase: MOCK_SUPABASE, anthropic: mocks.anthropic.url, github: mocks.github.url, places: mocks.places.url, onesignal: mocks.onesignal.url } }, null, 2), { mode: 0o600 });
 
   copyRepo();
   started = true;
   const swapped = swapPlaceholders();
   fs.writeFileSync(path.join(COPY, ".env"), Object.entries(env).filter(([k]) => /^(SUPABASE|DEV_|ANTHROPIC|GITHUB|GOOGLE_MAPS_API_KEY$|CONSOLE|URL$|CONTEXT)/.test(k)).map(([k, v]) => `${k}=${v}`).join("\n") + "\n", { mode: 0o600 });
   if (flag("--probe-context")) writeProbe();
-  console.log(`mocks: supabase ${MOCK_SUPABASE}  anthropic ${mocks.anthropic.url}  github ${mocks.github.url}  places ${mocks.places.url}`);
+  console.log(`mocks: supabase ${MOCK_SUPABASE}  anthropic ${mocks.anthropic.url}  github ${mocks.github.url}  places ${mocks.places.url}  onesignal ${mocks.onesignal.url}`);
   console.log(`copy: ${COPY} (${swapped} file(s) had placeholders swapped)`);
   console.log(`seed: ${path.join(SCRATCH, `seed-${site}.json`)}`);
 

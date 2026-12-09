@@ -10,7 +10,7 @@ const post = (base, p, body) => fetch(`${base}/__mock${p}`, { method: "POST", he
 const get = (base, p) => fetch(`${base}/__mock${p}`).then(j);
 
 export async function resetMocks() {
-  await Promise.all([post(MOCK.supabase, "/reset"), post(MOCK.anthropic, "/reset"), post(MOCK.github, "/reset"), post(MOCK.places, "/reset")]);
+  await Promise.all([post(MOCK.supabase, "/reset"), post(MOCK.anthropic, "/reset"), post(MOCK.github, "/reset"), post(MOCK.places, "/reset"), post(MOCK.onesignal, "/reset")]);
   clearConsoleBlobs();
 }
 /**
@@ -36,6 +36,10 @@ export const placesRequests = () => get(MOCK.places, "/requests");
 export const scriptPlaces = (body) => post(MOCK.places, "/script", body); // { mode: "429"|"403"|"500"|"timeout"|"badjson"|null, times?, only?, delayMs? }
 export const placesFixtures = (set) => post(MOCK.places, "/fixtures", { set }); // "mixed" | "clean10" | "one" | "none"
 export const placesGone = (ids) => post(MOCK.places, "/gone", { ids });
+// OneSignal mock (ADR 0007 section 9)
+export const onesignalRequests = () => get(MOCK.onesignal, "/requests");
+export const onesignalDeliveries = () => get(MOCK.onesignal, "/deliveries");
+export const scriptOnesignal = (body) => post(MOCK.onesignal, "/script", body); // { mode: "no_subscribers"|"invalid_aliases"|"400"|"401"|"403"|"429"|"500"|"badjson"|"delay"|null, times?, delayMs? }
 export const githubCommits = () => get(MOCK.github, "/commits");
 export const githubRequests = () => get(MOCK.github, "/requests");
 export const moveMain = (p, content) => post(MOCK.github, "/move-main", { path: p, content });
