@@ -19,6 +19,9 @@ REQUIRED = {
     # R1 (review 18.5): the pages whose URL carries a code or token_hash send no referrer.
     "/app/auth/callback/*": {"referrer-policy": "no-referrer"},
     "/app/reset/*": {"referrer-policy": "no-referrer"},
+    # ADR 0005: the invite code sits in the URL fragment of the join page.
+    "/app/join/": {"referrer-policy": "no-referrer"},
+    "/app/join/*": {"referrer-policy": "no-referrer"},
 }
 
 # The only same-header overlaps with "/*" that are allowed, each with its permitted values (deployment 7.1 item 4, 7.2; Vera 17.4, 18.3).
@@ -29,7 +32,7 @@ REQUIRED = {
 # commit 6399c38). A mixed value (one placeholder, one real host) is not accepted. Any edit to the CSP, or a change of host,
 # must change this file too (and gets reviewed).
 APP_CSP_TEMPLATE = ("default-src 'self'; script-src 'self'; worker-src https://{main}/app/sw.js https://{main}/push/onesignal/OneSignalSDKWorker.js; "
-                    "connect-src 'self' https://{ref}.supabase.co; img-src 'self' data: blob: https://{ref}.supabase.co; font-src 'self'; "
+                    "connect-src 'self' https://{ref}.supabase.co; img-src 'self' data: blob:; font-src 'self'; "
                     "manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 REAL_MAIN_HOST = "hearthlist.netlify.app"
 REAL_PROJECT_REF = "nttnkhjisccuyvqohcej"
@@ -39,6 +42,7 @@ APP_CSP_FORMS = (
 )
 ALLOWED_OVERLAP = {
     "root": {("/app/auth/callback/*", "referrer-policy"): ("no-referrer",), ("/app/reset/*", "referrer-policy"): ("no-referrer",),
+             ("/app/join/", "referrer-policy"): ("no-referrer",), ("/app/join/*", "referrer-policy"): ("no-referrer",),
              ("/app/*", "content-security-policy"): APP_CSP_FORMS},
     "console": {("/reset/", "referrer-policy"): ("no-referrer",)},
 }

@@ -253,7 +253,7 @@ details > :not(summary) { margin-top: var(--space-1); }
 .page__foot { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere; }   /* Account footer lines: help, terms, version */
 .section-title { font-size: var(--text-caption); font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; color: var(--color-text-muted); padding: 0 var(--space-1) var(--space-1); }
 
-.card { background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-1); padding: var(--space-4); display: grid; gap: var(--space-2); }   /* content is solid, never glass */
+.card { background: var(--color-surface); border-radius: var(--radius-card); box-shadow: var(--shadow-1); padding: var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }   /* content is solid, never glass */
 .card__title { font-size: var(--text-h5); font-weight: 500; line-height: 1.4; }
 
 .empty { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-5) min(var(--space-4), 4vw); }

@@ -48,18 +48,21 @@ class CheckNetlifyToml(unittest.TestCase):
         cfg["headers"].append({"for": "/console/*", "values": {"Cache-Control": "no-store"}})
         self.assertTrue(any("console-site/netlify.toml" in e for e in check(cfg)))
 
-    def test_root_requires_the_two_no_referrer_rules(self):
-        for path in ("/app/auth/callback/*", "/app/reset/*"):
+    def test_root_requires_the_four_no_referrer_rules(self):
+        for path in ("/app/auth/callback/*", "/app/reset/*", "/app/join/", "/app/join/*"):
             cfg = self.load()
             cfg["headers"] = [h for h in cfg["headers"] if h["for"] != path]
             self.assertTrue(any(e.startswith(f"{path}: expected referrer-policy") for e in check(cfg)), path)
 
     def test_root_no_referrer_overlap_is_allowed_only_with_that_value_and_path(self):
         cfg = self.load()
-        self.rule(cfg, "/app/reset/*")["values"]["Referrer-Policy"] = "origin"
-        errors = check(cfg)
-        self.assertTrue(any("/app/reset/*: 'referrer-policy' is also set" in e for e in errors))
-        self.assertTrue(any("/app/reset/*: expected referrer-policy: 'no-referrer'" in e for e in errors))
+        for path in ("/app/reset/*", "/app/join/", "/app/join/*"):
+            cfg = self.load()
+            self.rule(cfg, path)["values"]["Referrer-Policy"] = "origin"
+            errors = check(cfg)
+            self.assertTrue(any(f"{path}: 'referrer-policy' is also set" in e for e in errors), path)
+            self.assertTrue(any(f"{path}: expected referrer-policy: 'no-referrer'" in e for e in errors), path)
+        cfg = self.load()
         cfg = self.load()
         cfg["headers"].append({"for": "/app/login/*", "values": {"Referrer-Policy": "no-referrer"}})
         self.assertTrue(any("/app/login/*: 'referrer-policy' is also set" in e for e in check(cfg)), "no other path gets the exception")
@@ -75,17 +78,18 @@ class CheckNetlifyToml(unittest.TestCase):
         self.assertTrue(any("/app/login/*: 'content-security-policy' is also set" in e for e in check(cfg)), "no other path gets it")
 
     def test_root_app_csp_accepts_the_real_host_form_and_pins_img_src(self):
-        placeholder, real = APP_CSP_FORMS
-        self.assertIn("img-src 'self' data: blob: https://<project-ref>.supabase.co;", placeholder)
-        self.assertIn("img-src 'self' data: blob: https://nttnkhjisccuyvqohcej.supabase.co;", real)
+        placeholder, real = APP_CSP_FORMS  # img-src: no Supabase host (ADR 0005); connect-src keeps it
+        self.assertIn("img-src 'self' data: blob:;", placeholder)
+        self.assertIn("img-src 'self' data: blob:;", real)
         cfg = self.load()
         self.rule(cfg, "/app/*")["values"]["Content-Security-Policy"] = real
         self.assertEqual(check(cfg), [])
         # a mixed value, a wildcard img-src host, or a different project ref is not the pinned value
         for bad in (real.replace("hearthlist.netlify.app", "<main-host>"),
-                    real.replace("https://nttnkhjisccuyvqohcej.supabase.co;", "https://*.supabase.co;", 2),
+                    real.replace("img-src 'self' data: blob:", "img-src 'self' data: blob: *"),
                     real.replace("nttnkhjisccuyvqohcej", "aaaaaaaaaaaaaaaaaaaa"),
-                    placeholder.replace("img-src 'self' data: blob: https://<project-ref>.supabase.co", "img-src 'self' data:")):
+                    placeholder.replace("img-src 'self' data: blob:", "img-src 'self' data: blob: https://<project-ref>.supabase.co"),
+                    placeholder.replace("img-src 'self' data: blob:", "img-src 'self' data:")):
             cfg = self.load()
             self.rule(cfg, "/app/*")["values"]["Content-Security-Policy"] = bad
             self.assertTrue(any("/app/*: 'content-security-policy' is also set" in e for e in check(cfg)), bad)

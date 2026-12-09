@@ -7,7 +7,9 @@
 
 import crypto from "node:crypto";
 import "./lib/tripwire.mjs";
-import { listen, readJson, sendJson, bearer } from "./lib/http.mjs";
+import { listen, readJson, readBody, sendJson, bearer } from "./lib/http.mjs";
+import { createPostgrest } from "./postgrest-pglite.mjs";
+import { createStorage } from "./storage-pglite.mjs";
 import { makeKeyPair, sign, verify } from "./lib/jwt.mjs";
 import { verifyTotp } from "./lib/totp.mjs";
 
@@ -42,6 +44,9 @@ function hashPassword(pw, salt) {
  * @param {string} [opts.siteUrl] fallback redirect, default http://localhost:8888
  * @param {string[]} [opts.redirectAllowList] exact redirect_to values (production-style, no wildcards)
  * @param {boolean} [opts.strictAalOnPasswordChange] default true (see README, approximation)
+ * @param {object} [opts.db] a tests/db/harness.mjs database. With it, /rest/v1 and /storage/v1 run on REAL Postgres (RLS, RPCs,
+ *   storage policies) and users, sessions and factors are mirrored into auth.* so the migrations' triggers and RPCs see them.
+ *   Without it the v1 in-memory approximation is used (profiles + two RPCs only).
  */
 export async function startSupabaseMock(opts = {}) {
   const accessTokenTtl = opts.accessTokenTtl ?? 3600;
@@ -61,6 +66,48 @@ export async function startSupabaseMock(opts = {}) {
   const foreignKey = makeKeyPair("mock-foreign"); // for "signed by someone else" tokens
   const salt = crypto.randomBytes(16);
 
+  const db = opts.db ?? null;
+  const pgrest = db ? createPostgrest(db) : null;
+  const storageKey = makeKeyPair("mock-storage");
+  const storage = db ? createStorage(db, {
+    signToken: (payload) => sign({ ...payload, iss: "storage-mock" }, storageKey),
+    verifyToken: (t) => verify(t, [storageKey]),
+  }) : null;
+  let dbStale = true;
+  let dbSig = "";
+  const dbUsers = new Set();
+  let dbChain = Promise.resolve();
+
+  /** Mirror users, sessions and factors into auth.* (lazy, before a database-backed request). */
+  function syncDb() {
+    if (!db) return Promise.resolve();
+    dbChain = dbChain.then(async () => {
+      if (dbStale) { await db.reset(); pgrest.invalidate(); storage.reset(); dbUsers.clear(); dbSig = ""; dbStale = false; }
+      for (const u of users.values()) {
+        if (dbUsers.has(u.id)) continue;
+        await db.adminQuery("insert into auth.users (id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, is_anonymous) values ($1, 'authenticated', 'authenticated', $2, $3, $4::jsonb, $5::jsonb, $6)",
+          [u.id, u.email || null, u.email_confirmed_at, JSON.stringify({ provider: u.googleIdentity ? "google" : "email" }), JSON.stringify(u.user_metadata ?? {}), !!u.is_anonymous]);
+        dbUsers.add(u.id);
+        const p = profiles.get(u.id); // seed intent only; the signup trigger made the real row
+        if (!p) await db.adminQuery("delete from public.profiles where id = $1", [u.id]);
+        else if (p.role !== "user") await db.adminQuery("update public.profiles set role = $2 where id = $1", [u.id, p.role]);
+      }
+      const sig = JSON.stringify([[...sessions.values()].map((x) => [x.id, x.alive, x.not_after]), [...factors.values()].map((f) => [f.id, f.status])]);
+      if (sig !== dbSig) {
+        dbSig = sig;
+        await db.adminQuery("delete from auth.sessions");
+        for (const x of sessions.values()) if (x.alive && dbUsers.has(x.user_id)) await db.adminQuery("insert into auth.sessions (id, user_id, not_after, aal) values ($1, $2, $3, $4)", [x.id, x.user_id, x.not_after ? iso(x.not_after) : null, x.aal]);
+        await db.adminQuery("delete from auth.mfa_factors");
+        for (const f of factors.values()) if (dbUsers.has(f.user_id)) await db.adminQuery("insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, secret, created_at, updated_at) values ($1, $2, $3, $4, $5, $6, $7, $8)", [f.id, f.user_id, f.friendly_name, f.factor_type, f.status, f.secret, f.created_at, f.updated_at]);
+      }
+    });
+    return dbChain;
+  }
+  const restOut = (res, r) => {
+    if (r.body === undefined) { res.writeHead(r.status, r.headers ?? {}); return res.end(); }
+    return sendJson(res, r.status, r.body, r.headers ?? {});
+  };
+
   let users, profiles, factors, sessions, refreshTokens, authCodes, challenges, emails, requestLog;
   let server;
   const issuer = () => `${server.url}/auth/v1`;
@@ -75,6 +122,7 @@ export async function startSupabaseMock(opts = {}) {
     challenges = new Map();
     emails = [];
     requestLog = [];
+    dbStale = true;
     const t = nowSec() - 86400;
     const add = (id, email, { pw, role, googleIdentity, profile = true }) => {
       users.set(id, {
@@ -455,6 +503,14 @@ export async function startSupabaseMock(opts = {}) {
       if (claims.role !== "authenticated") return restErr(res, 401, "42501", "permission denied");
     }
 
+    if (pgrest) { // database-backed: the real policies and functions decide
+      await syncDb();
+      let bodyJson = null;
+      if (req.method === "POST" || req.method === "PATCH" || req.method === "PUT") { try { bodyJson = await readJson(req); } catch (e) { return restErr(res, 400, "PGRST102", "Empty or invalid json"); } }
+      const r = await pgrest.handle(req, url, path, { claims, isAnon }, bodyJson);
+      return restOut(res, r);
+    }
+
     if (path === "/profiles") {
       if (isAnon) return restErr(res, 401, "42501", "permission denied for table profiles");
       if (req.method !== "GET" && req.method !== "HEAD") return restErr(res, 403, "42501", `permission denied for table profiles (no ${req.method} grant, role is locked)`);
@@ -503,6 +559,25 @@ export async function startSupabaseMock(opts = {}) {
     return restErr(res, 404, "PGRST205", `mock: no route ${req.method} /rest/v1${path}`);
   }
 
+  async function storageRoute(req, res, url, rest) {
+    const signedGet = /^\/object\/sign\//.test(rest) && req.method === "GET"; // the signed token is the credential
+    let who = { claims: null, isAnon: true };
+    if (!signedGet) {
+      if (!apikeyOk(req, res, "rest")) return;
+      const tok = bearer(req);
+      if (tok && !tok.startsWith("sb_publishable_")) {
+        const c = claimsOr(req, res, { requireSession: false, style: "rest" });
+        if (!c) return;
+        who = { claims: c.claims, isAnon: false };
+      }
+    }
+    await syncDb();
+    const buf = req.method === "GET" || req.method === "HEAD" ? Buffer.alloc(0) : await readBody(req);
+    const r = await storage.handle(req, url, rest, who, buf);
+    if (r.bytes) { res.writeHead(r.status, { "content-type": r.mime, "content-length": r.bytes.length }); return res.end(r.bytes); }
+    return sendJson(res, r.status, r.body);
+  }
+
   // ---------- control endpoints (mock-only, 127.0.0.1) ----------
   async function control(req, res, url, path) {
     const body = req.method === "GET" || req.method === "DELETE" ? {} : await readJson(req);
@@ -529,6 +604,13 @@ export async function startSupabaseMock(opts = {}) {
       return sendJson(res, 200, { access_token, session_id: s.id, refresh_token: issueRefresh(s) });
     }
     let m = /^\/profiles\/([0-9a-f-]{36})$/.exec(path);
+    if (db && m && (req.method === "POST" || req.method === "DELETE")) { // in "SQL", against the real table
+      await syncDb();
+      if (req.method === "DELETE") { const r = await db.adminQuery("delete from public.profiles where id = $1 returning id", [m[1]]); return sendJson(res, 200, { deleted: r.rows.length > 0 }); }
+      if (body.role !== "user" && body.role !== "super_admin") return sendJson(res, 400, { message: "role must be user or super_admin" });
+      const r = await db.adminQuery("update public.profiles set role = $2 where id = $1 returning id, role, created_at", [m[1], body.role]);
+      return r.rows.length ? sendJson(res, 200, r.rows[0]) : sendJson(res, 404, { message: "no profile row" });
+    }
     if (m && req.method === "POST") { // set the role in "SQL"
       const p = profiles.get(m[1]);
       if (!p) return sendJson(res, 404, { message: "no profile row" });
@@ -576,6 +658,7 @@ export async function startSupabaseMock(opts = {}) {
     if (url.pathname.startsWith("/__mock/")) return control(req, res, url, url.pathname.slice(7));
     if (url.pathname.startsWith("/auth/v1/")) return auth(req, res, url, url.pathname.slice(8));
     if (url.pathname.startsWith("/rest/v1/")) return rest(req, res, url, url.pathname.slice(8));
+    if (storage && url.pathname.startsWith("/storage/v1/")) return storageRoute(req, res, url, url.pathname.slice(11));
     return sendJson(res, 404, { message: "mock: unknown path" });
   }, opts.port ?? 0, { cors: true });
 
@@ -590,6 +673,8 @@ export async function startSupabaseMock(opts = {}) {
     /** Publishable-shaped dummy key, built at run time. */
     publishableKey: `sb_publishable_${crypto.randomBytes(12).toString("base64url")}`,
     reset: seed,
+    /** Wait until users/sessions/factors are mirrored (database-backed mode). */
+    sync: syncDb,
     close: server.close,
   };
 }
