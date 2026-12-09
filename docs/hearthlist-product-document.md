@@ -583,7 +583,7 @@ The source template targets B2B sales software. Hearthlist is B2C, so these subs
 - **Position:** Fixed/sticky header that stays visible on scroll.
 - **Components:**
   - Logo (left-aligned, links to `/`). Hearth mark in Terracotta with the wordmark in Deep Navy; inverse version on the transparent hero.
-  - Primary navigation links: How It Works, Features, Pricing, For Pros, Help
+  - Primary navigation links: How It Works, Features, Pricing, Help (the "For Pros" link was removed by the owner on 2026-12-09 until a pro network exists)
   - Secondary actions: "Start Free Trial" (primary CTA button) and "Sign In" (text link)
 - **Behavior:**
   - Desktop (≥1024px): horizontal navigation.
@@ -1062,8 +1062,8 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
   - © 2026 Hearthlist [legal entity name]
 - **Column 2: Product:** Features • How It Works • Pricing • Integrations • What's New
 - **Column 3: Resources:** Blog • Seasonal Checklists • DIY or Pro? Guides • Help Center • Household Stories
-- **Column 4: Company:** About Us • Careers • Contact • Press Kit • For Pros (Join Our Network)
-- **Column 5: Legal:** Privacy Policy • Terms of Service • Cookie Policy • Pro Network Terms • Accessibility Statement
+- **Column 4: Company:** About Us • Careers • Contact • Press Kit (For Pros removed by the owner on 2026-12-09)
+- **Column 5: Legal:** Privacy Policy • Terms of Service • Cookie Policy • Accessibility Statement (Pro Network Terms removed by the owner on 2026-12-09)
 
 **Newsletter signup** (in Column 1 on desktop, above the columns on mobile)
 
