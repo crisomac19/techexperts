@@ -7,7 +7,7 @@ import { h, icon, enterScreen, isOnline } from "../core/dom.mjs";
 import { requireSession, watchSession, loginUrl } from "../core/session.mjs";
 import { setFlash, takeFlashIf } from "../core/flash.mjs";
 import { toast } from "../core/toast.mjs";
-import { setBusy, isBusy, setFieldError, clearFieldError } from "../core/form.mjs";
+import { setBusy, isBusy } from "../core/form.mjs";
 import { watchOffline } from "../lib/offline.mjs";
 import { refreshWrites, setUpdating, blockedWrite } from "../lib/guard.mjs";
 import { loadHousehold } from "../lib/context.mjs";
@@ -17,8 +17,8 @@ import { SAFETY_KEYS } from "../lib/copy.mjs";
 import { COPY, TRADES, PROS_OFFLINE_LINE } from "../lib/pros-copy.mjs";
 import { tradeForCategory, tradeLabel, isStartingPointOnly, shouldAutoSearch, normalizeZip, checkDetails, failureFor } from "../lib/pros-model.mjs";
 import { searchPros, ProsError } from "../lib/pros-api.mjs";
-import { resultCard, panelHead, gmAttr, thirdParty, allAttributions, stateCard, honestNote } from "../components/pro-parts.mjs";
-import { showAlert, explain } from "../components/report.mjs";
+import { resultCard, panelHead, gmAttr, thirdParty, allAttributions, stateCard, honestNote, proFieldError, proFieldClear, proAlert } from "../components/pro-parts.mjs";
+import { explain } from "../components/report.mjs";
 import { zipFailure } from "../components/zip-sheet.mjs";
 import { loadErrorCard, updatingCard } from "../components/state-cards.mjs";
 
@@ -88,12 +88,12 @@ if (auth && (await requireSession(auth))) {
   // ---------------------------------------------------------------- the ZIP ask, the ZIP line and the form
   function zipField({ id: fid, value = "", hintId, errId }) {
     const input = h("input", { class: "field__input field__input--zip", id: fid, type: "text", inputmode: "numeric", autocomplete: "postal-code", maxlength: "10", placeholder: "12345", value, "aria-describedby": `${hintId} ${errId}` });
-    const err = h("p", { class: "field__error", id: errId, role: "alert" });
+    const err = h("p", { class: "field__error", id: errId });
     return { input, err };
   }
   function zipAsk() {
     const { input, err } = zipField({ id: "zip", hintId: "zip-h", errId: "zip-e" });
-    const alert = h("div", { role: "alert" });
+    const alert = h("div");
     const btn = h("button", { type: "submit", class: "btn btn--primary", dataset: { write: "save" }, text: COPY.askButton });
     const form = h("form", { class: "stack", novalidate: true }, alert,
       h("div", { class: "field" }, h("label", { class: "field__label", for: "zip", text: COPY.zipLabel }), h("div", { class: "field__control" }, input), h("p", { class: "field__hint", id: "zip-h", text: COPY.zipHint }), err), btn);
@@ -107,7 +107,7 @@ if (auth && (await requireSession(auth))) {
       return h("p", { class: "zip-line" }, h("span", { class: "zip-line__text" }, `${COPY.searchingNear} `, h("span", { class: "zip-line__zip", text: S.zip })), change);
     }
     const { input, err } = zipField({ id: "zip-edit", value: S.zip, hintId: "zip-eh", errId: "zip-ee" });
-    const alert = h("div", { role: "alert" });
+    const alert = h("div");
     const save = h("button", { type: "submit", class: "btn btn--primary btn--compact", dataset: { write: "zip" }, text: "Save" });
     const cancel = h("button", { type: "button", class: "btn btn--quiet btn--compact", text: "Cancel" });
     cancel.addEventListener("click", () => { S.editingZip = false; renderTop(); $("#zip-change")?.focus(); });
@@ -122,7 +122,7 @@ if (auth && (await requireSession(auth))) {
     select.addEventListener("change", () => { S.trade = select.value; });
     const words = h("input", { class: "field__input", id: "words", maxlength: "60", autocomplete: "off", value: S.details, "aria-describedby": "words-h words-e" });
     words.addEventListener("input", () => { S.details = words.value; });
-    const wordsErr = h("p", { class: "field__error", id: "words-e", role: "alert" });
+    const wordsErr = h("p", { class: "field__error", id: "words-e" });
     const btn = h("button", { type: "submit", class: "btn btn--primary", id: "search-btn", dataset: { write: "search" }, text: S.hasSearched ? COPY.searchAgain : COPY.search });
     const form = h("form", { class: "stack", novalidate: true },
       h("div", { class: "field" }, h("label", { class: "field__label", for: "trade", text: COPY.tradeLabel }), h("div", { class: "field__control" }, select),
@@ -131,9 +131,9 @@ if (auth && (await requireSession(auth))) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       if (isBusy(btn) || blockedWrite("search")) return;
-      clearFieldError(words);
+      proFieldClear(words);
       const d = checkDetails(words.value);
-      if (!d.ok) { setFieldError(words, COPY.detailsBad); words.focus(); return; }
+      if (!d.ok) { proFieldError(words, COPY.detailsBad); words.focus(); return; }
       S.details = d.value;
       runSearch({ auto: false });
     });
@@ -143,15 +143,15 @@ if (auth && (await requireSession(auth))) {
 
   async function saveZip(input, btn, alertSlot, mode) {
     if (isBusy(btn) || blockedWrite(btn.dataset.write)) return;
-    clearFieldError(input); alertSlot.replaceChildren();
+    proFieldClear(input); alertSlot.replaceChildren();
     const z = normalizeZip(input.value);
-    if (!z.ok) { setFieldError(input, z.error === "empty" ? COPY.zipEmpty : COPY.zipBad); input.focus(); return; }
+    if (!z.ok) { proFieldError(input, z.error === "empty" ? COPY.zipEmpty : COPY.zipBad); input.focus(); return; }
     setBusy(btn, true, COPY.saving);
     try { await setZip(sb, S.household.household_id, z.zip); } catch (err) {
       setBusy(btn, false);
       const t = zipFailure(err); if (t == null) return;
       if (err.code === "not_deployed") { S.view = { kind: "updating" }; renderBelow(); return; }
-      showAlert(alertSlot, t); return;
+      proAlert(alertSlot, t); return;
     }
     S.zip = S.household.zip = z.zip; S.editingZip = false;
     renderTop();

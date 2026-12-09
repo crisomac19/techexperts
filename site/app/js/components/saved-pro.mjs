@@ -47,7 +47,7 @@ export function proCard({ pro, entry, offline, needsPro, active, who, day, href 
   }
   const manage = [];
   if (active) {
-    if (needsPro) manage.push(h("div", { class: "pro-card__act" }, h("a", { class: `btn ${gone ? "btn--secondary" : "btn--quiet"} btn--compact`, href, dataset: { write: "change-pro" }, "aria-label": COPY.changeProLabel, text: COPY.changePro })));
+    if (needsPro) manage.push(h("div", { class: "pro-card__act" }, h("button", { type: "button", class: `btn ${gone ? "btn--secondary" : "btn--quiet"} btn--compact`, dataset: { action: "change-pro", href, write: "change-pro" }, "aria-label": COPY.changeProLabel, text: COPY.changePro })));
     manage.push(h("div", { class: "pro-card__act" }, h("button", { type: "button", class: "btn btn--quiet btn--compact btn--critical", dataset: { action: "remove-pro", write: "remove-pro" }, "aria-label": COPY.removeProLabel }, icon("trash"), COPY.removePro)));
   }
   return h("section", { class: "card pro-card", "aria-labelledby": "pro-h", dataset: { testid: "pro-card" } },

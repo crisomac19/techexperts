@@ -38,7 +38,7 @@ if (auth && (await requireSession(auth))) {
   const leave = () => loader.revokeAll();
   window.addEventListener("pagehide", leave);
 
-  watchOffline({ onChange: (online) => { if (online && S.loaded) load({ silent: true }); } });
+  watchOffline({ onChange: (online) => { if (online && S.loaded) load({ silent: true }); else if (!online && S.loaded) drawPro(); } }); // going offline redraws the saved pro as "A pro is saved. Connect to see their details."
 
   const removedPage = () => {
     document.title = "Job – Hearthlist"; $("h1").textContent = "This job was removed.";
@@ -289,6 +289,7 @@ if (auth && (await requireSession(auth))) {
     else if (a === "add-photo") addBeforePhoto(t);
     else if (a === "view") viewer(t.dataset.url, t.dataset.alt, t.dataset.caption, t);
     else if (a === "remove-pro") await removeSavedPro(t);
+    else if (a === "change-pro") location.assign(t.dataset.href); // the Find pros page; the capture-phase guard has already stopped this while offline
     else if (a === "retry-pro" && S.pro) { savedPro.retry(id, S.pro.placeId, drawPro); drawPro(); }
   });
   $("#navbar-more").addEventListener("click", (e) => {

@@ -100,7 +100,7 @@ test("search errors map to one meaning each, with Wren's words", () => {
   assert.deepEqual(f("rate_limited", { retryAfter: 1834 }), { kind: "rate", title: "That's a lot of searches for now.", text: "Try again in about 31 minutes.", action: "retry" });
   assert.equal(f("rate_limited", { retryAfter: 20 }).text, "Try again in about a minute.");
   assert.equal(f("rate_limited", { retryAfter: 7300 }).text, "Try again in about 3 hours.");
-  assert.deepEqual(f("unavailable"), { kind: "paused", title: "Finding pros is paused.", text: "Try again tomorrow.", action: "back" });
+  assert.deepEqual(f("unavailable"), { kind: "paused", title: "Finding pros is paused.", text: "Try again later.", action: "back" });
   assert.equal(f("server_error", { reason: "not_configured" }).title, "Pro search isn't set up yet.");
   assert.equal(f("server_error", { reason: "not_configured" }).action, "back");
   assert.equal(f("server_error").kind, "server");
@@ -114,7 +114,7 @@ test("search errors map to one meaning each, with Wren's words", () => {
 test("saved-pro errors: place_gone offers Remove, paused has no button, lookups not searches", () => {
   const f = (c, x) => M.failureFor(e(c, x), "saved");
   assert.deepEqual(f("place_gone"), { kind: "gone", title: "This business isn't on Google Maps any more.", text: "You can remove it from this job and find another.", action: "remove" });
-  assert.deepEqual(f("unavailable"), { kind: "paused", title: "Finding pros is paused.", text: "Try again tomorrow.", action: null });
+  assert.deepEqual(f("unavailable"), { kind: "paused", title: "Finding pros is paused.", text: "Try again later.", action: null });
   assert.equal(f("rate_limited", { retryAfter: 300 }).title, "That's a lot of lookups for now.");
   assert.equal(f("rate_limited", { retryAfter: 300 }).text, "Try again in about 5 minutes.");
   assert.equal(f("upstream_timeout").title, "Couldn't load their details.");

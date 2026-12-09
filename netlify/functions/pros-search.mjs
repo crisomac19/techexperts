@@ -16,5 +16,5 @@ const handler = (req, ctx) => handleProsRequest(req, ctx, {
 
 export default requireUser(handler);
 
-// No config.rateLimit: both Free-plan rate-limit rules are used (ADR 0006). Limits live in the RPC (10 per user per hour, 30 per household per day).
+// No config.rateLimit: both Free-plan rate-limit rules are used (ADR 0006). Limits live in the RPC (10 per user per hour, 15 per household per day).
 export const config = { path: "/api/pros/search" };

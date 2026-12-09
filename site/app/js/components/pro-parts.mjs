@@ -1,6 +1,8 @@
 // DOM for Google content (Sable's recipes, visual spec 5): the attribution, the Google panel and one business. Used by the results list (B11)
 // and the saved pro card (B12). Everything from Google goes in through textContent (via h) and only http(s) / tel / sms links are built.
 import { h, icon } from "../core/dom.mjs";
+import { setFieldError, clearFieldError } from "../core/form.mjs";
+import { showAlert } from "./report.mjs";
 import { COPY } from "../lib/pros-copy.mjs";
 import { ratingText, splitPhone, telHref, smsHref, safeHttpUrl, safeMapsUrl } from "../lib/pros-model.mjs";
 
@@ -75,8 +77,14 @@ export function stateCard({ icon: ic = "information-circle", error = false, titl
   return h("section", { class: "card pros-state", role: "group", "aria-labelledby": id, dataset: { testid: "pros-state" } },
     h("span", { class: `status-icon${error ? " status-icon--error" : ""}` }, icon(ic)),
     h("h2", { class: "card__title pros-state__title", id, role: alert ? "alert" : false, text: title }),
+    text ? " " : null, // a space between the two block texts, so the title and the line read as one sentence in any text view
     text ? h("p", { class: "pros-state__text", text }) : null, button);
 }
 
 /** The honest note: Hearthlist's words, outside and above Google's panel. */
 export const honestNote = () => h("div", { class: "banner pros-note", role: "note", dataset: { testid: "pros-note" } }, icon("information-circle"), h("div", { class: "banner__body" }, COPY.note.map((t) => h("p", { text: t }))));
+
+// Live-region errors that only exist while there is something to say: an empty role="alert" element is noise, so the role is added with the text.
+export function proFieldError(input, message) { setFieldError(input, message); input.closest(".field").querySelector(".field__error").setAttribute("role", "alert"); }
+export function proFieldClear(input) { clearFieldError(input); input.closest(".field").querySelector(".field__error").removeAttribute("role"); }
+export function proAlert(slot, text) { slot.setAttribute("role", "alert"); showAlert(slot, text); }
