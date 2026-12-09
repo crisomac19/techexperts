@@ -15,8 +15,8 @@
 +    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
  
  # Sign-in, sign-up, reset and invite pages (ADR 0007 §5, NT-SEC-9 (d)): they take a password, a one-time code or an invite code,
- # so they must never load OneSignal. Each block below is the /app/* policy with the two OneSignal sources removed. Each block comes
-@@ -145,13 +144,12 @@
+ # so they must never load OneSignal. Each block below is the /app/* policy with the two OneSignal sources removed and the push worker
+@@ -146,13 +145,12 @@
    [headers.values]
      Cache-Control = "public, max-age=31536000, immutable"
  

@@ -46,7 +46,8 @@
     Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.onesignal.com/sdks/web/v16/; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co https://api.onesignal.com; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 # Sign-in, sign-up, reset and invite pages (ADR 0007 §5, NT-SEC-9 (d)): they take a password, a one-time code or an invite code,
-# so they must never load OneSignal. Each block below is the /app/* policy with the two OneSignal sources removed. Each block comes
+# so they must never load OneSignal. Each block below is the /app/* policy with the two OneSignal sources removed and the push worker
+# dropped from worker-src (only /app/sw.js stays: these pages never register the push worker). Each block comes
 # AFTER the /app/* block, so a last-rule-wins merge picks it. If Netlify enforces both headers, or joins them, the page still gets
 # the intersection, which contains no OneSignal source, because every source in this policy is also in /app/*. Netlify's docs do not
 # say how two matching rules for the same header combine (checked 2026-12-09); this design is correct under each of those outcomes.
