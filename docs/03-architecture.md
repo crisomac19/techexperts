@@ -1,6 +1,6 @@
 # 03 · Architecture: static Netlify site + Netlify Functions + Supabase Auth
 
-Research date: December 2026. **v2.2 (2026-12-09):** Find pros nearby per [ADR 0006](adr/0006-find-pros-nearby.md) (§5, §6, §8). Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed, security-reviewed in Vera's v1 review P1, awaiting owner acceptance; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
+Research date: December 2026. **v2.3 (2026-12-09):** Job notifications per [ADR 0007](adr/0007-job-notifications.md) (proposed; §2, §5 to §8, §11). **v2.2 (2026-12-09):** Find pros nearby per [ADR 0006](adr/0006-find-pros-nearby.md) (§5, §6, §8). Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed, security-reviewed in Vera's v1 review P1, awaiting owner acceptance; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
 
 ## 1. Decisions
 
@@ -41,7 +41,8 @@ The build plan says keys are "called from an Edge Function" (Supabase Edge Funct
  │     │     ├─ Continue with Google ──► Supabase Auth ──► Google ──► /app/auth/callback/?code= (exact URL)
  │     │     └─ email links: confirm ──► /app/auth/callback/?token_hash=…  reset ──► /app/reset/?token_hash=…
  │     ├─ supabase-js (publishable key + user JWT) ───────────────────────────► Postgres (RLS) / Storage (private, RLS)
- │     ├─ OneSignal Web SDK (app ID only) ── worker /push/onesignal/OneSignalSDKWorker.js (scope /push/onesignal/)
+ │     ├─ OneSignal Web SDK v16 from cdn.onesignal.com (app ID only; loaded only where push can be offered or is on; login with a JWT from /api/notify/token)
+ │     │     └─ worker /push/onesignal/OneSignalSDKWorker.js (scope /push/onesignal/; fallback: importScripts in /app/sw.js, ADR 0007 §5)
  │     └─ fetch /api/*  with  Authorization: Bearer <user access token>
  │                │
  │                ▼
@@ -49,7 +50,7 @@ The build plan says keys are "called from an Edge Function" (Supabase Edge Funct
  │     ├─ requireUser(handler) (netlify/lib/auth/): getClaims(token) via JWKS + iss/aud/role/is_anonymous/exp
  │     │                                 ─► query as the user (RLS), read profiles.role ─► 401 / 403 / handler
  │     ├─ publicRoute: public-config, chat (landing helper: rate limit, Origin, caps)
- │     ├─ user:    notify, pros/search, pros/saved, quotes …
+ │     ├─ user:    notify (notify_begin RPC as the caller), notify/token (OneSignal identity JWT), pros/search, pros/saved, quotes …
  │     ├─ machine: /api/hooks/reminders (HMAC + timestamp ≤5 min, IDs only, idempotent), stripe-webhook (Stripe signature)
  │     └─ ──► OneSignal REST · Resend · Twilio · Google Places (Text Search, Place Details) · Stripe · Cloudinary (optional) · Sentry · PostHog
  │
@@ -162,7 +163,7 @@ The browser needs a few **public** values:
 
 There is **no Maps browser key**: Find pros nearby has no map and calls Google only from functions ([ADR 0006](adr/0006-find-pros-nearby.md)).
 
-Serve them from a tiny public function, `GET /api/public-config`. It reads env vars and returns JSON with `Cache-Control: public, max-age=300`. Nothing is committed and nothing secret is in the response.
+Serve them from a tiny public function, `GET /api/public-config`. The OneSignal app ID is its `onesignalAppId` field: `null` when `ONESIGNAL_APP_ID` is unset or `NOTIFY_ENABLED` is `"false"`, and then the app offers no notifications ([ADR 0007](adr/0007-job-notifications.md) §5). It reads env vars and returns JSON with `Cache-Control: public, max-age=300`. Nothing is committed and nothing secret is in the response.
 
 This function has no auth check by design: the page needs it before anyone can sign in. Review it like a security boundary. A test asserts the response contains no value matching `sb_secret_`, `eyJ` (legacy JWT keys), `sk_` or any env var not on its allow-list.
 
@@ -192,14 +193,16 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes, narrow; 32 random bytes (64 hex chars) | yes (ADR 0002 §9 row a, accepted) | — | `/api/hooks/reminders`: verifies the HMAC-SHA256 signature over body + timestamp; the same key sits in Supabase Vault. One secret per purpose |
 | `GOOGLE_MAPS_API_KEY` (was `GOOGLE_MAPS_SERVER_KEY` here) | yes; restricted to Places API (New), no application restriction (Netlify has no fixed IP); every other Places method capped at 0 per day | yes, Production context only | — (**never**) | `/api/pros/search`, `/api/pros/saved` ([ADR 0006](adr/0006-find-pros-nearby.md) §6). No browser Maps key exists |
 | `PROS_ENABLED` | no | optional: only `"false"` turns both pros functions off | — | Find pros nearby kill switch (ADR 0006 §2) |
-| `ONESIGNAL_APP_ID` / `ONESIGNAL_REST_API_KEY` | no / yes | yes | — | push |
+| `ONESIGNAL_APP_ID` / `ONESIGNAL_REST_API_KEY` | no / yes | yes; the REST key Production context only | — (**never**) | `/api/public-config` / `/api/notify` ([ADR 0007](adr/0007-job-notifications.md) §6) |
+| `ONESIGNAL_IDV_PRIVATE_KEY` | yes (base64 PEM, ES256) | yes, Production context only | — (**never**) | `/api/notify/token`: OneSignal Identity Verification JWTs (D33 (8)) |
+| `NOTIFY_ENABLED` | no | optional: only `"false"` turns both notify functions off and hides the opt-in | — | notifications kill switch (ADR 0007 §2) |
 | `RESEND_API_KEY` | yes | yes | — | email from functions (invites, fallback reminders) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`, `TWILIO_FROM` | yes | yes | — | SMS |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` / `STRIPE_PUBLISHABLE_KEY` | yes / no | yes (payments still an open decision) | — | payments |
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | no / yes | optional | — | photo transforms |
 | `NPM_FLAGS` = `--ignore-scripts` | no | yes | yes | blocks install scripts in builds (A48) |
 | `SENTRY_DSN`, `POSTHOG_KEY` | no (public by design) | yes | server-side only if wanted; **no browser scripts** on the console (review A14) | monitoring |
-| `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL` | no | — (**never** in Netlify, any context) | — (**never** in Netlify, any context) | local runs only, in the scratch copy's `.env`. Read only through `devBaseUrl()`, which ignores them unless `CONTEXT === "dev"` and the host is `127.0.0.1` or `localhost` (D26, ADR 0003 §2). There is no `DEV_SUPABASE_URL`: local runs set `SUPABASE_URL` itself, accepted as `http:` only under the same two gates |
+| `DEV_ANTHROPIC_BASE_URL`, `DEV_GITHUB_API_URL`, `DEV_GOOGLE_PLACES_URL` (D32), `DEV_ONESIGNAL_URL` (ADR 0007 §6, D26 amendment pending) | no | — (**never** in Netlify, any context) | — (**never** in Netlify, any context) | local runs only, in the scratch copy's `.env`. Read only through `devBaseUrl()`, which ignores them unless `CONTEXT === "dev"` and the host is `127.0.0.1` or `localhost` (D26, ADR 0003 §2). There is no `DEV_SUPABASE_URL`: local runs set `SUPABASE_URL` itself, accepted as `http:` only under the same two gates |
 
 Rule: a provider key goes only on the site whose functions call that provider. The console site holds only Supabase public values, its own Claude key, the GitHub token and console flags.
 
@@ -237,7 +240,7 @@ data-auth-engineer owns the schema. These are proposals for it to accept or reje
 | `quotes` (new) | `id, job_id, pro_id, amount_cents, currency, notes, valid_until, status (sent, accepted, declined, expired)` | Several pros quote one job |
 | `jobs` | keep; drop the single `quote` field; add `accepted_quote_id`, status `quote_requested, quoted, booked, pro_done, verified, paid, cancelled` | Matches the pro flow |
 | `pros` | add `user_id`, `place_id` (Google; allowed to store), `phone_verified`, `license_number`, `license_checked_at` | "Pro" is a row, not a `profiles.role`; verified flags set only by trusted paths (§11) |
-| `notification_prefs` (new) | `user_id, push, email, sms, quiet_start, quiet_end, timezone` | Reminders need it |
+| `notification_prefs` (new) | `user_id, push, email, sms, quiet_start, quiet_end, timezone`. **v2.3 (ADR 0007 §4):** only `user_id` (pk), `push_assigned`, `push_done`, `updated_at`; per account; no row = both on; written only by `set_notification_prefs`. Plus `private.notify_sends` (idempotency and limits per `chore_events` id) | Reminders need the rest |
 | `reminders` | add `status (pending, sending, sent, failed)`, `attempts` | Postgres claims rows before sending, so retries are safe (§8) |
 | `household_invites` (new) | `household_id, code_hash, created_by, expires_at, used_by`. **v2:** adds `id, created_at, used_at, revoked_at`; 10-character code shared by link `/app/join/#code=…`, no email; redeemed by `redeem_invite()` (ADR 0005 §5) | Invite a partner without the Auth admin API (§11) |
 | `audit_events` (optional) | who changed what status, when | Disputes with pros |
@@ -284,11 +287,11 @@ Console functions, `export default requireConsoleAdmin(handler, { approve })`, o
 
 There are no extra function invocations. The added cost is one Supabase round trip for app calls, two for console calls.
 
-**Create and assign a job.**
-1. The browser inserts into `chores` via supabase-js (RLS checks membership) and uploads the photo to Storage.
-2. It calls `POST /api/notify { event: "assigned", chore_id }`.
-3. The function runs `requireUser`, then calls the `security definer` RPC `notify_targets(chore_id, event)` **with the caller's JWT**. The RPC checks membership and returns only the other members' user UUIDs and a `quiet_now` flag.
-4. The function sends push via OneSignal to those `external_id`s (email fallback via Resend). Reminder rows are inserted as the caller under RLS.
+**Create and assign a job, and the two alerts (v2.3, [ADR 0007](adr/0007-job-notifications.md), proposed).**
+1. The browser writes only through the job-board RPCs (`create_chore`, `assign_chore`, `complete_chore`; ADR 0005 §2), which each add a `chore_events` row.
+2. After a successful assign to someone else (or a create with someone else as assignee), or a complete, it calls `POST /api/notify { chore_id, event: "assigned" | "done" }` with `keepalive`; if that call doesn't get an answer it retries once on the next load within 10 minutes.
+3. The function runs `requireUser`, then the `security definer` RPC `notify_begin(chore_id, event)` **with the caller's JWT**. The RPC finds the caller's own matching event from the last 10 minutes, claims it once (`private.notify_sends`, one OneSignal `idempotency_key` per event), applies the limits (20 per person per hour, 60 per household per day) and returns the recipients: the new assignee for `assigned`; the creator for `done`, or every other current member when the creator finished it or has left; never the actor; minus opt-outs. It also returns the title and the actor's display name.
+4. The function sends one OneSignal request to those `external_id`s, with Wren's text built from the RPC's values, a link to `/app/job/?id=`, a collapse topic per job and kind, and no retry inside the function. Push only; no email fallback in v2.3 (D33).
 
 **Reminders (inside Supabase, then send).**
 1. Supabase Cron runs every 5 minutes. It calls a `security definer` SQL function that selects due `pending` reminders (`limit 100`), applies quiet hours and marks them `sending`.
@@ -299,7 +302,7 @@ There are no extra function invocations. The added cost is one Supabase round tr
 
 This replaces the earlier `reminders-tick` Netlify scheduled function, which needed the secret key. Accepted by the owner: ADR 0002 §9 row a.
 
-**Complete with evidence.** The assignee uploads an `after` photo (required) and sets the status to `done`, both through supabase-js under RLS. Then `POST /api/notify { event: "done" }` notifies `created_by` with a link to the job. The creator taps **Verify** or **Reopen**. If the phone is offline, the outbox replays both steps.
+**Complete with evidence.** The assignee uploads an `after` photo (required), then `complete_chore` sets the status to `done` (ADR 0005 §2, §6). Then `POST /api/notify { event: "done" }` alerts the checker(s) as above, with a link to the job, where they tap **Looks good** or **Reopen**. Offline, writes are refused; there is no outbox (ADR 0005 §7).
 
 **Find pros nearby (v2.2, [ADR 0006](adr/0006-find-pros-nearby.md), proposed).** From a job in Needs a pro:
 - `POST /api/pros/search { chore_id, trade, details? }` (`requireUser`). The function calls `pro_search_begin` as the caller: membership, status `needs_pro`, the household's 5-digit ZIP (`households.zip`, set by any member; never from input, never a street address or device location) and the quota (10 per user an hour, 15 per household a day). It then makes one Places API (New) **Text Search** (`"{trade} in {zip}"`, Enterprise SKU, fixed field mask, 10 results, Google's order, no score), and returns the results with Google Maps attribution data.
@@ -361,7 +364,7 @@ ADR 0002 removes the Supabase secret key. These planned features used it. Each o
 | Feature | Recommended design (no secret key) | Credential |
 |---|---|---|
 | Reminder tick | Supabase Cron + `security definer` SQL claims due rows; `pg_net` → `/api/hooks/reminders` sends | HMAC over body + timestamp, IDs only (key in Vault + main-site env var) |
-| Notify fan-out | `security definer` RPC `notify_targets()` called with the caller's JWT | User JWT |
+| Notify fan-out | `security definer` RPC `notify_begin()` (was `notify_targets()`) called with the caller's JWT: event check, recipients, idempotency and limits in one place ([ADR 0007](adr/0007-job-notifications.md) §3) | User JWT |
 | Pro photo access | **Held** for a separate security review (pro-made signed URLs not accepted) | — |
 | Super_admin promotion, support | Owner runs SQL in the Supabase dashboard | Owner's dashboard login |
 | Pro phone verified | Supabase Auth phone verification + `security definer` RPC reads `phone_confirmed_at` | User JWT |
@@ -394,4 +397,5 @@ Netlify, Supabase and Stripe pages linked inline above. Supabase Auth sources (J
 - Whether a `security definer` function can read `auth.sessions` and delete from `auth.users` on hosted Supabase.
 - The Google sign-in and PKCE round trip in an installed iOS Home Screen app (the console has no Google, so T-OAUTH-3 no longer applies to it).
 - Whether `mfa.verify()` on an `aal2` session refreshes the `totp` timestamp in `amr` (T-MFA-2), and the TOTP recovery path for the `super_admin` account.
+- OneSignal (ADR 0007): the SDK's full CSP host list (Report-Only run), whether a worker at `/push/onesignal/` serves an iOS Home Screen app whose manifest scope is `/app/` and opens the tapped job inside it, `web_push_topic` on iOS, and Liquid rendering of `contents`.
 - The default Netlify Functions region, and the latency of the per-request role read from there to the Supabase region (the owner confirms both regions match).
