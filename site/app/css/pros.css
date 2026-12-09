@@ -3,6 +3,11 @@
    No colour literals here (tokens only; checked by docs/design/visual/css/check-app.mjs). No inline styles needed: sizes are classes.
    Glass: none added. B8 and G6 are the existing .sheet (glass); B11 and B12 are solid content. */
 
+/* ------------------------------------------------------------------ B11 back link
+   The back link's label is the job title (Wren 12.1), which can be long. board.css makes .navbar__action nowrap and non-shrinking, so at 320 px and 200 % text a
+   title like "Fix the dripping faucet" pushed the page 109 px sideways. Let this one wrap. Juno may add .navbar__action--back instead of relying on #back. */
+.navbar__action--back, .navbar__action#back { flex: 0 1 auto; min-width: 0; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+
 /* ------------------------------------------------------------------ B8 Needs a pro (sheet) and the B4 card
    Sheet: .sheet > .sheet__bar, p.sheet__body, button.sheet__alt, .sheet__footer > button.sheet__save. Primary lives in the pinned footer (v2.1). */
 .sheet__alt { display: flex; margin: var(--space-2) auto 0; }                                   /* "Only mark it": quiet text button, centred under the body copy */

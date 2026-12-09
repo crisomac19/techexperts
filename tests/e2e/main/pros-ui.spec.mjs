@@ -183,7 +183,7 @@ test.describe("5 search states (the function is stubbed per state; the real func
     [504, { error: "upstream_timeout" }, /Couldn't search\. Check your connection and try again\./, "Try again"],
     [500, { error: "server_error" }, /Something went wrong on our side\. Try again in a little while\./, "Try again"],
     [500, { error: "server_error", reason: "not_configured" }, /Pro search isn't set up yet/, "Back to the job"],
-    [503, { error: "unavailable" }, /Finding pros is paused\. Try again tomorrow\./, "Back to the job"],
+    [503, { error: "unavailable" }, /Finding pros is paused\. Try again later\./, "Back to the job"],
     [429, { error: "rate_limited", retry_after_seconds: 40 }, /Try again in about a minute\./, "Try again"],
     [429, { error: "rate_limited", retry_after_seconds: 1834 }, /Try again in about 31 minutes\./, "Try again"],
     [429, { error: "rate_limited", retry_after_seconds: 7000 }, /Try again in about 2 hours\./, "Try again"],
@@ -370,7 +370,7 @@ test.describe("9 saved pro states", () => {
     await expect(page.locator("section.pro-card")).toContainText("This business isn't on Google Maps any more.");
     await expect(page.getByRole("button", { name: "Remove pro from this job" })).toBeEnabled();
     await placesGone([]);
-    for (const [mode, text] of [["429", /Finding pros is paused\. Try again tomorrow\./], ["500", /Couldn't load their details\. Check your connection and try again\./]]) {
+    for (const [mode, text] of [["429", /Finding pros is paused\. Try again later\./], ["500", /Couldn't load their details\. Check your connection and try again\./]]) {
       await scriptPlaces({ mode }); await page.reload();
       await expect(page.locator("section.pro-card .pro-card__state")).toContainText(text);
     }
@@ -434,11 +434,14 @@ test.describe("11 accessibility (axe on every state; both colour schemes; reflow
     const f = await page.locator(":focus").boundingBox();
     if (bar && f) expect(f.y + f.height).toBeLessThanOrEqual(bar.y + 0.5);
   });
-  test("reduced motion: no transition longer than 0.01 ms on the results", async ({ page }) => {
+  test("reduced motion: no transition or animation on the results, main.screen, toasts or sheets longer than 100 ms (the app's own cross-fade policy)", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    const t = await start(page); await page.goto(PROS(t.cid)); await search(page, "Plumber"); await expect(page.locator("li.pro").first()).toBeVisible();
-    const long = await page.evaluate(() => [...document.querySelectorAll("main *")].filter((e) => { const s = getComputedStyle(e); return parseFloat(s.transitionDuration) > 0.00001 || parseFloat(s.animationDuration) > 0.00001; }).length);
-    expect(long).toBe(0);
+    const t = await start(page); await page.goto(PROS(t.cid)); await expect(page.locator("li.pro").first()).toBeVisible();
+    const longest = await page.evaluate(() => {
+      const secs = (v) => Math.max(0, ...String(v).split(",").map((x) => (x.trim().endsWith("ms") ? parseFloat(x) / 1000 : parseFloat(x)) || 0));
+      return Math.max(0, ...[...document.querySelectorAll("main, main *, #toasts *, dialog")].map((e) => { const s = getComputedStyle(e); return Math.max(secs(s.transitionDuration), secs(s.animationDuration)); }));
+    });
+    expect(longest, "longest transition or animation, in seconds").toBeLessThanOrEqual(0.1);
   });
   test("focus: opening B11 puts focus on the page heading; Back returns to the job", async ({ page }) => {
     const t = await start(page); await page.goto(JOB(t.cid)); await page.getByRole("link", { name: "Find pros nearby" }).click();

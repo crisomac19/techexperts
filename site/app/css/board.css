@@ -377,3 +377,8 @@ textarea.field__input { min-height: 6rem; padding: var(--space-2) var(--space-3)
   .sheet__footer { background: Canvas; border-top: 2px solid CanvasText; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .sheet__footer::before { display: none; }
 }
+
+/* ------------------------------------------------------------------ large text: card side padding (find-a-pro review, Sable 2026-12-09)
+   .card padding is in rem, so at 200 % text on a 320 px phone it took 96 px of 320 and History or Details ran one word per line.
+   Cap the side padding by viewport width: unchanged at 100 % text (24 px up to 390 px wide, 8vw is at least 25 px from 320 px), about 26 px at 200 %. */
+.card { padding-inline: min(var(--space-4), 8vw); }

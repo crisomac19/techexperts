@@ -379,6 +379,7 @@ details > :not(summary) { margin-top: var(--space-1); }
 @media (forced-colors: active) {
   .btn, .btn-google, .field__input, .card, .list, .tabbar, .sheet, .toast, .banner { border: 1px solid CanvasText; }
   .btn--primary { background: ButtonText; color: ButtonFace; }
+  .toast { background: Canvas; color: CanvasText; }   /* the glass inverse text colour has no Canvas behind it once backgrounds are forced */
   :focus-visible { outline-color: Highlight; }
   .tabbar__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
