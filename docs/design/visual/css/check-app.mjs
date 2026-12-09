@@ -141,6 +141,22 @@ for (const th of ['light','dark']) {
   glass(th,'dimmed button label inside sheet (sunken is opaque; this is its edge vs glass, 3:1)','--glass-surface-strong','--color-field-border',3);
   check(th,'alert opaque fallback text','--glass-text','--glass-opaque',4.5);
 }
+// v2.1 sheet footer (pinned primary action): glass is --glass-surface-strong over the sheet's own scrolling content (worst case: darkest text beneath)
+for (const th of ['light','dark']) {
+  glass(th,'sheet footer: offline reason line (muted) on strong glass','--glass-surface-strong','--color-text-muted');
+  glass(th,'sheet footer: focus ring on strong glass (3:1)','--glass-surface-strong','--glass-focus',3);
+  glass(th,'sheet footer: primary button fill vs glass (3:1)','--glass-surface-strong','--color-primary',3);
+  check(th,'sheet footer opaque fallback: reason line','--color-text-muted','--glass-opaque',4.5);
+  check(th,'sheet footer opaque fallback: focus ring (3:1)','--glass-focus','--glass-opaque',3);
+  check(th,'sheet footer increased-contrast rule vs opaque (3:1)','--color-text','--glass-opaque',3);
+}
+// v2.1 sheet footer: structural rules in board.css (a regression here silently un-pins the button or doubles the bottom gap)
+{ const b = fs.readFileSync(APPCSS+'board.css','utf8'); const rule = (sel) => (b.match(new RegExp('\\n'+sel.replace(/[.]/g,'\\.')+' \\{([\\s\\S]*?)\\n\\}')) || [])[1] || '';
+  const f = rule('.sheet__footer');
+  const need = [['sticky at the bottom', /position:\s*sticky;\s*bottom:\s*0/], ['counts the safe-area inset once (its own bottom padding)', /padding:[^;]*calc\(var\(--space-3\) \+ var\(--safe-bottom\)\)/], ['glass background token', /background:\s*var\(--glass-surface-strong\)/], ['top hairline', /border-top:\s*1px solid/]];
+  for (const [n,re] of need) { const ok = re.test(f); if(!ok) fails++; rows.push(`${ok?'PASS':'FAIL'} sheet footer ${n}`); }
+  const checks = [['sheet drops its own bottom padding (no double gap)', /\.sheet:has\(> \.sheet__footer\) \{ padding-bottom: 0; \}/], ['button full width and >= 44 px', /\.sheet__footer \.btn \{[^}]*width:\s*100%;[^}]*min-height:\s*var\(--target\)/], ['sheet scroll-padding-bottom clears the footer (WCAG 2.4.11)', /\.sheet \{[^}]*scroll-padding-bottom:[^;]*var\(--target\)[^;]*var\(--safe-bottom\)/], ['narrow container fallback present', /@container sheet \(max-width:\s*14rem\)/], ['reduced transparency / increased contrast makes it opaque', /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{\s*\.sheet__footer \{ background: var\(--glass-opaque\)/], ['forced colors', /forced-colors: active\) \{\s*\.sheet__footer \{ background: Canvas/], ['no save button left in the bar grid', /^(?![\s\S]*"cancel title save")/]];
+  for (const [n,re] of checks) { const ok = re.test(b); if(!ok) fails++; rows.push(`${ok?'PASS':'FAIL'} sheet footer ${n}`); } }
 // photo viewer: fixed dark in both themes
 { const pairs=[['--hl-light-gray','--hl-dark-blue','viewer caption (light gray) on dark',4.5],['--hl-mist','--hl-dark-blue','viewer caption (mist) on dark',4.5],['--hl-dark-blue','--hl-light-gray','viewer Close label',4.5],['--hl-soft-mint','--hl-dark-blue','viewer focus ring (3:1)',3]];
   for (const [f,b,l,m] of pairs) { const r=ratio(col(themes.light,f),col(themes.light,b)); const ok=r>=m; if(!ok)fails++; rows.push(`${ok?'PASS':'FAIL'} both  ${r.toFixed(2).padStart(5)} (min ${m}) ${l}`); } }

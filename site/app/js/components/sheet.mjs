@@ -1,4 +1,4 @@
-// Bottom sheets and alerts on <dialog> (flow spec 14, Sable's recipes). Sheets have a toolbar: Cancel (leading), title, Save (trailing).
+// Bottom sheets and alerts on <dialog> (flow spec 14, Sable's recipes). Sheets have a toolbar (Cancel, title) and, when there is a primary action, a footer pinned to the bottom with the one Save button.
 // Focus moves in, is trapped by showModal(), Escape means Cancel, a tap on the backdrop means Cancel, focus returns to the opener.
 import { h } from "../core/dom.mjs";
 import { refreshWrites, writesBlocked } from "../lib/guard.mjs";
@@ -19,11 +19,11 @@ export function makeSheet({ title, cancel = "Cancel", save = null, opener = docu
   const id = `sheet-${++n}`;
   const titleEl = h("h2", { class: "sheet__title", id: `${id}-t`, tabindex: "-1", text: title });
   const cancelBtn = h("button", { type: "button", class: "btn btn--quiet btn--compact sheet__cancel", text: cancel });
-  const saveBtn = save ? h("button", { type: "submit", form: save.form, class: "btn btn--primary btn--compact sheet__save", dataset: { write: save.write, whyHidden: "" }, text: save.label }) : null;
+  const saveBtn = save ? h("button", { type: "submit", form: save.form, class: "btn btn--primary sheet__save", dataset: { write: save.write, whyHidden: "" }, text: save.label }) : null;
   const note = h("p", { class: "sheet__note", hidden: true });
   const body = h("div", { class: "stack" });
   const dialog = h("dialog", { class: "sheet", "aria-labelledby": `${id}-t` }, h("div", { class: "sheet__handle", "aria-hidden": "true" }),
-    h("div", { class: "sheet__bar" }, cancelBtn, titleEl, saveBtn), note, body);
+    h("div", { class: "sheet__bar" }, cancelBtn, titleEl), note, body, saveBtn ? h("div", { class: "sheet__footer" }, saveBtn) : null);
   const api = { dialog, titleEl, body, save: saveBtn, cancelBtn, guard: null, onClose: null, returnTo: opener };
   // `guard()` may return false to keep the sheet open (the "Discard this job?" check).
   api.tryClose = async () => { if (api.guard && (await api.guard()) === false) return; dialog.close(); };

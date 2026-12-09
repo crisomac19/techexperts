@@ -86,6 +86,7 @@ test.describe("J8 offline: look, don't change", () => {
     await context.setOffline(true);
     await expect(s.getByText(OFFLINE)).toBeVisible();
     await expect(s.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    await s.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished.catch(() => {})))); // the Save button is in the pinned footer; let the sheet finish sliding in
     await s.getByRole("button", { name: "Save" }).click({ force: true });
     await expect(s).toBeVisible();
     await context.setOffline(false);
