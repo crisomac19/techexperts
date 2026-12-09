@@ -195,3 +195,36 @@ test("the pinned-footer check can fail: with the footer not sticky, Mark done sc
   const b = await sheet.locator(".sheet__footer").getByRole("button", { name: "Mark done" }).boundingBox();
   expect(b.y + b.height, "unpinned, the button starts below the fold").toBeGreaterThan(420);
 });
+
+// F1 (Wren): the offline reason sits visibly under the dimmed button inside the footer. The taller footer must still leave a focused field clear (WCAG 2.4.11).
+for (const scheme of ["light", "dark"]) {
+  test(`offline: the reason line shows under the dimmed Save, the footer stays pinned, a focused field is clear of it, and axe passes (${scheme})`, async ({ page, context }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await logIn(page, await makeUser("sam"));
+    await createHousehold(page);
+    const sheet = await openAddJob(page);
+    await sheet.getByText("More details").click();
+    await context.setOffline(true);
+    const save = sheet.locator(".sheet__footer").getByRole("button", { name: "Save" });
+    await expect(save).toHaveAttribute("aria-disabled", "true");
+    const why = sheet.locator(".sheet__footer .btn__why");
+    await expect(why).toBeVisible();
+    await expect(why).toHaveText(/offline/i);
+    await expect(save).toHaveAccessibleDescription(/offline/i);
+    await page.setViewportSize(SHORT);
+    await settled(sheet);
+    // the reason and the button are both inside the screen at the top and at the end of the scroll
+    for (const top of [0, 1e6]) {
+      await sheet.evaluate((d, t) => { d.scrollTop = t; }, top);
+      const [b, w, vh] = await Promise.all([save.boundingBox(), why.boundingBox(), page.evaluate(() => window.innerHeight)]);
+      expect(w.y, "the reason is under the button").toBeGreaterThanOrEqual(b.y + b.height - 1);
+      expect(w.y + w.height, "the reason is on screen").toBeLessThanOrEqual(vh + 0.5);
+    }
+    // 2.4.11: the last field, focused, is clear of the taller footer
+    const last = sheet.locator("input:not([type=file]):not([type=hidden]), textarea, select").last();
+    await last.focus();
+    const [f, ft] = await Promise.all([last.boundingBox(), sheet.locator(".sheet__footer").boundingBox()]);
+    expect(f.y + f.height, "focused field is clear of the footer").toBeLessThanOrEqual(ft.y + 0.5);
+    await axe(page, `Add a job, offline reason line, ${scheme}`);
+  });
+}

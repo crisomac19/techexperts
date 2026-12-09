@@ -84,9 +84,16 @@ test.describe("J8 offline: look, don't change", () => {
     const s = page.getByRole("dialog", { name: "Add a job" });
     await s.getByLabel("What needs doing?").fill("Offline attempt");
     await context.setOffline(true);
-    await expect(s.getByText(OFFLINE)).toBeVisible();
+    await expect(s.locator(":scope > .sheet__note")).toHaveText(OFFLINE); // the top banner stays
     await expect(s.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
+    // F1: the reason is also visible in the pinned footer, under the dimmed Save (not screen-reader-only).
+    const why = s.locator(".sheet__footer .btn__why");
+    await expect(why).toBeVisible();
+    await expect(why).toHaveText("Back online to save.");
+    await expect(s.getByRole("button", { name: "Save" })).toHaveAccessibleDescription("Back online to save.");
     await s.evaluate((d) => Promise.all(d.getAnimations().map((a) => a.finished.catch(() => {})))); // the Save button is in the pinned footer; let the sheet finish sliding in
+    const [bb, wb] = [await s.locator(".sheet__footer .sheet__save").boundingBox(), await why.boundingBox()];
+    expect(wb.y).toBeGreaterThanOrEqual(bb.y + bb.height - 1);
     await s.getByRole("button", { name: "Save" }).click({ force: true });
     await expect(s).toBeVisible();
     await context.setOffline(false);
