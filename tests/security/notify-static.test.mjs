@@ -73,11 +73,15 @@ test("T-NT-10 (static): /app/* names the path-scoped CDN source and the API host
   assert.match(w.text, /Cache-Control\s*=\s*"no-cache"/);
   assert.doesNotMatch(toml.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n"), /Service-Worker-Allowed/i);
 });
-test("T-NT-10 (static): worker-src is the same two full URLs in every block that sets it (never path-only, never a wildcard)", () => {
+const SW_ONLY = /^\/app\/(login|signup|forgot|reset|join|start|auth)(\/|$)/;
+test("T-NT-10 (static): worker-src is full URLs, never path-only or a wildcard: the two URLs in /*, /app/* and the worker block; only /app/sw.js on sign-in, join and start pages (orchestrator ruling)", () => {
   const ws = blocks.filter((b) => b.csp && /worker-src/.test(b.csp));
   assert.ok(ws.length >= 10);
-  for (const b of ws) assert.match(b.csp, /worker-src https:\/\/[a-z0-9.<>-]+\/app\/sw\.js https:\/\/[a-z0-9.<>-]+\/push\/onesignal\/OneSignalSDKWorker\.js(;|$)/, b.for);
-  assert.equal(new Set(ws.map((b) => /worker-src [^;]*/.exec(b.csp)[0])).size, 1, "one worker-src value everywhere");
+  const two = /worker-src https:\/\/[a-z0-9.<>-]+\/app\/sw\.js https:\/\/[a-z0-9.<>-]+\/push\/onesignal\/OneSignalSDKWorker\.js(;|$)/;
+  const one = /worker-src https:\/\/[a-z0-9.<>-]+\/app\/sw\.js(;|$)/;
+  for (const b of ws) assert.match(b.csp, SW_ONLY.test(b.for) ? one : two, b.for);
+  assert.equal(new Set(ws.filter((b) => !SW_ONLY.test(b.for)).map((b) => /worker-src [^;]*/.exec(b.csp)[0])).size, 1, "one two-URL value in the non-sign-in blocks");
+  assert.equal(new Set(ws.filter((b) => SW_ONLY.test(b.for)).map((b) => /worker-src [^;]*/.exec(b.csp)[0])).size, 1, "one sw.js-only value in the sign-in blocks");
 });
 const NO_SDK = ["login", "signup", "forgot", "reset", "join", "start", "auth"];
 test("T-NT-10 (static): every sign-in, join and start page has its own CSP block (with and without /*) with no OneSignal source, each a subset of /app/*", () => {
