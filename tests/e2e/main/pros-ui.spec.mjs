@@ -189,7 +189,7 @@ test.describe("5 search states (the function is stubbed per state; the real func
     [429, { error: "rate_limited", retry_after_seconds: 7000 }, /Try again in about 2 hours\./, "Try again"],
   ];
   for (const [status_, body, text, button] of ROWS) {
-    test(`${status_} ${body.error}${body.reason ? ` (${body.reason})` : ""}: the plain words, the right button, no Google panel, and no word like API, key or quota`, async ({ page }) => {
+    test(`${status_} ${body.error}${body.reason ? ` (${body.reason})` : ""}${body.retry_after_seconds ? ` after ${body.retry_after_seconds} s` : ""}: the plain words, the right button, no Google panel, and no word like API, key or quota`, async ({ page }) => {
       await open(page); await stub(page, status_, body);
       await search(page, "Plumber");
       const st = page.locator("section.pros-state");
