@@ -1,4 +1,4 @@
-// Contrast check for site/app/css (tokens.css, app.css, board.css, pros.css). Run: node docs/design/visual/css/check-app.mjs
+// Contrast check for site/app/css (tokens.css, app.css, board.css, pros.css, notify.css). Run: node docs/design/visual/css/check-app.mjs
 // Parses tokens.css, resolves var() chains for light and dark, computes WCAG ratios, composites glass over 11 worst-case backdrops.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -224,9 +224,77 @@ for (const th of ['light','dark']) {   // B8 and G6 are existing glass sheets; t
   ck(/gm-attr__img--dark, \.gm-attr__fallback \{ display: none; \}/.test(pc) && /prefers-color-scheme: dark/.test(pc) && /data-theme="dark"\] \.gm-attr__img--dark/.test(pc), 'logo: light and dark images follow the system and the Settings override');
   ck(!/ style=|★|☆|⭐/.test(pc), 'no star glyphs or inline-style hooks');
 }
+// ============================ v2.3 Job notifications (notify.css; spec docs/design/visual/notifications.md) ============================
+// Status pill (text always --color-text; icon accent 3:1 on its tint; ring where it carries meaning)
+T('--color-text','--color-surface-sunken','status pill text: Off, Blocked, Not available here (on sunken)');
+T('--color-text','--color-primary-bg','status pill text: On for this device (on primary tint)');
+T('--color-text','--color-info-bg','status pill text: Needs the Home Screen app (on info tint)');
+T('--color-text','--color-surface','status pill text: On, no alerts selected (outline, on card)');
+T('--color-text-muted','--color-surface-sunken','Off and Not available here icon on sunken (3:1)',3);
+T('--color-primary','--color-primary-bg','On icon on primary tint (3:1)',3); T('--color-primary','--color-surface','On ring vs card (3:1)',3);
+T('--color-info','--color-info-bg','Needs the Home Screen app icon on info tint (3:1)',3);
+T('--color-text-muted','--color-surface','On, no alerts selected icon on card (3:1)',3); T('--color-field-border','--color-surface','On, no alerts selected ring vs card (3:1)',3);
+T('--color-text','--color-surface-sunken','Blocked icon and ring on sunken (3:1)',3);
+// body copy in the section and cards
+T('--color-text','--color-surface','Notifications body text on card'); T('--color-text-muted','--color-surface','Notifications note and offline line on card');
+T('--color-text','--color-surface-sunken','Blocked steps panel text'); T('--color-text-muted','--color-surface','Blocked steps panel edge: sunken vs card (info)',1);
+T('--color-error','--color-surface','NT-19 and NT-28 error line on card'); T('--color-link','--color-surface','Try again and Not now quiet buttons on card');
+T('--color-on-primary','--color-primary','Turn on notifications button label'); T('--color-primary','--color-surface','Turn on notifications button fill vs card (3:1)',3);
+T('--color-text','--color-surface-sunken','See how secondary button label on hover (sunken)');
+// the switch
+T('--color-primary','--color-surface','switch track (on) vs card (3:1)',3);
+T('--color-on-primary','--color-primary','switch thumb (on) vs track (3:1; check mark uses the same pair)',4.5);
+T('--color-field-border','--color-surface','switch track ring (off) vs card (3:1)',3);
+T('--color-text-muted','--color-surface-sunken','switch thumb (off) vs track fill (3:1)',3);
+T('--color-text','--color-surface','switch label and On/Off word on card'); T('--color-text-muted','--color-surface','switch hint on card');
+T('--color-text','--color-surface-sunken','switch label on hover (sunken)'); T('--color-text-muted','--color-surface-sunken','switch hint on hover (sunken)');
+T('--color-focus','--color-surface','switch row focus ring vs card (3:1)',3); T('--color-focus','--color-surface-sunken','switch row focus ring on hover fill (3:1)',3);
+T('--color-text-muted','--color-surface','switch label, state word and hint dimmed (offline) on card');
+T('--color-field-border','--color-surface','switch dimmed dashed edge vs card (3:1)',3);
+T('--color-text-muted','--color-surface-sunken','switch dimmed thumb vs its sunken track (3:1)',3);
+T('--color-surface-sunken','--color-text-muted','switch dimmed check mark (sunken) on the muted thumb (3:1)',3);
+T('--color-text','--color-surface','Increase Contrast switch and card edges vs card (3:1)',3);
+// contextual card
+T('--color-primary','--color-surface','card bell icon and left edge vs card (3:1)',3); T('--color-info','--color-surface','iOS variant bell icon vs card (3:1)',3);
+T('--color-text','--color-surface','card heading and result line'); T('--color-text-muted','--color-surface','card result icon (off, later) on card (3:1)',3);
+T('--color-focus','--color-surface','result line focus ring on card (3:1)',3);
+// explainer sheet (strong glass over the 11 worst-case backdrops)
+for (const th of ['light','dark']) {
+  glass(th,'N2 list text on strong glass','--glass-surface-strong','--glass-text');
+  glass(th,'N2 list marker on strong glass (3:1)','--glass-surface-strong','--color-link',3);
+  glass(th,'N2 NT-04 note (muted) on strong glass','--glass-surface-strong','--color-text-muted');
+  glass(th,'N2 footer "your device will ask" line on strong glass','--glass-surface-strong','--glass-text');
+  glass(th,'N2 footer error line on strong glass','--glass-surface-strong','--color-error');
+  glass(th,'N2 footer primary button fill vs glass (3:1)','--glass-surface-strong','--color-primary',3);
+  glass(th,'N2 Close button (link) on strong glass','--glass-surface-strong','--color-link');
+  check(th,'N2 opaque fallback: footer line','--glass-text','--glass-opaque',4.5);
+  check(th,'N2 opaque fallback: error line','--color-error','--glass-opaque',4.5);
+}
+// notify.css structural rules
+{
+  const nc = readApp('notify.css');
+  const decl = (sel) => { const m = nc.match(new RegExp('(?:^|\\n)'+sel.replace(/[.\[\]="()*+?^$|\\/ >:~-]/g, c=>'\\'+c)+' \\{([^}]*)\\}')); return m ? m[1] : ''; };
+  const ck = (ok, n) => { if(!ok) fails++; rows.push(`${ok?'PASS':'FAIL'} notify.css ${n}`); };
+  ck(/min-height:\s*3\.5rem/.test(decl('.switch')), 'target: the whole switch row is >= 44 px (56 px)');
+  ck(/position:\s*absolute;\s*inset:\s*0/.test(decl('.switch__input')) && /opacity:\s*0/.test(decl('.switch__input')), 'switch: the real checkbox covers the row (invisible, focusable), so the row is the tap target');
+  ck(/width:\s*52px/.test(decl('.switch__track')) && /height:\s*32px/.test(decl('.switch__track')), 'switch: track is fixed 52 x 32 px (does not grow with text)');
+  ck(/width:\s*24px/.test(decl('.switch__thumb')) && /height:\s*24px/.test(decl('.switch__thumb')), 'switch: thumb is 24 px');
+  ck(/\.switch__thumb::after \{[^}]*border:\s*solid var\(--color-primary\)/.test(nc), 'switch: on state also draws a check mark (not colour or position alone)');
+  ck(/\.switch:has\(\.switch__input:focus-visible\) \{ outline:\s*2px solid var\(--color-focus\)/.test(nc) && /@supports not selector\(:has\(\*\)\)/.test(nc), 'focus: 2 px ring on the row, with a track ring where :has() is missing');
+  ck(/\.switch__input\[aria-disabled="true"\] ~ \.switch__control \.switch__track \{[^}]*dashed/.test(nc), 'offline: dimmed switch uses the dashed edge (aria-disabled, never disabled)');
+  ck(!/:disabled/.test(nc.replace(/\/\*[\s\S]*?\*\//g,'')), 'offline: no :disabled styling (controls stay focusable)');
+  ck(/@container switches \(max-width:\s*15rem\)/.test(nc), 'large text: the control drops under the words below 15 rem');
+  ck(/min-height:\s*var\(--target\)/.test(decl('.btn--quiet').length ? decl('.btn--quiet') : readApp('app.css').match(/\.btn--quiet \{([^}]*)\}/)[1]), 'target: Not now, Turn off on this device and Try again (quiet buttons) are >= 44 px');
+  ck(/@media \(prefers-contrast: more\)/.test(nc) && /@media \(forced-colors: active\)/.test(nc) && /@media \(prefers-reduced-motion: reduce\)/.test(nc), 'Increase Contrast, forced colors and Reduce Motion blocks exist');
+  ck(/forced-colors: active\) \{[\s\S]*\.switch__track \{ forced-color-adjust: none;[^}]*border:\s*2px solid ButtonText/.test(nc) && /\.switch__input:checked ~ \.switch__control \.switch__track \{ background: Highlight/.test(nc), 'forced colors: the switch is drawn with system colours (track, thumb, check, dimmed)');
+  ck(/prefers-reduced-motion: reduce\) \{[\s\S]*animation:\s*none/.test(nc) && /\.switch__thumb, \.switch__track \{ transition: none; \}/.test(nc), 'reduced motion: no thumb slide, no spinner rotation');
+  ck(!/backdrop-filter|--glass-/.test(nc.replace(/\/\*[\s\S]*?\*\//g,'').replace(/color:\s*var\(--glass-text\)/g,'')), 'no new glass: the section and cards are solid content (only the existing sheet is glass)');
+  ck(/\.notify-card \{[^}]*inset 4px 0 0 var\(--color-primary\)/.test(nc), 'card: solid surface with a 4 px primary edge (the heading and bell carry the meaning)');
+  ck(!/ style=/.test(nc) && [...nc.matchAll(/animation:\s*([^;}]+)/g)].every(m => /^(notify-spin 0\.8s linear infinite|none)$/.test(m[1].trim())), 'no inline-style hooks; the only animation is the busy ring (or none)');
+}
 // FAB must also stay distinct from the tab bar glass: ring colour vs tab bar fill (info, > 1)
 // literal-colour audit: only tokens.css may contain colour literals
-for (const f of ['app.css','board.css','pros.css']) {
+for (const f of ['app.css','board.css','pros.css','notify.css']) {
   const lines = fs.readFileSync(APPCSS+f,'utf8').split('\n').filter(l=>!/^\s*\/\*/.test(l)).map(l=>l.replace(/\/\*.*?\*\//g,''));
   const bad = lines.filter(l=>/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(l)).filter(l=>!/google|url\(/.test(l));
   rows.push(`${bad.length?'FAIL':'PASS'} ${f}: colour literals outside tokens.css: ${bad.length}${bad.length?'\n'+bad.slice(0,6).join('\n'):''}`); if (bad.length) fails++;

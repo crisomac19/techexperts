@@ -1,0 +1,209 @@
+/* Hearthlist v2.3 job notifications (owner: Sable). Tokens only: no colour literals (they live in tokens.css); system colour keywords appear only in the forced-colors block.
+   Load after board.css: tokens.css, app.css, board.css, notify.css (Account, and Job detail B4 for the two cards).
+   Spec, markup recipes, states and contrast: docs/design/visual/notifications.md. No new token was needed.
+   CSP: nothing here needs an inline style attribute. No glass is added: the section and the cards are solid content; the explainer is the existing .sheet. */
+
+/* ------------------------------------------------------------------ shared: status pill, copy, steps, errors
+   The Notifications section on Account (.notify) and the two cards on Job detail (.notify-card) share these. */
+.notify { display: grid; gap: var(--space-1); }                              /* section: h2.section-title (existing) + .notify__card */
+.notify__card { --notify-pad: min(var(--space-4), 8vw); gap: var(--space-3); }   /* same side padding as .card (board.css), so full-bleed switch rows line up */
+.notify__text { color: var(--color-text); overflow-wrap: anywhere; }
+.notify__note { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* "These two switches follow your account..." */
+.notify__actions { display: grid; gap: var(--space-2); justify-items: start; }
+.notify__actions .btn:not(.btn--quiet):not(.btn--compact) { justify-self: stretch; }   /* the one primary or "See how" is full width; the quiet text button keeps its own width */
+
+/* Status: icon + words, always. The tint and ring only add emphasis; the text is --color-text. data-state is the one hook Juno sets. */
+.notify__status {
+  --notify-bg: var(--color-surface-sunken); --notify-accent: var(--color-text-muted); --notify-ring: transparent;
+  display: inline-flex; align-items: center; gap: var(--space-2); justify-self: start; max-width: 100%;
+  min-height: 2rem; padding: 0.25rem var(--space-3) 0.25rem var(--space-2); border-radius: var(--radius-full);
+  background: var(--notify-bg); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--notify-ring);
+  font-size: var(--text-small); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere;
+}
+.notify__status .icon { color: var(--notify-accent); }
+.notify__status[data-state="off"] { --notify-accent: var(--color-text-muted); }                                                          /* bell-slash on sunken */
+.notify__status[data-state="on"] { --notify-bg: var(--color-primary-bg); --notify-accent: var(--color-primary); --notify-ring: var(--color-primary); }   /* bell; primary = ours, not "success" (success means done) */
+.notify__status[data-state="on-none"] { --notify-bg: transparent; --notify-accent: var(--color-text-muted); --notify-ring: var(--color-field-border); }   /* on, but both switches off: outline only */
+.notify__status[data-state="blocked"] { --notify-bg: var(--color-surface-sunken); --notify-accent: var(--color-text); --notify-ring: var(--color-text); }  /* lock-closed; neutral and firm, not an error: nobody did anything wrong */
+.notify__status[data-state="ios"] { --notify-bg: var(--color-info-bg); --notify-accent: var(--color-info); }                              /* device-phone-mobile; info = a tip */
+.notify__status[data-state="unsupported"] { --notify-bg: var(--color-surface-sunken); --notify-accent: var(--color-text-muted); }          /* no-symbol */
+/* Focus after the system prompt answers: the status line takes programmatic focus (tabindex -1). Show a ring for keyboard users only (:focus-visible). */
+.notify__status[tabindex="-1"]:focus-visible, .notify-card__result[tabindex="-1"]:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Blocked: one platform's steps, as an instruction panel. Text in the page, never an image. */
+.notify__how { margin: 0; padding: var(--space-3); border-radius: var(--radius-field); background: var(--color-surface-sunken); color: var(--color-text); overflow-wrap: anywhere; }
+
+/* Offline reason line under dimmed controls (NT-43). Same voice as .btn__why, left-aligned in a card. */
+.notify__why { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
+.notify__why .icon { width: 1rem; height: 1rem; margin-top: 0.2em; }
+
+/* Inline problem line (NT-19, NT-28): icon + words in error colour, plus a Try again button where the spec gives one. Insert it with role="alert". */
+.notify__error { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--color-error); font-size: var(--text-small); font-weight: 500; line-height: var(--lh-small); overflow-wrap: anywhere; }
+.notify__error .icon { width: 1rem; height: 1rem; margin-top: 0.2em; }
+.notify__error[hidden], .notify__error:empty { display: none; }
+
+/* Loading: skeleton lines, no status word until known. */
+.notify__skeleton { display: grid; gap: var(--space-2); }
+.notify__skeleton .skeleton--pill { height: 2rem; width: 45%; border-radius: var(--radius-full); }
+
+/* Busy button: a small ring before the label ("Turning on..."). aria-busy stays the real signal; the label changes too. */
+@keyframes notify-spin { to { transform: rotate(360deg); } }
+:is(.notify, .notify-card, .notify-sheet) .btn[aria-busy="true"]::before {
+  content: ""; flex: none; width: 1rem; height: 1rem; border-radius: var(--radius-full);
+  border: 2px solid currentColor; border-right-color: transparent; animation: notify-spin 0.8s linear infinite;
+}
+
+/* ------------------------------------------------------------------ the two switch rows (a native checkbox with role="switch")
+   <ul class="switch-list">
+     <li>
+       <label class="switch">                                              (aria-busy="true" while saving)
+         <input class="switch__input" type="checkbox" role="switch" id="sw-assigned" aria-labelledby="sw-assigned-l" aria-describedby="sw-assigned-h">
+         <span class="switch__text"><span class="switch__label" id="sw-assigned-l">Someone gives me a job</span><span class="switch__hint" id="sw-assigned-h">Sent when ...</span></span>
+         <span class="switch__control"><span class="switch__state" aria-hidden="true">On</span><span class="switch__track" aria-hidden="true"><span class="switch__thumb"></span></span></span>
+       </label>
+       <p class="notify__error" role="alert" hidden>Couldn't save that. ...</p>
+     </li>
+   </ul>
+   The input is first in the DOM and covers the whole row (invisible, focusable), so the row is the target (56 px high) and the track needs no size of its own.
+   Offline: aria-disabled="true" on the input (never `disabled`), data-offline; the click handler calls preventDefault. */
+.switch-list { list-style: none; margin: 0 calc(-1 * var(--notify-pad, var(--space-3))); padding: 0; container-type: inline-size; container-name: switches; }
+.switch-list > li + li { border-top: 1px solid var(--color-border); }
+.switch-list > li > .notify__error { padding: 0 var(--notify-pad, var(--space-3)) var(--space-3); }
+.switch {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  min-height: 3.5rem; padding: var(--space-3) var(--notify-pad, var(--space-3)); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.switch__input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch__text { display: grid; gap: var(--space-1); min-width: 0; }
+.switch__label { font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.switch__hint { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere; }   /* never truncated */
+.switch__control { display: inline-flex; align-items: center; gap: var(--space-2); }
+.switch__state { min-width: 2.25rem; text-align: right; font-size: var(--text-small); font-weight: 600; font-variant-numeric: tabular-nums; }   /* "On" or "Off": state is text, not colour */
+
+/* The track and thumb are fixed px (a control glyph, not text): they stay 52 by 32 at 200 % text. */
+.switch__track {
+  position: relative; flex: none; width: 52px; height: 32px; border-radius: var(--radius-full);
+  background: var(--color-surface-sunken); box-shadow: inset 0 0 0 2px var(--color-field-border);
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+.switch__thumb {
+  position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: var(--radius-full);
+  background: var(--color-text-muted); box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease-out), width var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.switch__thumb::before, .switch__thumb::after { content: ""; position: absolute; opacity: 0; }
+.switch__thumb::after {                                                       /* check mark: a second, non-colour cue that the switch is on */
+  left: 50%; top: 50%; width: 6px; height: 11px; border: solid var(--color-primary); border-width: 0 2px 2px 0;
+  transform: translate(-50%, -62%) rotate(45deg);
+}
+.switch__input:checked ~ .switch__control .switch__track { background: var(--color-primary); box-shadow: inset 0 0 0 2px var(--color-primary); }
+.switch__input:checked ~ .switch__control .switch__thumb { background: var(--color-on-primary); transform: translateX(20px); }
+.switch__input:checked ~ .switch__control .switch__thumb::after { opacity: 1; }
+.switch__input:active ~ .switch__control .switch__thumb { width: 28px; }
+.switch__input:checked:active ~ .switch__control .switch__thumb { transform: translateX(16px); }
+@media (hover: hover) { .switch:hover { background: var(--color-surface-sunken); } }
+.switch__input:focus-visible { outline: none; }
+.switch:has(.switch__input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: -3px; }   /* ring inside the full-bleed row, like .list__row */
+@supports not selector(:has(*)) { .switch__input:focus-visible ~ .switch__control .switch__track { outline: 2px solid var(--color-focus); outline-offset: 2px; } }
+
+/* Saving: the thumb holds its new position and shows a small ring in place of the check. Repeat taps are ignored in JS. */
+.switch[aria-busy="true"] { cursor: progress; }
+.switch[aria-busy="true"] .switch__input { cursor: progress; }
+.switch[aria-busy="true"] .switch__thumb::after { opacity: 0; }
+.switch[aria-busy="true"] .switch__thumb::before {
+  left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: var(--radius-full); opacity: 1;
+  border: 2px solid var(--color-surface); border-right-color: transparent; animation: notify-spin 0.8s linear infinite;
+}
+.switch[aria-busy="true"] .switch__input:checked ~ .switch__control .switch__thumb::before { border-color: var(--color-primary); border-right-color: transparent; }
+
+/* Offline (or "being updated"): dimmed like every write control: muted words, no fill, dashed edge, not-allowed cursor. Still focusable. */
+.switch__input[aria-disabled="true"], .switch__input[aria-disabled="true"] ~ .switch__control { cursor: not-allowed; }
+.switch__input[aria-disabled="true"] ~ .switch__text .switch__label { color: var(--color-text-muted); }
+.switch__input[aria-disabled="true"] ~ .switch__control .switch__state { color: var(--color-text-muted); }
+.switch__input[aria-disabled="true"] ~ .switch__control .switch__track { background: var(--color-surface-sunken); box-shadow: none; border: 2px dashed var(--color-field-border); }
+.switch__input[aria-disabled="true"] ~ .switch__control .switch__thumb { top: 2px; left: 2px; background: var(--color-text-muted); box-shadow: none; }   /* 2 px border takes 2 px from the 4 px inset */
+.switch__input[aria-disabled="true"]:checked ~ .switch__control .switch__thumb { transform: translateX(20px); background: var(--color-text-muted); }
+.switch__input[aria-disabled="true"]:checked ~ .switch__control .switch__thumb::after { border-color: var(--color-surface-sunken); }
+.switch__input[aria-disabled="true"]:active ~ .switch__control .switch__thumb { width: 24px; }
+.switch:has(.switch__input[aria-disabled="true"]):hover { background: transparent; }
+
+/* Narrow or large text: the control drops under the words, on the leading edge. 15 rem = 240 px at 100 %, 480 px at 200 %, so a 320 px phone at 200 % stacks. */
+@container switches (max-width: 15rem) {
+  .switch { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .switch__control { justify-self: start; }
+  .switch__state { text-align: left; }
+}
+
+/* ------------------------------------------------------------------ explainer sheet (N2): the existing glass .sheet with a pinned footer
+   <dialog class="sheet notify-sheet">: .sheet__bar (Close + h2 "Job notifications"), body (intro, ul.notify__list, .sheet__note NT-04), .sheet__footer
+   holding [p.notify__error], p.notify__next (NT-07) and the one .btn--primary "Turn on notifications". */
+.notify-sheet { scroll-padding-bottom: calc(var(--target) + var(--space-5) + var(--safe-bottom) + 5rem); }   /* the footer is taller than the standard one: it carries the "your device will ask" line */
+.notify__list { margin: var(--space-1) 0 0; padding-left: 1.25rem; display: grid; gap: var(--space-2); color: var(--glass-text); }
+.notify__list li { padding-left: var(--space-1); overflow-wrap: anywhere; }
+.notify__list li::marker { color: var(--color-link); }
+.notify-sheet .sheet__footer .notify__next { margin: 0; color: var(--glass-text); font-size: var(--text-small); line-height: var(--lh-small); text-align: center; overflow-wrap: anywhere; }
+.notify-sheet .sheet__footer .notify__error { justify-content: center; text-align: left; }
+
+/* ------------------------------------------------------------------ the two contextual cards on Job detail (N1a, N1b)
+   <section class="card notify-card" aria-labelledby="nc-t" data-variant="assign|assigned|ios">   (never role=alert or dialog; inserted without taking focus)
+     <div class="notify-card__head"><svg class="icon">bell</svg><h2 class="card__title" id="nc-t">Want to know when Ryan is done?</h2></div>
+     <p>body</p>
+     <div class="notify-card__actions"><button class="btn btn--primary">Turn on notifications</button><button class="btn btn--quiet">Not now</button></div>
+     <p class="notify__error" role="alert" hidden>...</p>
+   After the answer the head, body and actions are replaced by <p class="notify-card__result" data-kind="on|off|later" tabindex="-1"> icon + words (NT-16, NT-17, NT-18). */
+.notify-card { gap: var(--space-2); box-shadow: inset 4px 0 0 var(--color-primary), var(--shadow-1); padding-left: calc(min(var(--space-4), 8vw) + 4px); }   /* edge is extra: the heading and bell carry the meaning */
+.notify-card__head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.notify-card__head .icon { width: 1.5rem; height: 1.5rem; margin-top: 0.125rem; color: var(--color-primary); }
+.notify-card__head .card__title { min-width: 0; }
+.notify-card__actions { display: grid; gap: var(--space-1); justify-items: center; margin-top: var(--space-1); }
+.notify-card__actions .btn:not(.btn--quiet) { justify-self: stretch; }
+.notify-card__result { display: flex; align-items: flex-start; gap: var(--space-2); margin: 0; color: var(--color-text); font-weight: 500; overflow-wrap: anywhere; }
+.notify-card__result .icon { margin-top: 0.15em; color: var(--color-text-muted); }
+.notify-card__result[data-kind="on"] .icon { color: var(--color-primary); }
+.notify-card[data-variant="ios"] .notify-card__head .icon { color: var(--color-info); }   /* iPhone or iPad in a browser tab: device-phone-mobile, info = a tip */
+
+/* ------------------------------------------------------------------ Job detail (B4) for a Done or Checked job (v2.3, decisions D33 (7) Q6)
+   Order in the DOM, so focus and reading order match the eye: h1, chips, summary line, actions, [card], Photos, Details, History. Juno moves the Photos section above Details for status done and verified.
+   Summary line (NT-47, NT-49): .detail__summary. Assigned-to-me line (NT-48, NT-50): .detail__summary too. */
+.detail__summary { color: var(--color-text); overflow-wrap: anywhere; }
+.detail__summary strong { font-weight: 600; }
+/* Review photos: After spans the full width (it is what she came to see); Before sits under it at half width on a phone, side by side from 640 px. */
+.photo-pair--review { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.photo-pair--review > :first-child { grid-column: 1 / -1; }
+@media (max-width: 22.5rem) { .photo-pair--review { grid-template-columns: minmax(0, 1fr); } }   /* 320 px and large text: one column, nothing squeezed */
+@media (min-width: 640px) { .photo-pair--review > :first-child { grid-column: auto; } }
+
+/* ------------------------------------------------------------------ system settings */
+/* No glass is introduced here, so Reduce Transparency changes nothing in this file: the sheet and its footer fall back to opaque in app.css and board.css. */
+@media (prefers-contrast: more) {
+  .notify__card, .notify-card { box-shadow: inset 0 0 0 1px var(--color-text); }
+  .notify-card { box-shadow: inset 4px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-text); }
+  .notify__status, .notify__status[data-state] { box-shadow: inset 0 0 0 2px var(--color-text); }
+  .switch__track, .switch__input:checked ~ .switch__control .switch__track { box-shadow: inset 0 0 0 2px var(--color-text); }
+  .switch__input:checked ~ .switch__control .switch__track { box-shadow: inset 0 0 0 3px var(--color-text); }
+  .switch__input[aria-disabled="true"] ~ .switch__control .switch__track { border-color: var(--color-text); box-shadow: none; }
+  .notify__how { box-shadow: inset 0 0 0 1px var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch__thumb, .switch__track { transition: none; }
+  .switch__input:active ~ .switch__control .switch__thumb { width: 24px; }
+  .switch[aria-busy="true"] .switch__thumb::before, :is(.notify, .notify-card, .notify-sheet) .btn[aria-busy="true"]::before { animation: none; }   /* the ring stays, still; the busy label and aria-busy carry it */
+}
+@media (forced-colors: active) {
+  .notify__card, .notify-card, .notify__status, .notify__how { border: 1px solid CanvasText; }
+  .notify__status[data-state="blocked"] { border-width: 2px; }
+  /* The track and thumb are drawn with system colours: forced colours would otherwise flatten both to Canvas. */
+  .switch__track { forced-color-adjust: none; background: Canvas; box-shadow: none; border: 2px solid ButtonText; }
+  .switch__thumb { forced-color-adjust: none; background: ButtonText; box-shadow: none; }
+  .switch__thumb::after { border-color: HighlightText; }
+  .switch__input:checked ~ .switch__control .switch__track { background: Highlight; border-color: Highlight; }
+  .switch__input:checked ~ .switch__control .switch__thumb { background: HighlightText; }
+  .switch__input:checked ~ .switch__control .switch__thumb::after { border-color: Highlight; }
+  .switch[aria-busy="true"] .switch__thumb::before { border-color: Canvas; border-right-color: transparent; }
+  .switch__input[aria-disabled="true"] ~ .switch__control .switch__track { background: Canvas; border: 2px dashed GrayText; }
+  .switch__input[aria-disabled="true"] ~ .switch__control .switch__thumb, .switch__input[aria-disabled="true"]:checked ~ .switch__control .switch__thumb { background: GrayText; }
+  .switch:has(.switch__input:focus-visible) { outline-color: Highlight; }
+  .switch > .switch__input:focus-visible ~ .switch__control .switch__track { outline-color: Highlight; }
+  .switch-list > li + li { border-top-color: CanvasText; }
+  .notify__error, .notify__why { color: CanvasText; }
+}

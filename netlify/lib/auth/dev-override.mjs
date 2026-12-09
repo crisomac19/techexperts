@@ -1,9 +1,9 @@
 // Dev-only base-URL overrides and the one reader of SUPABASE_URL (ADR 0003 sections 2 and 3; block F dev rules).
-// devBaseUrl(name): only DEV_ANTHROPIC_BASE_URL, DEV_GITHUB_API_URL and DEV_GOOGLE_PLACES_URL (ADR 0006 section 2) exist; any other name throws a TypeError. The value is returned only when
+// devBaseUrl(name): only DEV_ANTHROPIC_BASE_URL, DEV_GITHUB_API_URL, DEV_GOOGLE_PLACES_URL (ADR 0006 section 2) and DEV_ONESIGNAL_URL (ADR 0007, D34) exist; any other name throws a TypeError. The value is returned only when
 // BOTH gates pass: CONTEXT === "dev" and new URL(value).hostname is exactly 127.0.0.1 or localhost (protocol http or https, trailing slash removed).
 // Otherwise undefined, plus one log line (name and reason, never the value) at most once per name per instance.
 // supabaseUrl(): SUPABASE_URL when it is https, or http under the same double gate; else undefined and the caller answers 500. There is no DEV_SUPABASE_URL.
-export const DEV_NAMES = Object.freeze(["DEV_ANTHROPIC_BASE_URL", "DEV_GITHUB_API_URL", "DEV_GOOGLE_PLACES_URL"]);
+export const DEV_NAMES = Object.freeze(["DEV_ANTHROPIC_BASE_URL", "DEV_GITHUB_API_URL", "DEV_GOOGLE_PLACES_URL", "DEV_ONESIGNAL_URL"]);
 const LOOPBACK = new Set(["127.0.0.1", "localhost"]);
 
 export function createDevOverride({ env = process.env, log = (m) => console.warn(`[auth] ${m}`) } = {}) {
