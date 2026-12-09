@@ -9,7 +9,7 @@ export async function loadHousehold(auth) {
   const me = await currentUserId(auth);
   const fromCache = () => {
     const c = readCache(me);
-    if (!c?.household) throw new DataError("network");
+    if (!c?.household) throw new DataError("network_error");
     return { me, household: c.household, members: c.members ?? [], cached: true, savedAt: c.savedAt ?? null };
   };
   if (navigator.onLine === false) return fromCache();
@@ -19,7 +19,7 @@ export async function loadHousehold(auth) {
     saveCache(me, { household, members });
     return { me, household, members, cached: false, savedAt: Date.now() };
   } catch (err) {
-    if (err.code === "network") return fromCache();
+    if (err.code === "network_error") return fromCache();
     throw err;
   }
 }

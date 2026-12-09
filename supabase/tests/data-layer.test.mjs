@@ -3,7 +3,7 @@
 import { describe, test, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PGlite } from "@electric-sql/pglite";
+import { createDb } from "../../tests/db/harness.mjs"; // the one Supabase emulation (tests/db/supabase-emulation.sql)
 import * as data from "../../site/app/js/data/index.mjs";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
@@ -42,8 +42,7 @@ const blob = (type, size = 10) => ({ type, size });
 describe("contract with the migrations", () => {
   let db;
   before(async () => {
-    db = new PGlite();
-    await db.exec(read("./support/supabase-stubs.sql"));
+    db = (await createDb({ migrations: false })).pg;
     for (const m of ["20261209100000_households", "20261209100100_chores", "20261209100200_chore_photos_storage"]) await db.exec(read(`../migrations/${m}.sql`));
   });
   const sigs = async () => {

@@ -1,7 +1,7 @@
 # 0005 v2 household job board: write-through RPCs, a computed urgency band, invite codes without email, and a read-only offline cache
 
 Status: proposed
-Date: 2026-12-09, amended the same day for Wren's questions (§10). Author: software-architect (Theo). Needs: security-expert review (every `security definer` function, the storage policies, the CSP line), data-auth-engineer acceptance of the schema shape, owner acceptance.
+Date: 2026-12-09, amended the same day for Wren's questions (§10) and Ada's migrations (§11). Author: software-architect (Theo). Needs: security-expert review (every `security definer` function, the storage policies, the CSP line), data-auth-engineer acceptance of the schema shape, owner acceptance.
 
 ## Context
 
@@ -87,7 +87,7 @@ We create on **done, not verified**: the work happened, the next one is due rega
 
 ### 5. Invites without email
 
-- **Code:** 10 characters from Crockford base32 (`0–9 A–Z` minus `I L O U`), shown as `XXXXX-XXXXX`; 50 bits, generated in the database from `extensions.gen_random_bytes`. Input is normalised (upper case, spaces and hyphens removed, `O→0`, `I/L→1`).
+- **Code:** 10 characters from Crockford base32 (`0–9 A–Z` minus `I L O U`), shown as `XXXXX-XXXXX`; 50 bits, generated in the database from the random bits of `gen_random_uuid()` (§11.2). Input is normalised (upper case, spaces and hyphens removed, `O→0`, `I/L→1`).
 - **Stored:** `sha256(normalised code)` in `household_invites.code_hash`. An unsalted fast hash is enough for a 50-bit random, 7-day, single-use, attempt-limited code; the table can't be read for it anyway.
 - **`create_invite(p_household_id) returns table(code text, expires_at timestamptz)`:** any member; revokes the household's other unused invites (one live invite at a time); max 10 per household per 24 hours (`limit_reached`); refused when the household has 8 members. The plaintext is returned once and never again: a lost code means a new invite.
 - **`revoke_invite(p_household_id)`:** any member; revokes the live invite.
@@ -98,7 +98,7 @@ We create on **done, not verified**: the work happened, the next one is due rega
   - `household_full`, `bad_input` (display name not 1–40).
   - On success, one atomic `update … set used_by, used_at where code_hash = … and used_at is null and revoked_at is null and expires_at > now() returning household_id`, then the member insert.
 - **Link:** `https://hearthlist.netlify.app/app/join/#code=XXXXX-XXXXX`. The fragment never reaches Netlify, logs or `Referer`. The join page reads it, removes it at once with `history.replaceState`, and, if the person must sign up or log in first, carries it in `sessionStorage` key `hl.carry.invite` (cleared after redeem and on sign-out). If the email-confirmation link opens in another browser context, the carry is lost and the person types the code: the join page always offers manual entry. There is no preview RPC that names the household before redeem (it would be a code oracle); the household's name is shown after joining.
-- **Household lifecycle RPCs** (same rules): `create_household(p_name, p_timezone, p_display_name)` (refused if already in one), `set_display_name(p_household_id, p_name)`, `leave_household(p_household_id)`. On leave, the leaver's active chores are unassigned (back to `open`); if they were `owner`, the longest-standing member becomes `owner`. The **last member** may leave only if the household has no chores (then it is deleted); otherwise `not_allowed` ("Deleting a household comes later"). This means no Storage object is ever orphaned by SQL, which can't delete Storage objects.
+- **Household lifecycle RPCs** (same rules): `create_household(p_name, p_timezone, p_display_name)` (refused if already in one), `set_display_name(p_household_id, p_name)`, `leave_household(p_household_id)`, and owner-only `remove_member(p_household_id, p_user_id)` (§11.1). On leave or removal, the leaver's active chores are unassigned (back to `open`); if they were `owner`, the longest-standing member becomes `owner`. The **last member** may leave only if the household has no chores (then it is deleted); otherwise `not_allowed` ("Deleting a household comes later"). This means no Storage object is ever orphaned by SQL, which can't delete Storage objects.
 
 ### 6. Photos
 
@@ -130,7 +130,7 @@ Everything above runs through supabase-js with the publishable key and the membe
 Ada names the files; suggested, after `20261208120000`:
 1. `20261209100000_households.sql`: `private.is_member`, `households`, `household_members`, `household_invites`, `private.invite_attempts`, RLS and grants, the household and invite RPCs.
 2. `20261209100100_chores.sql`: `chore_status`, `chores`, `chore_photos`, RLS and grants, `private.chore_for_update`, `chore_events`, the chore RPCs, `private.urgency_score`, the views `chore_board`, `household_fair_share` and `my_household` (here because `has_chores` reads `chores`).
-3. `20261209100200_chore_photos_storage.sql`: the bucket and its four storage policies (needs `chores` for the active-status check).
+3. `20261209100200_chore_photos_storage.sql`: the bucket and its two storage policies, read and upload (needs `chores` for the active-status check).
 
 Each is additive, idempotent where Postgres allows (`if not exists`, `create or replace`, `on conflict do nothing`), ends with a `raise notice`, and is followed by the `supabase/tests` run for it on the dev project. **Run all three on production before pushing the v2 front end to `main`**: auto-publish is on (D23), so a push goes live at once, and the v1 app doesn't touch the new tables, so running migrations first is harmless. The front end still shows a plain "Hearthlist is being updated" state if an RPC answers "function not found" (PostgREST `PGRST202`) or a table is missing (`42P01`).
 
@@ -144,12 +144,31 @@ Each is additive, idempotent where Postgres allows (`if not exists`, `create or 
 | Q6 month 3, 6, 12 | **Allowed.** Any `month` 1–12; `week` 1–52; `day` 1–365. | Replace the single 1–365 check with the per-unit check (§1). |
 | "Get my household" | **A view, `public.my_household`** (`security_invoker = true`, so plain RLS): `household_id`, `name`, `timezone`, `my_role`, `my_display_name`, `member_count`, `has_chores` (any chore, any status). One row, or none before the first household. Members come from `household_members`, and "who may check each Done job" is `chore_board.can_check` per row, not on the household. No RPC needed: it only reads what RLS already lets the caller see. | New view, granted select to `authenticated`, revoked from `anon`. |
 
+### 11. Reconciled with Ada's migrations (2026-12-09; `docs/api/data-job-board.md` §10)
+
+All eight accepted. Where Ada's code and this ADR differ, the items below win.
+
+1. **`remove_member(p_household_id, p_user_id)`, owner only: accepted. Needs owner acceptance** (it gives `owner` its first real power: one partner can remove the other). Rules: not for removing yourself (that is `leave_household`); the removed member's active jobs are unassigned exactly as on leave, with one `unassigned` event each; refused for a non-member target (`not_found`). Without it, a partner who moved out keeps reading the household's jobs and photos.
+2. **Invite code from `gen_random_uuid()` bytes: accepted.** Take the 50 bits only from the UUID's random positions, never the version or variant nibbles (a v4 UUID has 122 random bits).
+3. **Required arguments first; `update_chore` requires `p_category` and `p_severity`: accepted.** Callers use named arguments, so order doesn't matter to them.
+4. **Fair share is the 30-day view only: accepted** (as §3).
+5. **Two storage policies, read and upload: accepted.** "Four" in my first §9 was wrong and is now fixed.
+6. **`create_invite` open to any member; `leave_household` has no delete flag: accepted** (as §5).
+7. **`private.is_member`: accepted.**
+8. **`complete_chore` works from `needs_pro`: accepted** (`needs_pro` is active). Ways out of `needs_pro`: `assign_chore(null)` → `open`, `assign_chore(member)` → `assigned`, `claim_chore` when unassigned → `assigned`, `complete_chore`, `cancel_chore`.
+
+**Who may do what. This is the single source; it corrects Ada's reading:**
+- `update_chore` and `assign_chore`: the creator **or the current assignee**, or any member once the creator has left (§2 as written; a handoff by the assignee is part of sharing the load).
+- `cancel_chore`: the creator, or any member once the creator has left.
+- `verify_chore` and `reopen_chore`: any current member except `completed_by` (§10 Q1).
+- `claim_chore`, `mark_needs_pro`, `create_chore`, `add_chore_photo`: any member. `start_chore`: the assignee. `complete_chore`: the assignee, or any member when unassigned.
+
 ## Consequences
 
 - Easier: one rule for every write (call the RPC), so the client can't skip states, forge `completed_by` or attach a photo to another household's chore. Tests map one to one onto the transition table. No cron, no function, no new secret, no new CSP host.
 - Easier: the band is always current, because it is computed on read from "today" in the household's timezone.
 - Harder: one extra insert per transition for `chore_events` (§10 Q5); a household of one can't have its jobs checked by anyone else, so they auto-verify.
-- Harder: about seventeen `security definer` functions to review and keep consistent. Mitigated by one shared locking helper and a fixed error vocabulary. Any new chore field needs an RPC signature change, not just a column.
+- Harder: eighteen `security definer` functions to review and keep consistent. Mitigated by one shared locking helper and a fixed error vocabulary. Any new chore field needs an RPC signature change, not just a column.
 - Harder: offline, nobody can tick a job off in the garage with no signal. That is honest, and an outbox can be added later on top of the same RPCs (they are already safe to retry against a changed state: they answer `bad_state`).
 - Riskier: the v2 urgency floors are a product heuristic, not research (01 says its weights are design choices to tune). The `redeem_invite` code is the only door into a household; it gets the strictest tests. Photos are downloaded in full on the detail screen (about 150–500 KB each after resizing); fine on mobile data at v2 volumes.
 - Storage: Supabase Free storage is limited (check the current quota on the [pricing page](https://supabase.com/pricing) before G4; not re-verified for this ADR).

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Set up – Hearthlist</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F4F6F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1E33" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hearthlist">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/app/css/tokens.css">
+<link rel="stylesheet" href="/app/css/app.css">
+<link rel="stylesheet" href="/app/css/board.css">
+<script type="module" src="/app/js/pages/start.mjs"></script>
+</head>
+<body class="app-shell">
+<a class="skip-link" href="#main">Skip to content</a>
+<div data-scroll-sentinel aria-hidden="true"></div>
+<header class="navbar"><div class="brand"><img class="brand__mark" src="/app/icons/mark.svg" alt="" width="32" height="32"><span class="brand__name">Hearthlist</span></div><button type="button" class="navbar__action" data-action="logout">Log out</button></header>
+<main id="main" class="page screen">
+  <section id="v-loading" aria-busy="true"><h1 class="page__title" tabindex="-1">Let's set up your home</h1><span class="skeleton skeleton--card"></span></section>
+  <section id="v-choice" class="stack" hidden>
+    <h1 class="page__title" tabindex="-1">Let's set up your home</h1>
+    <p class="page__lede">One shared job list for the people who live there.</p>
+    <div class="choice-cards">
+      <button type="button" class="choice-card" data-action="show-create"><span class="choice-card__title">Start a household</span><span class="choice-card__text">Make a new job list. Just give it a name.</span></button>
+      <button type="button" class="choice-card" data-action="show-join"><span class="choice-card__title">Join a household</span><span class="choice-card__text">Use an invite link or code from someone you live with.</span></button>
+    </div>
+  </section>
+  <section id="v-create" class="stack" hidden>
+    <button type="button" class="navbar__action" data-action="back">Back</button>
+    <h1 class="page__title" tabindex="-1">Start a household</h1>
+    <form id="create-form" class="form" method="post" novalidate>
+      <div class="field"><label class="field__label" for="hh-name">Household name</label><div class="field__control"><input class="field__input" id="hh-name" name="household" type="text" maxlength="60" autocomplete="off" value="Our home"></div><p class="field__error" id="hh-name-error"></p></div>
+      <div class="field"><label class="field__label" for="hh-me">What should we call you?</label><span class="field__hint" id="hh-me-hint">Your first name is fine. Everyone in the household sees it.</span><div class="field__control"><input class="field__input" id="hh-me" name="nickname" type="text" maxlength="40" autocomplete="nickname" aria-describedby="hh-me-hint"></div><p class="field__error" id="hh-me-error"></p></div>
+      <p class="form-status visually-hidden" role="status" aria-live="polite"></p>
+      <div id="form-alert" role="alert"></div>
+      <button type="submit" class="btn btn--primary" data-write="setup" disabled>Create household</button>
+    </form>
+  </section>
+  <section id="v-join" class="stack" hidden>
+    <button type="button" class="navbar__action" data-action="back">Back</button>
+    <h1 class="page__title" tabindex="-1">Join a household</h1>
+    <form id="join-form" class="form" method="post" novalidate>
+      <div class="field"><label class="field__label" for="j-code">Invite link or code</label><span class="field__hint" id="j-code-hint">Paste the link, or type the code you were sent.</span><div class="field__control"><input class="field__input field__input--code" id="j-code" name="code" type="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXXX-XXXXX" aria-describedby="j-code-hint"></div><p class="field__error" id="j-code-error"></p></div>
+      <div class="field"><label class="field__label" for="j-me">What should we call you?</label><span class="field__hint" id="j-me-hint">Your first name is fine. Everyone in the household sees it.</span><div class="field__control"><input class="field__input" id="j-me" name="nickname" type="text" maxlength="40" autocomplete="nickname" aria-describedby="j-me-hint"></div><p class="field__error" id="j-me-error"></p></div>
+      <p class="sheet__note">If you started an empty household by mistake, joining replaces it.</p>
+      <div id="join-card"></div>
+      <p class="form-status visually-hidden" role="status" aria-live="polite"></p>
+      <div id="form-alert-join" role="alert"></div>
+      <button type="submit" class="btn btn--primary" data-write="setup" disabled>Join household</button>
+    </form>
+  </section>
+  <section id="v-error" hidden></section>
+</main>
+<div class="toast-region" id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -42,9 +42,9 @@ if (auth && (await requireSession(auth))) {
       let jobs, savedAt = ctx.savedAt, cached = ctx.cached;
       if (!cached) {
         try { jobs = await listBoard(sb); savedAt = Date.now(); saveCache(ctx.me, { jobs }); }
-        catch (e) { if (e.code !== "network") throw e; cached = true; }
+        catch (e) { if (e.code !== "network_error") throw e; cached = true; }
       }
-      if (cached) { jobs = readCache(ctx.me)?.jobs; if (!jobs && !S.loaded) throw Object.assign(new Error("network"), { code: "network" }); jobs ??= S.jobs; savedAt = readCache(ctx.me)?.savedAt ?? savedAt; }
+      if (cached) { jobs = readCache(ctx.me)?.jobs; if (!jobs && !S.loaded) throw Object.assign(new Error("network_error"), { code: "network_error" }); jobs ??= S.jobs; savedAt = readCache(ctx.me)?.savedAt ?? savedAt; }
       Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, jobs, savedAt });
       S.loaded = true;
       setLastUpdated(cached ? savedAt : null);
@@ -54,9 +54,9 @@ if (auth && (await requireSession(auth))) {
   function fail(err, silent) {
     const text = explain(err, { where: "load" });
     if (text == null) return; // session ended: the page is leaving
-    if (S.loaded && silent) { if (err.code === "updating") setBanner("updating", "info", UPDATING_BANNER); else toast(text); refreshWrites(); return; }
+    if (S.loaded && silent) { if (err.code === "not_deployed") setBanner("updating", "info", UPDATING_BANNER); else toast(text); refreshWrites(); return; }
     document.title = "Jobs – Hearthlist";
-    root.replaceChildren(err.code === "updating" ? updatingCard(() => load()) : err.code === "network" && !isOnline()
+    root.replaceChildren(err.code === "not_deployed" ? updatingCard(() => load()) : err.code === "network_error" && !isOnline()
       ? loadErrorCard("You're offline and nothing is saved on this phone yet. Connect and try again.", () => load())
       : loadErrorCard("Couldn't load the board. Check your connection and try again.", () => load()));
     refreshWrites();

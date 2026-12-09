@@ -1,5 +1,5 @@
 // Two-user RLS, RPC and storage tests for the v2 job board (migrations 20261209100000, 100100, 100200).
-// Runs the real migration files on PGlite (Postgres 17 in WebAssembly) with test-only stubs for auth and storage.
+// Runs the real migration files on PGlite (Postgres 17 in WebAssembly) on the shared Supabase emulation in tests/db/ (roles, worst-case default privileges, auth, storage).
 // Run: node --test supabase/tests/job-board.test.mjs
 // Every deny test sits next to its allow test. Not covered here (needs a real project or a second connection):
 // true concurrency (two taps at once), the real storage and auth schemas, PostgREST role switching.
@@ -7,7 +7,7 @@ import { describe, test, before } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { PGlite } from "@electric-sql/pglite";
+import { createDb } from "../../tests/db/harness.mjs"; // the one Supabase emulation (tests/db/supabase-emulation.sql)
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const MIGRATIONS = [
@@ -23,8 +23,7 @@ const E = "eeeeeeee-0000-4000-8000-00000000000e"; // signed in, no household
 const ALL_USERS = [A, B, C, D, E];
 
 async function freshDb() {
-  const db = new PGlite();
-  await db.exec(read("./support/supabase-stubs.sql"));
+  const db = (await createDb({ migrations: false })).pg;
   for (const m of MIGRATIONS) await db.exec(read(m));
   for (const u of ALL_USERS) await db.query("insert into auth.users (id, email) values ($1, $2)", [u, `${u}@example.test`]);
   return db;

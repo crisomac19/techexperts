@@ -91,7 +91,7 @@ export function markDone(env, job, opener) {
       if (uploaded?.photo !== photo) uploaded = { photo, path: await uploadPhoto(env.sb, { householdId: env.household.household_id, choreId: job.id, blob: photo.blob, ext: photo.ext }) };
     } catch (err) {
       setBusy(save, false); save.textContent = "Try again";
-      const text = err.code === "session" || err.code === "updating" ? explain(err) : "The photo didn't upload, so the job isn't marked done yet. Check your connection and try again.";
+      const text = err.code === "not_authenticated" || err.code === "not_deployed" ? explain(err) : "The photo didn't upload, so the job isn't marked done yet. Check your connection and try again.";
       showAlert(alert, text); return;
     }
     try { await completeJob(env.sb, job.id, uploaded.path, note.value.trim()); } catch (err) {

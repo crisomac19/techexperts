@@ -24,7 +24,7 @@ export function openInvite({ sb, household, opener, onMade }) {
       const where = err.code === "limit_reached" ? "invite" : "";
       const text = err.code === "not_allowed" || err.code === "bad_state" ? "This household is full, so it can't take anyone else yet." : explain(err, { where }) ?? "";
       const retry = h("button", { type: "button", class: "btn btn--secondary", text: "Try again" }); retry.addEventListener("click", make);
-      content.replaceChildren(h("p", { role: "alert", text: err.code === "unknown" || err.code === "network" ? "Couldn't make an invite. Check your connection and try again." : text }), err.code === "limit_reached" || err.code === "household_full" ? null : retry);
+      content.replaceChildren(h("p", { role: "alert", text: err.code === "request_failed" || err.code === "network_error" ? "Couldn't make an invite. Check your connection and try again." : text }), err.code === "limit_reached" || err.code === "household_full" ? null : retry);
       return;
     }
     const code = formatCode(inv.code), url = inviteUrl(code);
