@@ -43,8 +43,8 @@ export function openInvite({ sb, household, opener, onMade }) {
     }
     content.replaceChildren(
       h("p", { text: "Send this link, or share the code. It works for 7 days and for one person." }),
-      h("p", { class: "field__label", text: "Link" }), h("p", { class: "invite__link", text: url }),
-      h("p", { class: "field__label", text: "Code" }), h("p", { class: "invite__code", text: code }),
+      h("p", { class: "field__label", text: "Link" }), h("p", { class: "invite__link", dataset: { testid: "invite-link" }, text: url }),
+      h("p", { class: "field__label", text: "Code" }), h("p", { class: "invite__code", dataset: { testid: "invite-code" }, text: code }),
       h("div", { class: "invite__actions" }, buttons),
       h("p", { class: "invite__meta", text: "For safety, the code is only shown now. Need it again? Make a new invite." }),
       h("p", { class: "invite__meta", text: "Anyone with this link or code can join. Send it only to the person you mean." }),

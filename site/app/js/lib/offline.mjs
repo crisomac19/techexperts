@@ -14,7 +14,7 @@ function decorate() {
   if (!b) return;
   b.classList.add("banner--sticky");
   b.querySelector(".banner__meta")?.remove();
-  if (savedAt) b.querySelector(".banner__body")?.append(Object.assign(document.createElement("p"), { className: "banner__meta", textContent: `Last updated ${timeText(savedAt)}` }));
+  if (savedAt) { const m = Object.assign(document.createElement("p"), { className: "banner__meta", textContent: `Last updated ${timeText(savedAt)}` }); m.dataset.testid = "last-updated"; b.querySelector(".banner__body")?.append(m); }
 }
 
 export function watchOffline({ onChange } = {}) {

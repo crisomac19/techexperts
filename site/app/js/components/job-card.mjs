@@ -27,7 +27,7 @@ export function jobCard(job, ctx) {
     if (p.claim) actions.push(quick("claim", "Claim", job));
     else if (p.mine && p.markDone) actions.push(quick("mark-done", "Mark done", job));
   }
-  return h("li", { class: `job${job.urgency_band === "urgent" ? " job--urgent" : job.urgency_band === "soon" ? " job--soon" : ""}`, dataset: { id: job.id } },
+  return h("li", { class: `job${job.urgency_band === "urgent" ? " job--urgent" : job.urgency_band === "soon" ? " job--soon" : ""}`, dataset: { id: job.id, jobId: job.id, testid: "job-card" } },
     h("div", { class: "job__top" }, h("div", { class: "job__chips" }, bandChip(job.urgency_band), statusChip(job.status)), avatar),
     h("h3", { class: "job__title" }, link),
     h("ul", { class: "job__meta" }, metaItems),

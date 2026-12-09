@@ -64,7 +64,7 @@ if (auth && (await requireSession(auth))) {
     const nodes = [h("h2", { class: "card__title", text: hh.name })];
 
     nodes.push(h("section", { "aria-labelledby": "m-t" }, h("h2", { class: "section-title", id: "m-t", text: "Members" }),
-      h("ul", { class: "list" }, ordered(S.members, "display_name").map((m) => h("li", { class: "member" },
+      h("ul", { class: "list" }, ordered(S.members, "display_name").map((m) => h("li", { class: "member", dataset: { testid: "member-row", userId: m.user_id } },
         h("span", { class: "avatar", "aria-hidden": "true", text: initials(m.display_name) }),
         h("div", { class: "member__main" }, h("p", { class: "member__name", text: label(m) })),
         ENABLE_REMOVE_MEMBER && isOwner && m.user_id !== S.me ? h("button", { type: "button", class: "btn btn--quiet btn--compact btn--critical member__action", dataset: { action: "remove-member", id: m.user_id, write: "leave", whyHidden: "" }, "aria-label": `Remove ${m.display_name} from the household`, text: "Remove" }) : null)))));
@@ -81,7 +81,7 @@ if (auth && (await requireSession(auth))) {
     const rows = ordered(S.fair.length ? S.fair : S.members.map((m) => ({ user_id: m.user_id, display_name: m.display_name, completed_30d: 0 })), "display_name");
     const anyDone = rows.some((r) => r.completed_30d > 0);
     nodes.push(h("section", { class: "card fair", "aria-labelledby": "fs" }, h("h2", { class: "card__title", id: "fs", text: "Finished in the last 30 days" }),
-      anyDone ? h("ul", { class: "fair__list" }, rows.map((r) => h("li", { class: "fair__row" }, h("span", { class: "fair__name", text: label(r) }), h("span", { class: "fair__count", text: `${r.completed_30d} ${r.completed_30d === 1 ? "job" : "jobs"}` }))))
+      anyDone ? h("ul", { class: "fair__list" }, rows.map((r) => h("li", { class: "fair__row" }, h("span", { class: "fair__name", text: label(r) }), h("span", { class: "fair__count", dataset: { testid: "fair-share-count" }, text: `${r.completed_30d} ${r.completed_30d === 1 ? "job" : "jobs"}` }))))
         : h("p", { class: "empty__hint", text: "Nothing finished in the last 30 days yet. Finished jobs show up here." }),
       h("p", { class: "fair__note", text: "Counts jobs marked done. Jobs come in all sizes, so this isn't a score." })));
 

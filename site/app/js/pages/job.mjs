@@ -196,7 +196,7 @@ if (auth && (await requireSession(auth))) {
     return h("figure", { class: `photo ${cls}` }, h("div", { class: "photo__frame" }, inner));
   }
   function viewer(url, alt, caption, opener) {
-    const d = h("dialog", { class: "viewer", "aria-label": "Photo" }, h("button", { type: "button", class: "viewer__close", text: "Close" }), h("img", { class: "viewer__img", src: url, alt, width: 1600, height: 1200 }), h("p", { class: "viewer__caption", text: caption }));
+    const d = h("dialog", { class: "viewer", "aria-label": "Photo" }, h("button", { type: "button", class: "viewer__close", text: "Close" }), h("img", { class: "viewer__img", dataset: { testid: "photo-viewer-img" }, src: url, alt, width: 1600, height: 1200 }), h("p", { class: "viewer__caption", text: caption }));
     d.querySelector("button").addEventListener("click", () => d.close());
     d.addEventListener("close", () => { d.remove(); if (opener?.isConnected) opener.focus({ preventScroll: true }); });
     document.body.append(d); d.showModal(); d.querySelector("button").focus();

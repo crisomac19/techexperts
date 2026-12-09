@@ -6,4 +6,4 @@ const STATUS_ICON = { open: "hand-raised", assigned: "hand-raised", in_progress:
 const BAND_ICON = { urgent: "exclamation-triangle", soon: "clock" };
 
 export const statusChip = (status) => h("span", { class: "chip", dataset: { status } }, icon(STATUS_ICON[status] ?? "hand-raised"), STATUS_LABEL[status] ?? "Open");
-export const bandChip = (band) => (BAND_LABEL[band] ? h("span", { class: "chip", dataset: { band } }, icon(BAND_ICON[band]), BAND_LABEL[band]) : null);
+export const bandChip = (band) => (BAND_LABEL[band] ? h("span", { class: "chip", dataset: { band, testid: "urgency-tag" } }, icon(BAND_ICON[band]), BAND_LABEL[band]) : null);
