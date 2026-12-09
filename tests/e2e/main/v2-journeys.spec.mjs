@@ -169,9 +169,10 @@ test.describe("J2 joining with a typed code", () => {
     expect(page.url()).not.toContain("ABCDE");
     expect(JSON.stringify(await supabaseRequests())).not.toContain("ABCDE");
     await expectNoAxeViolations(page, "F4 invite landing");
-    await page.goto("/app/join/");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("This link is missing its code.");
-    await expectNoAxeViolations(page, "F4 without a code");
+    const fresh = hydrated(await (await page.context().browser().newContext({ baseURL: ORIGIN, serviceWorkers: "block" })).newPage()); // the carried code lives in this tab's sessionStorage
+    await fresh.goto("/app/join/");
+    await expect(fresh.getByRole("heading", { level: 1 })).toHaveText("This link is missing its code.");
+    await expectNoAxeViolations(fresh, "F4 without a code");
   });
 
   test("sign up from an invite link, confirm in a fresh browser context (no sessionStorage): lands on Join, typing the code by hand joins", async ({ page, browser }) => {
@@ -414,10 +415,14 @@ test.describe("J11 session and sign-in edges", () => {
     await logIn(page, sam);
     await createHousehold(page);
     await page.goto("/app/");
-    const sid = await page.evaluate(() => { const k = Object.keys(localStorage).find((x) => /auth-token/.test(x)); const t = JSON.parse(localStorage.getItem(k)); return JSON.parse(atob(t.access_token.split(".")[1])).session_id; });
+    const sid = await page.evaluate(() => { // this browser's session id; make the stored token look expired so a refresh is attempted
+      const k = Object.keys(localStorage).find((x) => /auth-token/.test(x)); const v = JSON.parse(localStorage.getItem(k)); v.expires_at = 1; localStorage.setItem(k, JSON.stringify(v));
+      return JSON.parse(atob(v.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id;
+    });
     await killSession(sid);
     await page.reload();
-    await page.waitForURL(/\/app\/login\//);
+    await expect(page.getByText("You've been logged out. Log in to pick up where you left off.")).toBeVisible();
+    await expect(page.getByLabel("Email")).toBeFocused();
   });
 
   test("a person with no household is sent to first run from the board, a job link and the household page, but Account stays open", async ({ page }) => {

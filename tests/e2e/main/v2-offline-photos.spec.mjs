@@ -21,12 +21,19 @@ async function signedInWithJob(page, title = "Fix the dripping faucet", opts = {
 }
 
 test.describe("J8 offline: look, don't change", () => {
+  // The app shell comes from the service worker offline, so this group lets it run (the config blocks it elsewhere).
+  test.use({ serviceWorkers: "allow" });
+  const controlled = async (page) => { await page.evaluate(() => navigator.serviceWorker.ready.then(() => true)); await page.reload(); await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true); };
+
   test("the cached board stays readable, every write control is aria-disabled with a reason, nothing says saved, and coming back online says so", async ({ page, context }) => {
     await signedInWithJob(page);
-    await page.goto("/app/"); // fills the cache
+    await page.goto("/app/");
     await expect(card(page, "Fix the dripping faucet")).toBeVisible();
+    await controlled(page);
     await context.setOffline(true);
+    await page.reload();
     await expect(page.getByText(OFFLINE).first()).toBeVisible();
+    await expect(page.getByText(/Last updated/)).toBeVisible();
     await expect(card(page, "Fix the dripping faucet")).toBeVisible();
     const add = page.getByRole("button", { name: "Add job" }).first();
     await expect(add).toHaveAttribute("aria-disabled", "true");
@@ -35,55 +42,57 @@ test.describe("J8 offline: look, don't change", () => {
     await expect(claim).toHaveAttribute("aria-disabled", "true");
     await expect(claim).toHaveAccessibleDescription("Back online to claim this.");
     await expectNoAxeViolations(page, "B1 offline");
-    // acting on a dimmed control does nothing and sends nothing
-    await add.click();
-    await claim.click();
+    // acting on a dimmed control does nothing (force: Playwright treats aria-disabled as not actionable, a real finger does not)
+    await add.click({ force: true });
+    await claim.click({ force: true });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("#toasts").getByText(/On your list|saved|added/i)).toHaveCount(0);
-    // the cached household page too: its three write controls are dimmed
-    await page.goto("/app/household/").catch(() => {});
+    await expect(card(page, "Fix the dripping faucet").getByText("Nobody yet")).toBeVisible();
     await context.setOffline(false);
     await expect(page.getByText("You're back online.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Add job" }).first()).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  test("offline, the household and job pages read from the cache, photos say they need a connection, and Invite and Leave are dimmed", async ({ page, context }) => {
+  test("offline, the household and job pages read from the cache; Invite, Leave and the job actions are dimmed with reasons", async ({ page, context }) => {
     await signedInWithJob(page);
     await page.goto("/app/household/");
     await expect(page.getByTestId("member-row")).toHaveCount(1);
     await openJob(page, "Fix the dripping faucet");
     const jobUrl = page.url();
-    await page.goto("/app/household/");
+    await controlled(page);
     await context.setOffline(true);
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
+    await page.goto("/app/household/").catch(() => {});
+    await page.reload();
+    await expect(page.getByTestId("member-row")).toHaveCount(1);
+    await expect(page.getByText(/Last updated/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Invite someone" }).first()).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Leave household" })).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByText(/Last updated/)).toBeVisible();
     await expectNoAxeViolations(page, "G1 offline");
-    await context.setOffline(false);
-    // job detail offline: the photo tiles explain themselves (navigate while online, then drop the connection)
-    await page.goto(jobUrl);
+    await page.goto(jobUrl).catch(() => {});
+    await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: "Fix the dripping faucet" })).toBeVisible();
-    await context.setOffline(true);
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
     await expect(page.getByRole("button", { name: "Claim" })).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Claim" })).toHaveAccessibleDescription("Back online to claim this.");
+    await expect(page.getByText("Photos need a connection.").first()).toBeVisible();
     await expectNoAxeViolations(page, "B4 offline");
+    await context.setOffline(false);
   });
 
-  test("a sheet opened and then left offline shows the one line and a disabled Save; Save sends nothing", async ({ page, context }) => {
+  test("a sheet left open when the connection drops shows the one line and a dimmed Save; Save does nothing", async ({ page, context }) => {
     await signedInWithJob(page);
     await page.goto("/app/");
     await page.getByRole("button", { name: "Add job" }).first().click();
     const s = page.getByRole("dialog", { name: "Add a job" });
     await s.getByLabel("What needs doing?").fill("Offline attempt");
     await context.setOffline(true);
-    await page.evaluate(() => window.dispatchEvent(new Event("offline")));
     await expect(s.getByText(OFFLINE)).toBeVisible();
     await expect(s.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
-    await s.getByRole("button", { name: "Save" }).click();
+    await s.getByRole("button", { name: "Save" }).click({ force: true });
     await expect(s).toBeVisible();
     await context.setOffline(false);
+    await s.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Discard job" }).click();
+    await expect(card(page, "Offline attempt")).toHaveCount(0);
   });
 });
 
@@ -102,7 +111,7 @@ test.describe("J9 photo privacy: what is stored carries no location", () => {
     expect(o.hasGps, "GPS left in the upload").toBe(false);
     expect(o.size).toBeLessThanOrEqual(3 * 1024 * 1024);
     expect(o.key).not.toMatch(/IMG_20261208|GPS_HOME/); // the picked filename is never part of the path
-    expect(o.key).toMatch(/^chore-photos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[^/]+\.(webp|jpg|jpeg)$/);
+    expect(o.key).toMatch(/^chore-photos\/household\/[0-9a-f-]{36}\/chore\/[0-9a-f-]{36}\/[^/]+\.(webp|jpg|jpeg)$/);
   });
 
   test("the after photo goes through the same path: a second stored object, also clean", async ({ page }) => {
@@ -143,7 +152,7 @@ test.describe("J10 photos are shown only through download and blob: URLs", () =>
     const img = page.getByRole("img", { name: /^Before photo for: Viewed job/ });
     await expect(img).toBeVisible();
     await expect(img).toHaveAttribute("src", /^blob:/);
-    expect(calls.some((u) => /\/storage\/v1\/object\/authenticated\//.test(u))).toBe(true);
+    expect(calls.some((u) => /\/storage\/v1\/object\/(authenticated\/)?chore-photos\//.test(u)), `no storage download seen in: ${calls.filter((u) => /storage/.test(u))}`).toBe(true);
     expect(calls.filter((u) => /\/object\/sign\/|createSignedUrl|\/object\/public\//.test(u))).toEqual([]);
     const srcs = await page.locator("img").evaluateAll((els) => els.map((e) => e.getAttribute("src")));
     expect(srcs.filter((s) => s && /^https?:/.test(s) && s.includes(new URL(MOCK.supabase).host))).toEqual([]);
