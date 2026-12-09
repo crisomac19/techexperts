@@ -6,6 +6,34 @@ Pass 2 (Juno's screens under `site/app/`) is §6: approved, provided JB-P2-1 is 
 
 Nothing in this review edits a migration or app code. All probes ran on a scratch copy of the repo.
 
+## 8. Final v2 security verdict (2026-12-09)
+
+**Security review: approved for v2 (Phase 2a, household job board): the three migrations, the data layer, the `site/app` screens (Juno's final batch at `e20fd47`, `sw.js` 2.0.1), the root `netlify.toml` changes, and Iris's `safeNext` change. No veto is open.** The JB-1 veto was lifted in §7.1a.
+
+Final pass on Juno's batch:
+- **`loginUrl(location.pathname + location.search)`** still runs through `safeNext` before encoding, and the login page applies `safeNext` again on read. Only the five signed-in app pages (board, job, household, account, start) call it, never the callback, reset or join pages, so no one-time code can reach `next`. Their queries are `?id=` and `?join=1`; the invite code stays in `sessionStorage`.
+- **Sign-out:** the new `dropBoardCache()` adds to the full `clearDeviceData`, which the auth module still runs on every `SIGNED_OUT` (`auth/index.js:17`). So the comment "the carried invite survives" holds only for the cold-start dead-session path. Either behaviour is safe.
+- **No new sinks:** T-JB-P2-4 (the static scan) and T-JB-P2-1 (the flag) pass. User text, including the reopen reason, is still rendered as text nodes. Error copy no longer includes names. Announcements and the photo-picker error are fixed strings. A focus selector is built only from a database UUID.
+- **`ENABLE_REMOVE_MEMBER = false`** (JB-P2-1 closed).
+- **Verified:** `tests/auth/browser.test.mjs`, `supabase/tests/data-layer.test.mjs` and `tests/security/v2-static.test.mjs`: 51 of 51 pass. Quinn's final full pass runs in parallel and is the record for the whole suite.
+
+| Finding | Status |
+|---|---|
+| JB-1 (high), JB-R1 (medium) | Fixed and verified (§7, §7.1a), veto lifted |
+| JB-2, JB-3, JB-P2-1 (medium) | Fixed and verified |
+| JB-4, JB-5, JB-6, JB-8, JB-9, JB-R2, JB-P2-2, F-3 | Fixed and verified (mutants caught) |
+| JB-7 | Accepted, recorded in the API note §5 |
+| JB-P2-3 (EXIF) | Test exists and passes on Chromium (`tests/e2e/main/v2-offline-photos.spec.mjs`). **Owed:** a WebKit run for the iOS JPEG fallback path |
+| JB-P2-4 (`.netlify/` in the repo) | Folder gone; `tests/local/run.mjs` refuses to start if it reappears |
+| JB-10, JB-11, JB-P2-5, JB-P2-6 | Info, noted |
+
+**Owed before or right after the production push (owner, with Quinn and Nico):**
+1. **T-JB-10 on the hosted dev project, before production:** `private` is not in the API's Exposed schemas; the photo RPCs succeed (so the definer can read `storage.objects`); a real two-account `download()` works (member allowed, non-member refused); turn `pg_graphql` off if it isn't used.
+2. **T-JB-P2-5, after the deploy:** `curl -I https://hearthlist.netlify.app/app/join/` shows exactly one `Referrer-Policy: no-referrer`.
+3. **The owner's decision on `remove_member`** (§3.3). Until then the UI flag stays `false`. If the owner drops it, Ada deletes the function (it is isolated and marked in SQL). If the owner accepts it, Theo resolves the one-direction point in ADR §11.1.
+4. A WebKit run of the EXIF test (JB-P2-3).
+5. The photo copy line (§3.6) may ship only after item 1 passes.
+
 ## 1. Verdict
 
 **Veto on `remove_member` and `leave_household` as written (JB-1, high). Status: lifted on 2026-12-09 after JB-R1 was fixed and verified (§7.1a).** A removed member gets straight back in with any invite code they saw before removal. That defeats the one reason `remove_member` exists. The fix is one statement in `private.detach_member` plus a test. Once that lands, migration 1 is approved. Nothing else blocks.

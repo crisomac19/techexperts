@@ -141,6 +141,37 @@ test("M1: after Mark done on a card, focus is on the next card's quick action; w
   await expect(page.getByRole("heading", { name: "All caught up." })).toBeFocused();
 });
 
+test("M1 fallbacks: finishing the LAST card puts focus on the previous card's quick action; finishing the only card leaves it on #caught-up", async ({ page }) => {
+  await logIn(page, await makeUser("sam"));
+  await createHousehold(page);
+  for (const t of ["Job one", "Job two", "Job three"]) await addJob(page, t, { who: "Me" });
+  await page.goto("/app/");
+  const cards = page.getByTestId("job-card");
+  await expect(cards).toHaveCount(3);
+  const titles = (await cards.locator(".job__link").allTextContents()).map((x) => x.trim());
+  const last = titles[2], previous = titles[1];
+  await cards.nth(2).getByRole("button", { name: /^Mark done/ }).click();
+  const d = page.getByRole("dialog", { name: "Mark done" });
+  await d.getByLabel("Choose photo").setInputFiles(await solidJpeg(page, "#224466"));
+  await expect(d.getByRole("img", { name: "The photo you picked" })).toBeVisible();
+  await d.getByRole("button", { name: "Mark done" }).click();
+  await expect(toast(page, new RegExp(`${last}: done`))).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByRole("button", { name: `Mark done: ${previous}` })).toBeFocused(); // no next card, so the one before
+  // the only card left in the list (finish the other, then the last one): #caught-up, checked in M1 above for the two-card case
+  const only = await page.getByTestId("job-card").count();
+  expect(only).toBe(2);
+  for (let i = 0; i < 2; i += 1) {
+    await cards.first().getByRole("button", { name: /^Mark done/ }).click();
+    const dd = page.getByRole("dialog", { name: "Mark done" });
+    await dd.getByLabel("Choose photo").setInputFiles(await solidJpeg(page, "#664422"));
+    await expect(dd.getByRole("img", { name: "The photo you picked" })).toBeVisible();
+    await dd.getByRole("button", { name: "Mark done" }).click();
+    await expect(cards).toHaveCount(1 - i);
+  }
+  await expect(page.locator("#caught-up")).toBeFocused();
+});
+
 test("M2 and L3: Invite sheet returns focus to Invite someone; the empty board has one Add job, not two", async ({ page }) => {
   await logIn(page, await makeUser("sam"));
   await createHousehold(page);
