@@ -1,6 +1,5 @@
 // Find pros nearby, v2.2: the screens (flow spec docs/design/flows/find-a-pro.md section 18, scenarios 1 to 12).
-// PENDING: Juno is building B8 (changed), B11, B12, G5 and G6. Until they exist these tests are SKIPPED, which means NOT RUN, not passed.
-// Switch them on with QA_PROS_UI=1 (or delete the gate in `pending()` once the screens ship) and fix any selector that differs.
+// The screens (B8, B11, B12, G5, G6) are built, so these always run.
 // Selectors: roles and Wren's copy (section 12 of the flow spec) first; Sable's class names (docs/design/visual/find-a-pro.md section 5) where a role cannot say it.
 // Where Wren's copy and Sable's markup differ (the "Pro" or "Saved pro" heading, the details label, the reviews link name, "A pro is saved" or "Pro saved") the regexes below accept either;
 // the open points are listed in docs/qa/v2-pros-plan.md. The server side (every error, the quotas, what Google receives) is already tested in pros-api.spec.mjs.
@@ -12,14 +11,13 @@ import { hydrated } from "../helpers/console.mjs";
 import { axe, logIn } from "../helpers/v2.mjs";
 import { household, mustRpc, GOOGLE_WORDS } from "../helpers/pros.mjs";
 
-const ON = process.env.QA_PROS_UI === "1";
-const pending = () => test.skip(!ON, "PENDING: the Find-pros screens are not built yet (QA_PROS_UI=1 to run); not run is not passed");
-test.beforeEach(async ({ page }) => { pending(); hydrated(page); await resetMocks(); });
+test.beforeEach(async ({ page }) => { hydrated(page); await resetMocks(); });
 
 const PROS = (cid) => `/app/job/pros/?id=${cid}`;
 const JOB = (cid) => `/app/job/?id=${cid}`;
 const toast = (page, t) => page.locator("#toasts").getByText(t);
-const card = (page, name) => page.locator("li.pro").filter({ hasText: name });
+// exact name: "Example Plumbing 1" must not also match "Example Plumbing 10" (FP-P2-1)
+const card = (page, name) => page.locator("li.pro").filter({ has: page.locator(".pro__name", { hasText: new RegExp(`^${name}$`) }) });
 const status = (page) => page.locator("#pros-status");
 /** A household of two with a Needs a pro job, Sam signed in on the page. */
 async function start(page, opts) { const t = await household(opts); await logIn(page, t.sam); return t; }
@@ -305,7 +303,7 @@ test.describe("8 save, change, remove (any member)", () => {
   test("Save to this job; the partner sees the Pro card with Call and Website through /api/pros/saved; History says 'saved a pro' with no name", async ({ page, browser }) => {
     const t = await start(page); await page.goto(PROS(t.cid)); await search(page, "Plumber");
     await card(page, "Example Plumbing 1").getByRole("button", { name: "Save to this job: Example Plumbing 1" }).click();
-    await expect(toast(page, "Saved Example Plumbing 1 to this job.")).toBeVisible();
+    await expect(toast(page, "Saved to this job.")).toBeVisible();
     await expect(card(page, "Example Plumbing 1").getByText("Saved to this job")).toBeVisible();
     const ctx = await browser.newContext({ serviceWorkers: "block", baseURL: new URL(page.url()).origin });
     const b = hydrated(await ctx.newPage()); await logIn(b, t.alex);
@@ -331,7 +329,7 @@ test.describe("8 save, change, remove (any member)", () => {
     await expect(page).toHaveURL(/\/app\/job\/pros\//); await search(page, "Plumber");
     await expect(card(page, "Example Plumbing 1").getByText("Saved to this job")).toBeVisible();
     await card(page, "Example Plumbing 2").getByRole("button", { name: "Save to this job: Example Plumbing 2" }).click();
-    await expect(toast(page, "Saved Example Plumbing 2 to this job, in place of the one before.")).toBeVisible();
+    await expect(toast(page, "Saved to this job, in place of the one before.")).toBeVisible();
   });
 
   test("Remove while Needs a pro: toast with Undo; Undo restores it; Undo after the job moved on fails with the plain line", async ({ page }) => {
@@ -391,11 +389,18 @@ test.describe("9 saved pro states", () => {
 });
 
 test.describe("10 no Google data on the device", () => {
+  test.use({ serviceWorkers: "allow" }); // the cache check can only fail if a service worker is in control (FP-P2-1)
   test("after a search and a saved view, localStorage, sessionStorage, IndexedDB and every cache hold no name, phone, website or rating; only a place ID may appear", async ({ page }) => {
-    const t = await start(page); await page.goto(PROS(t.cid)); await search(page, "Plumber");
+    const t = await start(page); await page.goto("/app/");
+    await page.evaluate(() => navigator.serviceWorker.ready); await page.reload();
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller), { message: "the service worker must be in control, or the cache check proves nothing" }).toBe(true);
+    await page.goto(PROS(t.cid)); await search(page, "Plumber");
     await card(page, "Example Plumbing 1").getByRole("button", { name: /^Save to this job/ }).click();
-    await expect(toast(page, /Saved Example Plumbing 1/)).toBeVisible();
-    await page.goto(JOB(t.cid)); await expect(page.locator("section.pro-card")).toContainText("Example Plumbing 1");
+    await expect(toast(page, "Saved to this job.")).toBeVisible(); // Juno's design: no business name in the toast
+    await expect(page.locator("section.pro-card")).toContainText("Example Plumbing 1");
+    expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    const cacheNames = await page.evaluate(async () => (await caches.keys()).length);
+    expect(cacheNames, "the app shell cache exists, so the scan below looks at something").toBeGreaterThan(0);
     const dump = await page.evaluate(async () => {
       const out = { local: { ...localStorage }, session: { ...sessionStorage }, idb: {}, caches: {} };
       for (const { name } of (await indexedDB.databases?.()) ?? []) {
