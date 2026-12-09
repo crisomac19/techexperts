@@ -91,7 +91,7 @@ select pg_get_constraintdef(oid) from pg_constraint where conname = 'chore_event
 select has_function_privilege('anon', 'public.pro_search_begin(uuid)', 'execute');                                                       -- false
 select has_table_privilege('authenticated', 'private.pro_lookups', 'select');                                                            -- false
 select proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
- where n.nspname = 'public' and prosecdef and not coalesce(proconfig::text like '%search_path=""%', false);                              -- no rows
+ where n.nspname = 'public' and prosecdef and not ('search_path=""' = any (coalesce(proconfig, '{}')));                                   -- no rows
 select attname from pg_attribute where attrelid = 'public.my_household'::regclass and attnum > 0 order by attnum;                         -- ends with zip
 ```
 Then the live two-user check on the dev project: user A sets the ZIP and marks a job Needs a pro; user B (same household) sees the ZIP; a third account in another household cannot read `chore_pros`.
