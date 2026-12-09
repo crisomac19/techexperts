@@ -4,7 +4,9 @@
 
 **Version:** 1.0 (draft)
 **Date:** December 5, 2026
-**Product:** Hearthlist (working name; check trademark before launch): an app that helps couples and households track and remember the work their home needs, share it fairly, and connect to a vetted handyman when they can't do it themselves.
+**Product:** Hearthlist (working name; check trademark before launch): an app that helps couples and households track and remember the work their home needs, share it fairly, and find local help when they can't do it themselves. [PLANNED: connect to vetted pros, only after Hearthlist's own checks exist.]
+
+> **Status of the pro features (2026-12-09, D31).** *Being built (v2.2):* "Find pros nearby", a search of real Google listings by trade and the household's ZIP code. Call, text or open the website yourself, then save your pick on the job. Hearthlist doesn't check these businesses, takes no booking or payment, and never calls them vetted. *Planned, not built and not decided:* a Hearthlist pro network, vetting (identity, background, license checks), quotes, upfront estimates, booking and payments. Anything below that describes those is the long-term vision, marked **[PLANNED]**. No copy may call a pro vetted, background-checked, licensed or trusted until Hearthlist's own checks exist and pass (`content-integrity`).
 
 ---
 
@@ -25,7 +27,7 @@
 ### Integrity notes for the whole document
 
 - The avatar's name, brands, books, influencers and life details are illustrative composites for copywriting, not survey data.
-- The diary entries are fiction written in the avatar's voice; the repair prices in them are story details, not quotes.
+- The diary entries are fiction written in the avatar's voice; the repair prices in them are story details, not quotes. They also picture the **planned** long-term pro network (a named handyman, reviews, estimates, booking). **[PLANNED]**: none of that exists; v2.2 only searches Google listings that Hearthlist doesn't check (see the status note under the title).
 - Statistics and prices are cited with sources and were gathered on December 5, 2026 from search results. Re-verify each before publishing.
 - Anything marked **[PLACEHOLDER]** must be replaced with real, consented data before launch.
 
@@ -37,7 +39,7 @@
 
 **Stage of Awareness:** Problem Aware
 
-Jessica knows something is wrong. Things in the house are breaking, getting forgotten, or getting put off, and it is causing fights with her partner. She does not yet know that an app could keep track of house jobs for both of them and connect them to a vetted handyman. To her, this is a "we're just bad at this" problem or a "my husband never follows through" problem, not a "we need a system" problem. Copy aimed at her should name the pain and the arguments first and hold back on product features.
+Jessica knows something is wrong. Things in the house are breaking, getting forgotten, or getting put off, and it is causing fights with her partner. She does not yet know that an app could keep track of house jobs for both of them and help them find a local pro when a job is too big. To her, this is a "we're just bad at this" problem or a "my husband never follows through" problem, not a "we need a system" problem. Copy aimed at her should name the pain and the arguments first and hold back on product features.
 
 ## A → Who Are They
 
@@ -106,7 +108,7 @@ Jessica knows something is wrong. Things in the house are breaking, getting forg
   2. A fight with her partner about who forgot what.
   3. A friend or neighbor recommending a solution.
 - **Prior purchases for this pain:** A whiteboard on the fridge, the Cozi family app (free tier), a home warranty they cancelled after year one, Thumbtack and Angi lead requests, a label maker, and a "home maintenance checklist" printable from Etsy ($6).
-- **Price tolerance for the offer:** Today's home-maintenance apps cost roughly $5 a month (HomeMap's premium tier) to $99 a year (HomeZada Premium), and some run near $22 a month (Residely 2026 comparison, HomeMap 2026 comparison, Casa's HomeZada comparison; figures accessed Dec 2026). Jessica's sweet spot is $7–$12 a month, or $59–$99 a year, after a free trial. She will pay more (about $15–$20 a month) only if the plan includes vetted handyman access or member discounts that clearly pay for themselves. She expects the household plan to cover two users at no extra cost.
+- **Price tolerance for the offer:** Today's home-maintenance apps cost roughly $5 a month (HomeMap's premium tier) to $99 a year (HomeZada Premium), and some run near $22 a month (Residely 2026 comparison, HomeMap 2026 comparison, Casa's HomeZada comparison; figures accessed Dec 2026). Jessica's sweet spot is $7–$12 a month, or $59–$99 a year, after a free trial. She will pay more (about $15–$20 a month) only if the plan includes pro help or member discounts that clearly pay for themselves. [Research finding about what she wants; pro quotes and member pricing are PLANNED, not in v2.2.] She expects the household plan to cover two users at no extra cost.
 - **Time horizon of solution:** She wants immediate relief, meaning a list that is set up in under 15 minutes this week. She expects it to prove its worth within one season, for example by catching the fall maintenance jobs.
 
 ## G → Primary Wants
@@ -200,7 +202,7 @@ He was quiet, scrolling. Then he tapped something and said, "I'll take the filte
 
 It wasn't about filters. It was the first time in months he picked up a job without me handing it to him.
 
-The faucet, the deck and the water heater we marked as "need a pro." I'll admit my stomach clenched when I saw the button to request a handyman. All I could think was Travis. $400. Broken boards against the fence. I read every word: background checked, licensed where required, reviews from actual local jobs, an upfront estimate. I'm still skeptical. I've been burned. But I requested a quote for the faucet and the water heater check, because those are small, and if this goes wrong I'd rather it go wrong on a faucet than a roof.
+The faucet, the deck and the water heater we marked as "need a pro." I'll admit my stomach clenched when I saw the button to find a pro. All I could think was Travis. $400. Broken boards against the fence. I read every word: Google listings, ratings from Google, and a plain line saying Hearthlist hasn't checked any of them. I'm still skeptical. I've been burned. But I called about the faucet and the water heater check, because those are small, and if this goes wrong I'd rather it go wrong on a faucet than a roof.
 
 It's 9:40 now. The list is still there, glowing. Two items have Ryan's initials on them. A handyman named Luis has a profile picture and 140 reviews, and he can come Saturday morning.
 
@@ -256,9 +258,9 @@ The house is quiet, and so is my head.
 
 - **Calm.** The product turns a buzzing "junk drawer in my head" into a finite, visible list. Every touchpoint should lower the user's heart rate.
 - **Partnership.** Household work is shared, visible and fair. The brand never casts one partner as the nag or the villain.
-- **Reliability.** Reminders arrive on time, pros show up, and estimates match the bill. This answers the "Travis took our $400" wound.
+- **Reliability.** Reminders arrive on time, and both phones show the same list. [PLANNED: pros who show up and estimates that match the bill, once a pro network exists.] This speaks to the "Travis took our $400" wound.
 - **Foresight.** The app catches the 14-year-old water heater before it floods the garage, replacing fear of the unknown with planned action.
-- **Trust.** Vetted, reviewed, licensed-where-required professionals and upfront estimates. No lead-spam, no surprise add-ons.
+- **Trust.** Honest about what we know. Google listings are labelled as Google's and never called vetted. Your number is never sold, so no lead-spam. [PLANNED: vetted pros and upfront estimates, only after Hearthlist's own checks and a pro network exist.]
 - **Warmth.** This is about a home, not a facility. The brand feels human, kind and free of judgment.
 - **Simplicity.** Setup takes under 15 minutes, with no jargon, no shame and no 40-field forms.
 
@@ -270,7 +272,7 @@ The house is quiet, and so is my head.
 
 ### Brand Narrative
 
-Every home has a list. Usually it lives in one tired person's head, on a fading whiteboard, or scattered across three text threads, and it grows quietly, like a slow drip under the sink. For busy middle-class couples, that invisible list becomes forgotten filters, $2,800 surprises, flaky contractors and the same Sunday-night argument about who was supposed to handle it. Hearthlist gives the list a home. It learns your house, reminds you what it needs before it breaks, lets partners claim jobs so no one has to nag, and connects you to vetted local pros with upfront estimates when a job isn't a DIY fix. We believe most "chore fights" aren't marriage problems; they're system problems. Hearthlist is the system, so the house holds you instead of you holding up the house.
+Every home has a list. Usually it lives in one tired person's head, on a fading whiteboard, or scattered across three text threads, and it grows quietly, like a slow drip under the sink. For busy middle-class couples, that invisible list becomes forgotten filters, $2,800 surprises, flaky contractors and the same Sunday-night argument about who was supposed to handle it. Hearthlist gives the list a home. It learns your house, reminds you what it needs before it breaks, lets partners claim jobs so no one has to nag, and will help you find local pros on Google when a job isn't a DIY fix. We believe most "chore fights" aren't marriage problems; they're system problems. Hearthlist is the system, so the house holds you instead of you holding up the house.
 
 ## Design System
 
@@ -370,7 +372,7 @@ On mobile, Display scales to 3rem (48px), H1 to 2.25rem (36px) and H2 to 1.875re
 
 - **Animated List:** New tasks and reminders slide gently into the job board, making the list feel alive without alarming the user.
 - **Number Ticker:** Counts up "money saved by catching it early" and "jobs completed this season" on the dashboard and landing page.
-- **Animated Beam:** On the landing page, it visually connects the "You," "Your partner" and "A vetted pro" nodes to the shared home list, illustrating the core promise.
+- **Animated Beam:** On the landing page, it visually connects the "You," "Your partner" and "A local pro" nodes to the shared home list, illustrating the core promise.
 - **Marquee:** A testimonial carousel of real household quotes ("We haven't had the Sunday-night fight in two months.").
 - **Blur Fade:** Soft entrance for sections and cards on scroll, supporting the brand's calm tone.
 - **Shimmer Button:** Reserved for the single most important call to action per screen ("Start your free trial," "Request a quote").
@@ -388,7 +390,7 @@ On mobile, Display scales to 3rem (48px), H1 to 2.25rem (36px) and H2 to 1.875re
 
 - **Shared Household Job Board.** This is the heart of the app: a task list where either partner can add, claim (shown with initials avatars), snooze or complete jobs. Each card shows its status (To Do / Claimed / Pro Needed / Done), due date, room, photos and a "DIY or call a pro?" tag. Reminders go to the person who claimed the job, so no one has to nag.
 - **Home Profile & Maintenance Timeline.** A guided setup asks for the year built, systems, appliance ages and features such as a deck, pool or fireplace. It then generates a seasonal timeline ("Fall: gutters, furnace filter, smoke detector batteries") with age-aware alerts ("Water heater: 14 years. Inspect and flush.").
-- **Pro Match & Quote Card.** A trust-forward card for requesting a vetted handyman. It shows the pro's photo, review count and rating, license and background-check badges, an upfront estimate range, availability, and before/after job photos once the work is done. This directly addresses the "Travis" fear.
+- **Pro result card (v2.2).** A card for one Google listing: name, area, Google rating and review count, a reviews link, phone and website, with Google's attribution, and a plain note that Hearthlist hasn't checked the business. No photo, badge, estimate or availability. Spec: `docs/design/flows/find-a-pro.md` §7. **Pro Match & Quote Card [PLANNED, not built]:** the long-term card for requesting a quote from a pro, with an upfront estimate range and before/after photos. It may show license or background-check badges only once Hearthlist's own checks exist and pass.
 - **Snap-to-Task Capture.** The user photographs a problem (a roof stain, a dripping faucet) to create a task instantly, with an optional "Have a pro assess" button and a photo history so they can see whether a stain is spreading.
 
 ### Micro-Interactions
@@ -397,7 +399,7 @@ On mobile, Display scales to 3rem (48px), H1 to 2.25rem (36px) and H2 to 1.875re
 - **Form Focus:** Inputs animate a 2px Hearth Teal ring over 150ms; labels float upward. Errors fade in below the field in Error red with a gentle 4px shake, which is disabled under reduced motion.
 - **Task Check-Off:** The checkbox fills with Sage Green, a checkmark draws via SVG stroke over 250ms, the title gets a soft strikethrough, and the card slides into "Done" with a short Click Spark.
 - **Claim a Job:** The claimer's initials avatar pops onto the card (scale 0.8 → 1 with a spring), and a toast confirms "Ryan's got the gutters."
-- **Loading States:** Skeleton cards shimmer in Light Gray; pro searches show a calm pulsing dot sequence with reassuring copy ("Finding vetted pros near you…").
+- **Loading States:** Skeleton cards shimmer in Light Gray; pro searches show a calm pulsing dot sequence with reassuring copy ("Finding pros near {ZIP}…").
 - **Navigation & Scrolling:** Tab changes cross-fade over 200ms; sections Blur Fade in on scroll; the sticky header gains a subtle shadow after 8px of scroll.
 
 ### Responsive Design
@@ -540,7 +542,7 @@ Hearthlist is a consumer app for couples and households who live together. It:
 
 - **Remembers the house for you.** A home profile (year built, systems, appliance ages) produces a seasonal maintenance timeline with reminders.
 - **Shares the load.** Both partners see one job board. Either can add or claim a job, and reminders go to whoever claimed it, so no one has to nag.
-- **Connects you to help.** When a job isn't DIY, the user requests a vetted local handyman or pro with an upfront estimate.
+- **Helps you find help.** When a job isn't DIY, the user searches local businesses on Google, then calls or texts them directly. [PLANNED: requesting a quote from a vetted pro with an upfront estimate.]
 
 ### 0.2 Primary audience: Problem Aware avatar ("Jessica")
 
@@ -559,9 +561,9 @@ The source template targets B2B sales software. Hearthlist is B2C, so these subs
 |---|---|
 | "Request / Schedule a Demo" | "Start Free Trial" (primary) and "See How It Works" (video) |
 | Enterprise nav item and tier | "For Pros" nav item (supply side); tier 3 becomes "Household Plus" |
-| Client logo bar | App-store rating, pro-vetting badges, press logos (only once real) |
+| Client logo bar | App-store rating, press logos (only once real). No pro-vetting badges until vetting exists and is checked. |
 | Sales ROI calculator | "What Is Forgetting Costing You?" calculator (time + repair-risk estimate) |
-| SOC 2 / ISO badges | Privacy and pro-vetting commitments; show badges only once certified |
+| SOC 2 / ISO badges | Privacy commitments; show badges only once certified. Pro-vetting badges: not until Hearthlist's own checks exist and pass. |
 | CRM integrations | Calendar, sign-in and reminder integrations |
 | B2B power words (Transform, Accelerate) | Warm, calm power words (Finally, Handled, Together, Before it breaks) |
 
@@ -609,11 +611,11 @@ The source template targets B2B sales software. Hearthlist is B2C, so these subs
     - "Stop Fighting About the Faucet. Share the List, Book the Pro." (61 chars)
     - "Every Home Has a List. Hearthlist Remembers It for Both of You." (63 chars)
   - **Subheadline** (150–200 characters):
-    - "Hearthlist reminds you what your house needs before it breaks, lets you and your partner split the jobs fairly, and connects you to vetted local pros with upfront prices." (172 chars)
+    - "Hearthlist reminds you what your house needs before it breaks, lets you and your partner split the jobs fairly, and will help you find local pros on Google when a job is bigger than a weekend fix." (about 170 characters; verify)
   - **Trust indicators** (instead of client logos), in a row of 3–5 grayscale-to-color items:
     - App Store / Google Play rating **[PLACEHOLDER: real rating only]**
-    - "Vetted pros: license-checked where required + background-checked" [confirm with vetting provider]
-    - "Upfront estimates, no lead-spam calls"
+    - "You choose who to call. Your number is never sold."
+    - "Ratings come from Google and are labelled as Google's"
     - "As featured in" press logos **[PLACEHOLDER: only real coverage]**
   - **Dual CTA:**
     - Primary: "Start Your Free Trial" (Hearth Teal fill, white text)
@@ -625,7 +627,7 @@ The source template targets B2B sales software. Hearthlist is B2C, so these subs
 - **Type:** Animated phone mockup (primary) beside a smaller tablet or desktop frame showing the Shared Household Job Board.
 - **Requirements:**
   - Show the real interface: a job board with cards such as "Bath faucet drip" (claimed by R), "Furnace filter" (claimed by J), "Water heater: 14 yrs, inspect" (Pro Needed), and "Gutters" (Done ✓).
-  - A 15–20 second loop: a task gets claimed (initials pop in), a task gets checked off (Sage Green check, small confetti), and a Pro Match card slides up ("Luis R. • ★4.9 • 140 reviews • Est. $120–$150").
+  - A 15–20 second loop: a task gets claimed (initials pop in), a task gets checked off (Sage Green check, small confetti), and a "Find pros nearby" card slides up, labelled as an illustration ("Example Plumbing • Rating and reviews from Google"), with no invented rating, review count or price.
   - Overlay chips with outcome data: "3 jobs done this week," "Next: Gutters, Nov 15," "Water heater caught early."
   - Assets at least 800×600px, exported at 2x for retina, WebP/AVIF; loop as MP4/WebM under 1.5MB with a static poster frame.
   - Under `prefers-reduced-motion`, show the static poster only.
@@ -686,13 +688,13 @@ The source template targets B2B sales software. Hearthlist is B2C, so these subs
 - **Headline:** "One Shared List That Remembers Your House, So Neither of You Has To"
 - **Solution narrative** (3 short paragraphs):
   - **Bridge:** "Most chore fights aren't about chores. They're about one person carrying an invisible list while the other doesn't know it exists. Sticky notes fade, group texts get buried, and generic to-do apps don't know your water heater is 14 years old."
-  - **Approach:** "Hearthlist starts with your home: when it was built, what's in it, how old things are. It builds a seasonal plan, puts every job on one board you both see, and lets each of you claim what you'll handle. When something needs a pro, you're one tap from a vetted local expert with an upfront estimate."
+  - **Approach:** "Hearthlist starts with your home: when it was built, what's in it, how old things are. It builds a seasonal plan, puts every job on one board you both see, and lets each of you claim what you'll handle. When something needs a pro, you'll be one tap from local businesses on Google. You pick who to call, and your partner sees who you chose."
   - **Outcome:** "The house gets taken care of before it breaks. The nagging stops. And Sunday nights go back to being Sunday nights."
 - **Visual proof:** a before/after transformation (drag-to-compare slider on desktop, a toggle on mobile):
   - **Before:** a faded fridge whiteboard ("FIX BATH FAUCET??", "call about deck" underlined twice), scattered sticky notes, a text bubble saying "Did you call anyone??"
   - **After:** the Hearthlist board with organized, claimed, dated jobs, a "This season: 80% done" ring, and a confirmed pro appointment
 - **Unique Value Proposition callout** (highlighted card with a Honey left border):
-  - "Unlike shared to-do apps, Hearthlist knows what a house needs and when. Unlike lead-gen sites, it doesn't sell your number to five contractors. It's your home's memory and a vetted pro, in one app you both share."
+  - "Unlike shared to-do apps, Hearthlist knows what a house needs and when. Unlike lead-gen sites, it doesn't sell your number to five contractors. It's your home's memory and a list of local pros to call, in one app you both share."
 
 **Technical specifications**
 
@@ -730,13 +732,12 @@ Metric Callout: "Set up in about 10 minutes" [validate with usability testing]
 ```
 
 ```
-Feature 3: Pro Match with Upfront Estimates
-Visual: Pro Match card (photo, rating, reviews, badges, estimate range, next slot)
-Description: "When it's not a DIY job, request a quote from vetted local pros:
-license-checked where required, background-checked, and reviewed by real
-neighbors. You see an estimate before anyone shows up, and your number is never
-sold to a dozen contractors."
-Metric Callout: "Estimate before the visit" [confirm the pricing model with the pro network]
+Feature 3: Find Pros Nearby
+Visual: result card for one Google listing, labelled as an illustration (name, rating and reviews from Google, phone, website; no badges, no estimate)
+Description: "When it's not a DIY job, you'll be able to search real local businesses on Google by trade and ZIP code. You see each one's Google rating, reviews, phone and website, then call or text them yourself and save the one you picked on the job, so your partner sees it too. Hearthlist doesn't check or vouch for these businesses, so ask for a quote, and ask about licensing and insurance, before any work. Your number is never sold to contractors."
+Metric Callout: "Planned: Google listings, clearly labelled"
+
+Feature 3 (long-term) [PLANNED]: Pro Match with Upfront Estimates. Quotes from vetted pros. Not built; not decided; needs the vetting and business-model decisions below.
 ```
 
 ```
@@ -871,7 +872,7 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
 
 **Stats bar (only with real data)**
 
-- 4 metrics, e.g. "[N] Households | [N] Jobs Completed | [N] Vetted Pros | [★ rating] App Rating" **[PLACEHOLDER]**
+- 4 metrics, e.g. "[N] Households | [N] Jobs Done | [★ rating] App Rating" **[PLACEHOLDER]**
 - Large Inter Bold numbers (Number Ticker on scroll) with labels and optional Heroicons
 
 **Technical specifications**
@@ -907,7 +908,7 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
 - Up to 15 active jobs
 - Basic reminders
 - Snap-to-Task (photo per job)
-- Request pro quotes (pay per job)
+- Mark jobs that need a pro. [PLANNED: request pro quotes, pay per job; not built, not decided]
 
 **Household** (highlighted, "Most Popular" badge, Border Beam)
 - Everything in Free, plus:
@@ -922,8 +923,8 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
 
 **Household Plus** (for peace of mind)
 - Everything in Household, plus:
-- Priority pro matching (faster quotes)
-- Member pricing on booked jobs [confirm with pro network]
+- Priority pro matching (faster quotes) **[PLANNED, not built; not in v2.2]**
+- Member pricing on booked jobs **[PLANNED, not built; booking doesn't exist; confirm with pro network]**
 - Up to 3 homes
 - Annual "home check-up" plan review
 - Priority chat support
@@ -958,7 +959,7 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
 
 **Requirements**
 
-- **Purpose:** Answer "Will it work with how we already live?" and "Can I trust the pros and the app with my home?"
+- **Purpose:** Answer "Will it work with how we already live?" and "Will Hearthlist be honest about who it's sending me to, and keep my home data private?"
 - **Structure:** two sub-sections side by side.
 
 **Integrations component**
@@ -974,17 +975,14 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
 
 **Trust & Privacy component**
 
-- **Headline:** "Vetted Pros. Private Home Data."
-- **Pro vetting badges** (only what is true; confirm with the vetting partner):
-  - Identity verified
-  - Background check [provider TBD]
-  - License verified where the state or trade requires it
-  - Insurance on file [confirm]
+- **Headline:** "Honest About Pros. Private Home Data."
+- **Honest-about-pros statements:** "Results come from Google" · "We don't check businesses, and we say so" · "You choose who to call"
+- **Pro vetting badges [PLANNED, not shown]:** identity, background, license and insurance checks. Show a badge only when Hearthlist's own check exists, passes, and is confirmed with the vetting partner.
 - **Privacy and security bullets:**
   - "Encrypted in transit (TLS) and at rest"
   - "Location data stripped from your photos"
   - "We never sell your contact info to contractors"
-  - "You control what pros can see"
+  - "Businesses you find never see your jobs or photos"
   - "Two-factor sign-in available"
 - **Link:** "Read Our Privacy Promise" → `/privacy`
 - **Compliance badges** (SOC 2, ISO 27001): do not display unless certified. CCPA and GDPR wording must be confirmed by counsel.
@@ -1289,8 +1287,8 @@ Container max-widths: default 1200px; wide 1400px (pricing); narrow 900px (calcu
 ### SEO Requirements
 
 - **Meta tags:**
-  - Title (50–60 characters): "Hearthlist: Shared Home Maintenance App & Vetted Handymen" (56)
-  - Description (150–160 characters): "Hearthlist reminds you what your home needs, helps couples share household jobs without nagging, and connects you to vetted local handymen with upfront prices." (~159; verify count)
+  - Title (50–60 characters): "Hearthlist: Shared Home Maintenance App for Couples" (51)
+  - Description (150–160 characters): "Hearthlist reminds you what your home needs and helps couples share household jobs without nagging. Planned: find local pros on Google when a job needs one." (about 157; verify count)
 - Open Graph and Twitter Card tags with a 1200×630 share image (job board on a phone + headline)
 - **Structured data (JSON-LD):** Organization, SoftwareApplication (with offers from `pricing.ts`; `aggregateRating` only with real ratings), FAQPage (pricing FAQ), VideoObject (demo)
 - Proper H1–H6 hierarchy, internal links to `/integrations`, `/privacy`, `/pros`, and the blog
@@ -1356,7 +1354,7 @@ Container max-widths: default 1200px; wide 1400px (pricing); narrow 900px (calcu
 - Lead with relief, not features: "No more nagging" before "assignable tasks."
 - Use specific numbers (only real ones): "Set up in about 10 minutes" (after validating).
 - Address objections preemptively: "Does my partner pay too?", "Will contractors spam me?", "Is my data sold?"
-- Use warm power words: Finally, handled, together, before it breaks, peace of mind, vetted, upfront.
+- Use warm power words: Finally, handled, together, before it breaks, peace of mind. Do not use "vetted", "verified", "trusted" or "licensed" about any business; "upfront" only for something that is real.
 - Use the avatar's language: "honey-do list," "mental load," "who do we even call?", "I'll get to it this weekend."
 - Show, don't tell: the before/after visual, household stories, the video.
 - Create honest urgency: seasonal timing ("Get ahead of fall: gutters, furnace, smoke detectors"), never fake countdowns or scarcity.
@@ -1376,7 +1374,7 @@ Container max-widths: default 1200px; wide 1400px (pricing); narrow 900px (calcu
 - "Start Your Free Trial" (not "Sign Up")
 - "See What Forgetting Costs You" (calculator)
 - "Email Me My Home Checklist" (lead magnet)
-- "Find a Vetted Pro" (in-app and the For Pros page)
+- "Find pros nearby" (in-app). The For Pros page is on hold until the owner decides on a pro network.
 
 ## Development Handoff Notes
 
@@ -1409,7 +1407,7 @@ Container max-widths: default 1200px; wide 1400px (pricing); narrow 900px (calcu
 ### Design Assets Needed
 
 - Logo (SVG; full color, inverse and mark-only)
-- Product screenshots and mockups: job board, home profile setup, timeline, Pro Match card, Snap-to-Task, task detail (light and dark, 2x)
+- Product screenshots and mockups: job board, home profile setup, timeline, Find pros nearby card (labelled as an illustration), Snap-to-Task, task detail (light and dark, 2x)
 - Hero loop video (MP4 H.264 + WebM, 15–20 seconds, under 1.5MB) + poster frame
 - Demo video (MP4 H.264, 1080p, 2–3 minutes) + WebVTT captions + thumbnail
 - Before/after illustration (fridge whiteboard vs. app)
@@ -1433,8 +1431,8 @@ Container max-widths: default 1200px; wide 1400px (pricing); narrow 900px (calcu
 ### Personalization Opportunities
 
 - **Seasonal hero:** swap the hero chip and checklist by month (fall: gutters and furnace; spring: A/C and roof check; summer: hurricane prep in Gulf states)
-- **Location:** show pro availability and city-specific stories by IP region or ZIP ("12 vetted pros near Tampa") using only real counts
-- **Traffic source:** "Fair Play" or mental-load content traffic gets the partnership headline; "find a handyman" search traffic gets the Pro Match headline
+- **Location:** show city-specific stories by ZIP using only real counts. Never a count of "vetted" pros, and no count of businesses unless it comes from a real, dated source
+- **Traffic source:** "Fair Play" or mental-load content traffic gets the partnership headline; "find a handyman" search traffic gets the Find pros nearby headline
 - **Returning visitors:** swap the primary CTA to "Pick Up Where You Left Off" and show the calculator result if saved
 
 ### Exit-Intent Strategy (desktop only; mobile uses a scroll-up trigger, at most once per session)
@@ -1471,8 +1469,8 @@ These targets are starting hypotheses, not industry-verified benchmarks. Replace
 ## Open Questions (resolve before build)
 
 1. **Pro marketplace business model:** Does Hearthlist take a booking fee, a referral fee, or a membership discount? This affects pricing copy and FAQ #3.
-2. **Vetting partner:** Which background-check and license-verification provider, and what exactly is verified?
-3. **Launch markets:** Which metro areas have enough vetted pros at launch? The page should not promise pros where none exist (show a waitlist by ZIP).
+2. **Vetting partner [PLANNED, open]:** Will Hearthlist ever vet pros? If so, which background-check and license-verification provider, and what exactly is verified? Until then nothing is called vetted.
+3. **Launch markets:** Which metro areas return enough Google listings for the main trades? The page should not promise businesses where none exist (show a waitlist by ZIP).
 4. **Trial length:** 30 days (as specified) vs. 14 days. Test.
 5. **Satisfaction guarantee terms** for Household Plus (legal review).
 6. **Final brand name** after trademark search.
