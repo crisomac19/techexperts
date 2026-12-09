@@ -614,6 +614,14 @@ export async function startSupabaseMock(opts = {}) {
     if (path === "/storage/objects" && req.method === "GET" && storage) { // what the browser really uploaded (for the "no EXIF" check)
       return sendJson(res, 200, [...storage.blobs].map(([k, v]) => ({ key: k, mime: v.mime, size: v.bytes.length, ...inspectImage(v.bytes) })));
     }
+    if (path === "/users" && req.method === "POST") { // a confirmed email+password user (the run's seed password), for specs that need a partner
+      const email = String(body.email ?? "").toLowerCase();
+      if (!email || [...users.values()].some((x) => x.email === email)) return sendJson(res, 409, { message: "email missing or already used" });
+      const id = uuid(), t = nowSec();
+      users.set(id, { id, email, email_confirmed_at: iso(t), created_at: iso(t), updated_at: iso(t), pwHash: hashPassword(password, salt), googleIdentity: false, is_anonymous: false, user_metadata: {}, banned: false });
+      profiles.set(id, { id, role: "user", created_at: iso(t) });
+      return sendJson(res, 200, { id, email });
+    }
     if (path === "/emails" && req.method === "GET") {
       const to = url.searchParams.get("to");
       return sendJson(res, 200, emails.filter((e) => !to || e.to === to.toLowerCase()));

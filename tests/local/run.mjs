@@ -29,6 +29,12 @@ const site = args.find((a) => a === "main" || a === "console");
 const flag = (f) => args.includes(f);
 if (!site) { console.error("usage: node tests/local/run.mjs main|console [--check] [--probe-context] [--keep]"); process.exit(2); }
 
+// JB-P2-4: netlify dev must never run inside the repo (it would create <repo>/.netlify). The runner works on a scratch copy; refuse to start if the folder is already here.
+if (fs.existsSync(path.join(REPO, ".netlify"))) {
+  console.error(`run.mjs: refusing to start: ${path.join(REPO, ".netlify")} exists inside the repo. Stop any netlify process using it, delete the folder (it is gitignored local state), then run again.`);
+  process.exit(2);
+}
+
 const SCRATCH = path.resolve(process.env.QA_SCRATCH ?? path.join(os.tmpdir(), "hearthlist-qa"));
 const COPY = path.join(SCRATCH, `local-${site}`);
 const LOG = path.join(SCRATCH, `netlify-${site}.log`);

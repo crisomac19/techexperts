@@ -45,6 +45,12 @@ test("T-OAUTH-1: safeNext keeps plain /app/ paths and sends everything else to /
   for (const bad of ["//evil.example", "https://evil.example", "/\\evil", "/app//evil", "/app/\\evil", "/app/%2fevil", "/app/%2Fevil", "/app/%5cevil", "/app/%00", "/app/\nx", "/app/../x", "/app/%2e%2e/x",
     "/appx/", "/other", "javascript:alert(1)", "", null, undefined, 5, "/app", "/APP/x"]) assert.equal(safeNext(bad), "/app/", String(bad));
 });
+test("safeNext: the v2 destinations pass; the sign-in screens themselves never do (a signed-in visitor would redirect to itself forever)", () => {
+  const id = "0b3c1c1e-1111-4222-8333-444455556666";
+  for (const ok of ["/app/start/", "/app/start/?join=1", "/app/join/", "/app/household/", `/app/job/?id=${id}`, "/app/account/"]) assert.equal(safeNext(ok), ok);
+  for (const bad of ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/callback/", "/app/login/?next=/app/", "/app/auth/callback/#x",
+    "/app/job/?id=//x", "/app/job/?next=https://evil.example", "/app/start/?join=1\\x"]) assert.equal(safeNext(bad), "/app/", bad);
+});
 
 // ---- config -----------------------------------------------------------------------------------------------------
 test("config: exactly { supabaseUrl, publishableKey }; refuses secret keys, legacy keys, http, extra fields", () => {

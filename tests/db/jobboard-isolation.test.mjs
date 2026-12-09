@@ -127,7 +127,8 @@ describe("hardening contracts", () => {
     // Needed by RLS or storage policies, which run as the caller: the three membership/role helpers and chore_is_active_in.
     // private.handle_new_user() is a trigger function: clients can reach it under worst-case default privileges but Postgres
     // refuses to run it outside a trigger (roles.test.mjs, T-ROLE-4); a by-name revoke is hardening only (v1 review P1-5).
-    const ALLOWED = ["private.is_member(h uuid)", "private.is_owner(h uuid)", "private.is_super_admin()", "private.chore_is_active_in(p_household uuid, p_chore uuid)", "private.handle_new_user()"];
+    const ALLOWED = ["private.is_member(h uuid)", "private.is_owner(h uuid)", "private.is_super_admin()", "private.chore_is_active_in(p_household uuid, p_chore uuid)", "private.upload_within_caps(p_name text)", "private.handle_new_user()"];
+    // upload_within_caps (JB-3) is called by the storage upload policy, which runs as the caller; it only counts objects and returns a boolean.
     const { rows } = await w.db.adminQuery(`select n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as fn
       from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')`);

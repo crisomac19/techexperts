@@ -310,6 +310,8 @@ describe("households: create, display name, leave, remove", () => {
     assert.equal((await w2.q(D, "select id from chores")).rows.length, 0);
     const row = (await w2.db.query("select status, assignee_id from chores where id = $1", [c])).rows[0];
     assert.deepEqual(row, { status: "open", assignee_id: null });
+    const ev = (await w2.db.query("select event, actor_id from chore_events where chore_id = $1", [c])).rows;
+    assert.deepEqual(ev, [{ event: "unassigned", actor_id: A }], "one 'unassigned' event, actor = the owner who removed them");
   });
 });
 
@@ -363,17 +365,61 @@ describe("invites", () => {
     }
   });
 
+  test("T-JB-8a: a code that has only expired (never revoked) is refused, and the same code works before it expires", async () => {
+    const w2 = await world();
+    const inv = await w2.rpc(C, "create_invite", { p_household_id: w2.h2 });
+    // still valid: 6 days old, one day left
+    await w2.db.query("update household_invites set created_at = now() - interval '6 days', expires_at = now() + interval '1 day' where household_id = $1", [w2.h2]);
+    assert.equal((await w2.db.query("select count(*)::int as n from household_invites where household_id = $1 and revoked_at is null and used_at is null", [w2.h2])).rows[0].n, 1);
+    await w2.db.query("update household_invites set expires_at = now() - interval '1 minute' where household_id = $1", [w2.h2]);
+    const r = (await w2.rpc(E, "redeem_invite", { p_code: inv.code, p_display_name: "Eve" })).redeem_invite;
+    assert.deepEqual(r, { ok: false, error: "invalid_code" });
+    assert.equal((await w2.db.query("select revoked_at from household_invites where household_id = $1", [w2.h2])).rows[0].revoked_at, null, "not revoked: expiry alone refused it");
+    assert.equal((await w2.db.query("select count(*)::int as n from household_members where user_id = $1", [E])).rows[0].n, 0);
+  });
+
   test("expired, revoked, reused and wrong codes are indistinguishable", async () => {
     const expired = await invite();
     await w.db.query("update household_invites set created_at = now() - interval '9 days', expires_at = now() - interval '2 days' where id = (select id from household_invites where revoked_at is null and used_at is null order by created_at desc limit 1)");
+    const answers = [JSON.stringify(await redeem(spare[2], expired.code))]; // before anything is revoked, so only expiry refuses it
     const revoked = await invite();
     await w.rpc(C, "revoke_invite", { p_household_id: w.h2 });
-    const answers = [];
-    for (const code of [expired.code, revoked.code, "ABCDE-FGHJK", "short"]) {
-      answers.push(JSON.stringify(await redeem(spare[2], code)));
+    for (const code of [revoked.code, "ABCDE-FGHJK", "short"]) {
+      answers.push(JSON.stringify(await redeem(spare[3], code)));
     }
     assert.equal(new Set(answers).size, 1, answers.join(" | "));
     assert.equal(JSON.parse(answers[0]).error, "invalid_code");
+  });
+
+  test("T-JB-4: a successful redeem does not clear the caller's earlier failures", async () => {
+    const w2 = await world();
+    const inv = await w2.rpc(C, "create_invite", { p_household_id: w2.h2 });
+    for (let i = 0; i < 4; i++) await w2.rpc(E, "redeem_invite", { p_code: "WRONG-CODE" + i, p_display_name: "Eve" });
+    const ok = (await w2.rpc(E, "redeem_invite", { p_code: inv.code, p_display_name: "Eve" })).redeem_invite;
+    assert.equal(ok.ok, true);
+    assert.equal((await w2.db.query("select count(*)::int as n from private.invite_attempts where user_id = $1", [E])).rows[0].n, 4);
+  });
+
+  test("T-JB-1: after a member LEAVES, the invite they could have seen no longer works; the others can make a new one", async () => {
+    const w2 = await world();
+    const seen = await w2.rpc(B, "create_invite", { p_household_id: w2.h1 }); // B saw (made) the live code
+    await w2.rpc(B, "leave_household", { p_household_id: w2.h1 });
+    assert.deepEqual((await w2.rpc(B, "redeem_invite", { p_code: seen.code, p_display_name: "Ben" })).redeem_invite, { ok: false, error: "invalid_code" });
+    assert.equal((await w2.db.query("select count(*)::int as n from household_members where user_id = $1", [B])).rows[0].n, 0);
+    assert.equal((await w2.db.query("select count(*)::int as n from household_invites where household_id = $1 and used_at is null and revoked_at is null", [w2.h1])).rows[0].n, 0);
+    const fresh = await w2.rpc(A, "create_invite", { p_household_id: w2.h1 });
+    assert.equal((await w2.rpc(B, "redeem_invite", { p_code: fresh.code, p_display_name: "Ben" })).redeem_invite.ok, true, "a new invite still works");
+  });
+
+  test("T-JB-1: after a member is REMOVED, the old invite no longer works; invites of another household are untouched", async () => {
+    const w2 = await world();
+    const seen = await w2.rpc(B, "create_invite", { p_household_id: w2.h1 });
+    const other = await w2.rpc(C, "create_invite", { p_household_id: w2.h2 });
+    await w2.rpc(A, "remove_member", { p_household_id: w2.h1, p_user_id: B });
+    assert.deepEqual((await w2.rpc(B, "redeem_invite", { p_code: seen.code, p_display_name: "Ben" })).redeem_invite, { ok: false, error: "invalid_code" });
+    assert.equal((await w2.q(B, "select id from chores")).rows.length, 0);
+    assert.equal((await w2.db.query("select count(*)::int as n from household_invites where household_id = $1 and used_at is null and revoked_at is null", [w2.h2])).rows[0].n, 1);
+    assert.equal((await w2.rpc(E, "redeem_invite", { p_code: other.code, p_display_name: "Eve" })).redeem_invite.ok, true);
   });
 
   test("a code typed in lower case, with spaces, O for 0 and I or L for 1, still works", async () => {
@@ -1014,6 +1060,63 @@ describe("repeat ranges and my_household", () => {
     assert.equal((await fresh.q(A, "select has_chores from my_household")).rows[0].has_chores, true);
     await rlsDenied(w.q(null, "select * from my_household"));
     assert.equal((await w.db.query("select has_table_privilege('anon', 'public.my_household', 'select') as a, has_table_privilege('authenticated', 'public.my_household', 'select') as b")).rows[0].a, false);
+  });
+});
+
+describe("review fixes JB-3, JB-6, JB-8 and the repeat 'created' event", () => {
+  test("T-JB-8b: every view in public is security_invoker (so RLS applies to the reader)", async () => {
+    const w = await world();
+    const { rows } = await w.db.query(`select c.relname, coalesce(c.reloptions @> array['security_invoker=true'], false) as inv
+      from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'v'`);
+    const names = rows.map((r) => r.relname).sort();
+    for (const v of ["chore_board", "household_fair_share", "my_household"]) assert.ok(names.includes(v), v);
+    assert.deepEqual(rows.filter((r) => !r.inv), []);
+  });
+
+  test("T-JB-3: the 13th object in one chore folder is refused; the 61st upload by one person in 24 h is refused", async () => {
+    const w = await world();
+    const c1 = (await w.chore(A)).id;
+    for (let i = 0; i < 12; i++) await w.putObject(A, w.photoPath(w.h1, c1));
+    await rlsDenied(w.putObject(A, w.photoPath(w.h1, c1))); // 13th in the folder
+    await rlsDenied(w.putObject(B, w.photoPath(w.h1, c1))); // the folder cap is per chore, whoever uploads
+    // five more chores x 12 = 60 for A in total (c1 already holds 12)
+    for (let k = 0; k < 4; k++) {
+      const c = (await w.chore(A)).id;
+      for (let i = 0; i < 12; i++) await w.putObject(A, w.photoPath(w.h1, c));
+    }
+    assert.equal((await w.db.query("select count(*)::int as n from storage.objects where owner_id = $1", [A])).rows[0].n, 60);
+    const c6 = (await w.chore(A)).id;
+    await rlsDenied(w.putObject(A, w.photoPath(w.h1, c6))); // the 61st in 24 hours
+    await w.putObject(B, w.photoPath(w.h1, c6)); // someone else's allowance is separate
+    // after a day the older uploads no longer count
+    await w.db.query("update storage.objects set created_at = now() - interval '25 hours' where owner_id = $1", [A]);
+    await w.putObject(A, w.photoPath(w.h1, c6));
+  });
+
+  test("T-JB-6: with no storage.objects.owner_id the chores migration stops instead of creating a weaker check", async () => {
+    const db = (await createDb({ migrations: false })).pg;
+    await db.exec(read(MIGRATIONS[0]));
+    await db.exec("alter table storage.objects drop column owner_id");
+    await assert.rejects(db.exec(read(MIGRATIONS[1])), (e) => /owner_id not found/.test(e.message));
+  });
+
+  test("completing a repeating job starts the next occurrence's history with a 'created' event by the completer", async () => {
+    const w = await world();
+    const c = await w.chore(A, { p_due_on: "2020-01-01", p_repeat_unit: "week", p_repeat_every: 1, p_assignee_id: B });
+    const p = w.photoPath(w.h1, c.id);
+    await w.putObject(B, p);
+    await w.rpc(B, "complete_chore", { p_id: c.id, p_photo_path: p });
+    const next = (await w.db.query("select id, assignee_id from chores where repeat_of = $1", [c.id])).rows[0];
+    const ev = (await w.db.query("select event, actor_id, assignee_id from chore_events where chore_id = $1", [next.id])).rows;
+    assert.deepEqual(ev, [{ event: "created", actor_id: B, assignee_id: B }]);
+    assert.equal((await w.db.query("select count(*)::int as n from chore_events where chore_id = $1 and event = 'created'", [c.id])).rows[0].n, 1);
+  });
+
+  test("JB-7 (accepted): create_chore with another household's chore id answers bad_input, like any id that is not yours", async () => {
+    const w = await world();
+    const theirs = (await w.rpc(C, "create_chore", { p_household_id: w.h2, p_title: "theirs" })).id;
+    await denied(w.rpc(A, "create_chore", { p_household_id: w.h1, p_title: "x", p_id: theirs }), "bad_input");
+    assert.equal((await w.db.query("select count(*)::int as n from chores where id = $1", [theirs])).rows[0].n, 1);
   });
 });
 

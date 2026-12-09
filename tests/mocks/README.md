@@ -33,3 +33,7 @@ Contents API served read-only from the repo root (never `.git`, `node_modules`, 
 ## Runner
 
 `node tests/local/run.mjs main|console [--check] [--probe-context] [--keep]`, see `tests/local/README.md`.
+
+## Storage mock: stricter than hosted Storage (JB-P2-2)
+
+The Storage layer (`storage-pglite.mjs`) sniffs the uploaded bytes and refuses a body whose real format does not match the declared content type (for example HTML bytes declared as `image/jpeg` gets 415). Hosted Supabase Storage checks only the declared content type against `allowed_mime_types` and does not sniff, so on the hosted service a member using a raw client can store any bytes under `image/jpeg`. A green upload test here therefore proves nothing about hosted content sniffing. The defence in the app is on the read side (the data layer must accept only `image/webp` or `image/jpeg` blobs, T-JB-P2-2) and photos are only ever shown through `blob:` URLs in `<img>`.

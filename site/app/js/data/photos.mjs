@@ -70,6 +70,8 @@ export async function downloadPhoto(supabase, path) {
   try {
     const { data, error } = await supabase.storage.from(BUCKET).download(path);
     if (error) throw toDataError(error);
+    // JB-P2-2: hosted Storage does not sniff content, so refuse anything that is not what we uploaded (webp or jpeg).
+    if (!data || !EXT[data.type]) throw new DataError("bad_input");
     return data;
   } catch (e) {
     throw toDataError(e);

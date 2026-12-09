@@ -2,7 +2,7 @@
 
 Reviewer: security-expert (Vera). Date: 2026-12-09. Scope: Ada's three migrations and two test files, Nico's `netlify.toml` changes, Wren's join design and the photo-privacy copy line. Read against `docs/adr/0005-v2-job-board.md` (including §10 and §11, which landed in commit `dd176f0` during this review), `docs/api/data-job-board.md` and the v2 brief. Precedence: owner decisions (`docs/decisions.md`), then `docs/security/auth-and-console-review.md`, then this file.
 
-Not in scope here: Juno's screens under `site/app/` (pass 2, once he's done). I only read `join-carry.js`, `join/index.html` and the redeem path in `start.mjs`, enough to rule on Wren's design.
+Pass 2 (Juno's screens under `site/app/`) is §6: approved, provided JB-P2-1 is fixed before the push. I only read `join-carry.js`, `join/index.html` and the redeem path in `start.mjs`, enough to rule on Wren's design.
 
 Nothing in this review edits a migration or app code. All probes ran on a scratch copy of the repo.
 
@@ -99,3 +99,65 @@ It is true of the policies as written. Storage read and `chore_photos` rows requ
 | T-JB-5: two concurrent `create_invite` calls leave one live invite; a join into a household that is being auto-deleted doesn't lose the joiner | Quinn (`concurrency.test.mjs`) |
 | T-JB-8: the expired code is refused on expiry alone; every `public` view is `security_invoker` | Ada |
 | T-JB-10: hosted dev project: two-account `download()`, `private` not exposed, photo RPCs succeed (the definer can read `storage.objects`) | owner with Quinn |
+
+## 6. Pass 2: Juno's screens (`site/app/`), 2026-12-09
+
+Scope: the v2 screens, components, `lib/`, the data layer as the screens use it, `sw.js` and `join-carry.js`, on the working tree at `f42414f`. The JB-1 veto (§1) stands until I re-review Ada's fix on her handback. The current tree already answers `invalid_code` to the rejoin (§6.3), so her fix appears to be in progress.
+
+### 6.1 Verdict
+
+**Security review: approved for the v2 screens, on one condition: JB-P2-1 is fixed before the push to `main`.** No XSS sink, no signed URL, no inline code, and the invite code stays out of every server-visible place. Juno's eight claims check out except one: the Remove control is behind its flag, but **the flag is on**.
+
+| Juno's claim | Result | Evidence |
+|---|---|---|
+| Photos only through `download()` and `blob:`; no signed URLs; no `<img>` pointing at Supabase | **Holds** | No `createSignedUrl` or `getPublicUrl` anywhere in `site/app`. Every `<img src>` is a `blob:` URL (`job.mjs:184,199`, `photo-picker.mjs:34`) or a constant. `downloadPhoto` refuses any path not matching the photo shape |
+| `join-carry.js` strips `#code` before any module | **Holds** | It's a plain blocking `<script src>`, listed before the module in `join/index.html`, and calls `history.replaceState` at once |
+| Code only in `sessionStorage` `hl.carry.invite`, cleared on sign-out | **Holds** | Cleared by `clearDeviceData` (`core/session.mjs:15`). That runs on our own sign-out and also on every `SIGNED_OUT` event (`auth/index.js:17`: other tabs, a dead session). Also cleared after a successful redeem and on `invalid_code` (`start.mjs:104,112`) |
+| Redeem never auto-submits | **Holds** | Only the form's `submit` handler calls `redeemInvite` (`start.mjs:87`). A prefilled code only moves focus |
+| Board cache `hl.data.board.v1`, cleared on sign-out | **Holds** | `board-cache.mjs:3`. The value carries the user id and is ignored for anyone else. `dropHousehold` empties it when `my_household` returns no row (left or removed). No photos, paths are only the photo rows' names |
+| Remove behind `ENABLE_REMOVE_MEMBER` | **Does not hold as intended:** `household.mjs:23` is `true` | JB-P2-1 |
+| No inline style or script | **Holds** | No `<script>` without `src`, no `style=`, no `<style>`, no `on*=` attribute in any `site/app` HTML. No `.style` or `cssText` writes in JS. The served CSP is exactly `default-src 'self'; script-src 'self'`… with `img-src 'self' data: blob:` (checked on the running local site) |
+| `sw.js` VERSION 2.0.0; `/app/join/` never cached | **Holds** | `sw.js:5`. `/app/join/` is in `NEVER_CACHE` (network, offline page as fallback). Every other origin, Supabase included, and every non-GET request is passed through untouched |
+
+### 6.2 XSS and output
+
+- `core/dom.mjs` `h()` writes text only with `textContent`, and children are appended as nodes, so strings become text nodes. Any other key goes to `setAttribute`. The repo has **no** `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval` or `new Function` outside the vendored bundle.
+- User text (titles, rooms, notes, names, reopen reasons, completion notes) reaches the page as text nodes or as `alt` and `aria-label` values. Attribute values can't execute. The only data-built `href` is `/app/job/?id=${encodeURIComponent(job.id)}` (`job-card.mjs:20`). No `src`, `href` or `on*` attribute takes free text.
+- Error copy is fixed text mapped from codes. Server messages are never shown.
+
+### 6.3 What I ran
+
+- **e2e through the shipping client** (`/tmp/claude-0/s/351589212989/scratchpad/vera-e2e.mjs`): the vendored supabase-js 2.120.0 and `site/app/js/data`, against my own instance of Quinn's SQL-backed mock (real migrations on PGlite).
+  - An XSS title is stored verbatim; rendering is the client's job, covered in §6.2.
+  - A member downloads the photo as `image/jpeg`.
+  - The outsider is refused on every path: download → `not_found`, signed URL refused, folder list empty, upload into the folder → `not_allowed`, `chore_board` and invites → zero rows.
+  - `code_hash` → 42501.
+  - A `text/html` upload → 415. Upsert over a partner's photo is refused, and a delete deletes nothing.
+  - Remove, then redeem the old code → `invalid_code`.
+- **`node tests/local/run.mjs main`** didn't start: another agent's run held port 8888, and I didn't stop it. I probed that running instance read-only instead. `/app/`, `/app/job/`, `/app/household/`, `/app/start/` and `/app/join/` all carry the expected CSP. `/app/join/` gets `Referrer-Policy: no-referrer` **alone**: netlify dev replaces the `/*` value rather than merging it. Production is still to be confirmed with `curl -I` after the deploy. `/api/public-config` returns only the URL and an `sb_publishable_` key.
+- My runs created nothing in `.netlify/`: modification time and contents are unchanged (JB-P2-4 is about the folder that was already there).
+
+### 6.4 Findings (pass 2)
+
+| ID | Severity | Where | Exploit or risk | Fix | Owner |
+|---|---|---|---|---|---|
+| JB-P2-1 | **medium** | `site/app/js/pages/household.mjs:23` | `ENABLE_REMOVE_MEMBER = true`, so the Remove button ships to every owner. The owner hasn't accepted `remove_member` yet (§3.3), and the orchestrator recommends dropping it for v2. A UI flag isn't a control anyway: while the RPC exists in SQL, any owner can call it from the console. | Set it to `false` now. If the owner drops the feature, Ada removes `public.remove_member` in the migration (or a forward one) and Juno deletes the button code. If the owner accepts it, JB-1's fix and the §3.3 one-direction point must land first. | Juno (flag); Ada (SQL, depending on the decision); owner decides |
+| JB-P2-2 | low | `site/app/js/data/photos.mjs` `downloadPhoto`; `tests/mocks/storage-pglite.mjs` | The client trusts the downloaded blob's type. Hosted Storage checks only the **declared** content type against `allowed_mime_types`; it doesn't sniff. So a member using a raw client can store any bytes as `image/jpeg`. Shown in `<img>`, that is harmless (no script runs in an image). The mock does sniff, and refused HTML bytes declared `image/jpeg`, so it is stricter than production. | Defence in depth: `downloadPhoto` returns `new Blob([data], { type })` only when `data.type` is `image/webp` or `image/jpeg`, and refuses otherwise. Never open a photo object URL as a top-level page (today nothing does). Quinn: note in the mock's README that its sniffing is stricter than Supabase. | Ada (data layer); Quinn (mock note) |
+| JB-P2-3 | low | `site/app/js/lib/photo.mjs` | EXIF stripping is correct by construction. Only `photo.blob`, re-encoded from canvas pixels, is uploaded (`job-form.mjs:120,137`, `job-actions.mjs:91`, `job.mjs:218`), and the picker preview uses the processed blob too. The size caps hold: 1600 px long edge, 3 MB or less, refused otherwise. But **no test proves stripping in a real browser**. Separately, decoding an enormous image (a decompression bomb) can crash the tab before scaling; that only hurts the person who picked it. | Playwright on the phone profiles: pick a JPEG fixture with GPS and Exif, then assert with the mock's `inspectImage` that the stored object has no Exif, XMP or GPS. Do it once for the WebP path (Chromium) and once for the JPEG fallback (WebKit). Optionally refuse input files over 30 MB before decoding. | Quinn (test); Juno (optional cap) |
+| JB-P2-4 | info | repo root `.netlify/` | A `.netlify/` folder from 2026-12-08 sits in the repo root. It's gitignored and holds a local `db/` data directory; the secret-pattern grep found nothing. That breaks the brief's rule ("don't create `.netlify/` inside the repo"), and a future `git add -f` or a non-git copy would carry it. | Delete it (the owner, or the agent that made it). Have `tests/local/run.mjs` refuse to start if `<repo>/.netlify` exists. | Quinn |
+| JB-P2-5 | info | `site/app/js/lib/context.mjs`, ADR 0005 §7 | A removed member's device keeps the cached board until it next loads the household online (then `dropHousehold`) or signs out. That is accepted (ADR §7). It means "lose access" is immediate on the server, not on a phone that stays offline. | None for v2; worth one line in the Privacy Policy's device-storage paragraph. | Wren / owner (copy) |
+| JB-P2-6 | info | root `netlify.toml` `Permissions-Policy: camera=()` on `/app/*` | It doesn't affect `<input type=file capture>`, which opens the system camera. If the app ever uses `getUserMedia`, the header has to become `camera=(self)`, with my review. | None now. | Nico |
+
+### 6.5 Photo-privacy copy line
+
+The line isn't in the build yet (no match in `site/app`). That is correct while §3.6's conditions are open. Add it only after JB-1 is re-approved and T-JB-10 has passed.
+
+### 6.6 Tests requested (pass 2)
+
+| Test | Who |
+|---|---|
+| T-JB-P2-1: a static check that `ENABLE_REMOVE_MEMBER` is `false` until the owner decides (or the code is gone) | Quinn |
+| T-JB-P2-2: `downloadPhoto` refuses a blob whose type isn't `image/webp` or `image/jpeg` | Ada |
+| T-JB-P2-3: Playwright GPS-tagged JPEG → stored object has no Exif, XMP or GPS (Chromium and WebKit) | Quinn |
+| T-JB-P2-4: a static scan of `site/app/**`: no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `createSignedUrl`, `getPublicUrl`, inline `<script>`, `style=` or `on*=`, outside `vendor/` | Quinn |
+| T-JB-P2-5: after deploy, `curl -I https://hearthlist.netlify.app/app/join/` shows exactly one `Referrer-Policy: no-referrer` | owner (with Nico) |

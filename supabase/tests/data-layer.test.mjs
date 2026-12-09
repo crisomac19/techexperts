@@ -183,6 +183,21 @@ describe("photos", () => {
     const c = fakeClient({ storage: { uploadError: { message: "new row violates row-level security policy", statusCode: "403" } } });
     await assert.rejects(data.uploadChorePhoto(c, { householdId: U1, choreId: U2, blob: blob("image/webp") }), (e) => e.code === "not_allowed");
   });
+  test("T-JB-P2-2: downloadPhoto refuses any blob that is not image/webp or image/jpeg", async () => {
+    const p = data.buildPhotoPath(U1, U2, "image/webp", U3);
+    const withType = (type) => {
+      const c = fakeClient();
+      c.storage.from = () => ({ download: async () => ({ data: new Blob(["x"], { type }), error: null }) });
+      return c;
+    };
+    for (const ok of ["image/webp", "image/jpeg"]) assert.equal((await data.downloadPhoto(withType(ok), p)).type, ok);
+    for (const bad of ["text/html", "image/svg+xml", "image/png", "application/octet-stream", ""]) {
+      await assert.rejects(data.downloadPhoto(withType(bad), p), (e) => e.code === "bad_input", bad);
+    }
+    const c = fakeClient();
+    c.storage.from = () => ({ download: async () => ({ data: null, error: null }) });
+    await assert.rejects(data.downloadPhoto(c, p), (e) => e.code === "bad_input");
+  });
   test("the loader downloads once per path, hands out object URLs and revokes them all", async () => {
     const made = []; const revoked = [];
     const url = { createObjectURL: () => (made.push(1), `blob:${made.length}`), revokeObjectURL: (u) => revoked.push(u) };
