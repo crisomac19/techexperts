@@ -33,7 +33,7 @@ test.describe("J8 offline: look, don't change", () => {
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText(OFFLINE).first()).toBeVisible();
-    await expect(page.getByText(/Last updated/)).toBeVisible();
+    await expect(page.getByTestId("last-updated").first()).toBeVisible();
     await expect(card(page, "Fix the dripping faucet")).toBeVisible();
     const add = page.getByRole("button", { name: "Add job" }).first();
     await expect(add).toHaveAttribute("aria-disabled", "true");
@@ -64,7 +64,7 @@ test.describe("J8 offline: look, don't change", () => {
     await page.goto("/app/household/").catch(() => {});
     await page.reload();
     await expect(page.getByTestId("member-row")).toHaveCount(1);
-    await expect(page.getByText(/Last updated/)).toBeVisible();
+    await expect(page.getByTestId("last-updated").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Invite someone" }).first()).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByRole("button", { name: "Leave household" })).toHaveAttribute("aria-disabled", "true");
     await expectNoAxeViolations(page, "G1 offline");

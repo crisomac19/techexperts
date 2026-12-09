@@ -8,7 +8,7 @@ Nothing in this review edits a migration or app code. All probes ran on a scratc
 
 ## 1. Verdict
 
-**Veto on `remove_member` and `leave_household` as written (JB-1, high). Status after the re-review (§7): JB-1 is fixed for the plain sequence; the veto stays until JB-R1 (the same outcome via a race) is fixed.** A removed member gets straight back in with any invite code they saw before removal. That defeats the one reason `remove_member` exists. The fix is one statement in `private.detach_member` plus a test. Once that lands, migration 1 is approved. Nothing else blocks.
+**Veto on `remove_member` and `leave_household` as written (JB-1, high). Status: lifted on 2026-12-09 after JB-R1 was fixed and verified (§7.1a).** A removed member gets straight back in with any invite code they saw before removal. That defeats the one reason `remove_member` exists. The fix is one statement in `private.detach_member` plus a test. Once that lands, migration 1 is approved. Nothing else blocks.
 
 | Piece | Owner | Result |
 |---|---|---|
@@ -187,6 +187,16 @@ Everything else in the batch: **Security review: approved.**
 | Repeat occurrence logs `created` | **Approved** (no free text; the actor is the completer) |
 | JB-P2-2 `downloadPhoto` type check | **Approved.** Mutant caught (T-JB-P2-2) |
 | Iris: `safeNext` refuses the five auth screens | **Security review: approved** (§7.3). Iris can mark auth done for this change |
+
+### 7.1a JB-R1 sign-off (2026-12-09): veto lifted
+
+**Security review: approved for JB-R1. The JB-1 veto on `remove_member` and `leave_household` is lifted.**
+
+- **Diff** (working tree on top of `5b2fbe8`, `20261209100000_households.sql`): `private.detach_member` locks the household row as its first statement, and `create_invite` calls `private.is_member` again right after its household lock. Lock order stays households first, then invites. Under READ COMMITTED each plpgsql statement takes a fresh snapshot, so the re-check sees a committed leave or removal.
+- **Quinn's `tests/db/concurrency.test.mjs` on real Postgres:** 7 of 7 pass, none skipped (JB-R1a, JB-R1b, JB-R2 included).
+- **My race probe** (`/tmp/claude-0/s/351589212989/scratchpad/race/race.test.mjs`): removal during B's `create_invite` leaves no live invite, and B's code gives `invalid_code`. B's `create_invite` during B's own leave gives `not_found`. Both exploits are closed.
+- **Mutants, run against the concurrency file through `MIGRATIONS_DIR`:** dropping the `detach_member` lock fails JB-R1a; dropping the re-check fails JB-R1b. Each half of the fix has its own test.
+- **Still open, not security blockers:** the owner's decision on `remove_member` (§3.3), JB-P2-1 (the flag, the only red test), and the hosted checks T-JB-10 and T-JB-P2-5.
 
 ### 7.2 The caps helper and its grant
 
