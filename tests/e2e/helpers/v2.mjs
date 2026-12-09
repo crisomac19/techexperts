@@ -27,8 +27,8 @@ export async function logIn(page, user, next) {
 export async function createHousehold(page, { name = "Our home", me = "Sam" } = {}) {
   await expect(page).toHaveURL(/\/app\/start\//);
   await page.getByRole("button", { name: /Start a household/ }).click();
-  await page.getByLabel("Household name").fill(name);
-  await page.getByLabel("What should we call you?").fill(me);
+  await page.getByRole("textbox", { name: "Household name" }).fill(name);
+  await page.getByRole("textbox", { name: "What should we call you?" }).fill(me);
   const go = page.getByRole("button", { name: "Create household" });
   await expect(go).toBeEnabled();
   await go.click();
@@ -51,8 +51,8 @@ export async function makeInvite(page) {
 export async function joinWithCode(page, code, me = "Alex") {
   await page.goto("/app/start/");
   await page.getByRole("button", { name: /Join a household/ }).click();
-  await page.getByLabel("Invite link or code").fill(code);
-  await page.getByLabel("What should we call you?").fill(me);
+  await page.getByRole("textbox", { name: "Invite link or code" }).fill(code);
+  await page.getByRole("textbox", { name: "What should we call you?" }).fill(me);
   const go = page.getByRole("button", { name: "Join household" });
   await expect(go).toBeEnabled();
   await go.click();
@@ -64,7 +64,7 @@ export const card = (page, title) => board(page).filter({ hasText: title });
 /** B2: add a job with just a title (and optionally a photo file path or buffer, and who has it). */
 export async function addJob(page, title, { photo, who } = {}) {
   await page.goto("/app/");
-  await page.getByRole("button", { name: "Add job" }).click();
+  await page.getByRole("button", { name: "Add job" }).first().click();
   const sheet = page.getByRole("dialog", { name: "Add a job" });
   await sheet.getByLabel("What needs doing?").fill(title);
   if (who) await sheet.getByRole("radio", { name: who }).check();

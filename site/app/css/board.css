@@ -4,6 +4,9 @@
    CSP note: the main site allows no inline style attributes. Nothing here needs one (bars use <progress>, sizes are classes). */
 
 /* ------------------------------------------------------------------ small shared pieces */
+/* Wide screens: the bar's fill still spans the window, but its items line up with the page column (brand and Back sit over the content edge, not the window edge). */
+.navbar { padding-left: max(var(--space-3), var(--safe-left), calc((100% - var(--measure-page)) / 2 + var(--space-3))); padding-right: max(var(--space-3), var(--safe-right), calc((100% - var(--measure-page)) / 2 + var(--space-3))); }
+
 .btn--compact { width: auto; min-height: var(--target); padding: 0 var(--space-3); font-size: var(--text-small); }   /* 44 px, for actions inside cards, rows and banners */
 .btn--critical { color: var(--color-error); }                                                                      /* quiet red text button: Remove, Cancel job */
 
@@ -171,6 +174,7 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 .banner--offline { box-shadow: inset 4px 0 0 var(--banner-accent), inset 0 0 0 1px var(--color-border); }
 .banner--sticky { position: sticky; top: calc(var(--navbar-h) + var(--safe-top)); z-index: 15; }
 .banner--sticky.banner--offline { box-shadow: inset 4px 0 0 var(--banner-accent), inset 0 0 0 1px var(--color-border), var(--shadow-1); }
+.banner:not([class*="banner--"]) { box-shadow: inset 4px 0 0 var(--banner-accent, var(--color-text-muted)), inset 0 0 0 1px var(--color-border); }   /* plain notice (Reopened note): the sunken fill vanishes on a dark page, so it gets the same hairline as the offline banner */
 .banner__meta { margin-top: var(--space-1); color: var(--color-text-muted); }   /* "Last updated 9:41 p.m." */
 
 /* ------------------------------------------------------------------ offline: writes are off (ADR 0005) */
@@ -182,12 +186,8 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 }
 .btn--quiet[aria-disabled="true"][data-offline], .btn--quiet[aria-disabled="true"][data-updating] { background: transparent; box-shadow: none; border-color: transparent; }
 .list__row--action[aria-disabled="true"] { color: var(--color-text-muted); cursor: not-allowed; }
-.btn__why. */
-.btn[aria-disabled="true"][data-offline], .btn--primary[aria-disabled="true"][data-offline] {
-  background: var(--color-surface-sunken); color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-field-border); border-style: dashed; cursor: not-allowed;
-}
 .btn__why { display: block; width: 100%; margin-top: var(--space-1); color: var(--color-text-muted); font-size: var(--text-small); font-weight: 400; line-height: var(--lh-small); text-align: center; }   /* "Back online to add jobs." */
-.fab[aria-disabled="true"] { background: var(--glass-opaque); color: var(--color-text); box-shadow: inset 0 0 0 2px var(--color-field-border), var(--shadow-1); -webkit-backdrop-filter: none; backdrop-filter: none; cursor: not-allowed; }
+.fab[aria-disabled="true"] { background: var(--glass-opaque); color: var(--color-text-muted); border: 2px dashed var(--color-field-border); box-shadow: var(--shadow-1); -webkit-backdrop-filter: none; backdrop-filter: none; cursor: not-allowed; transform: none; }   /* same dashed edge as every dimmed button */
 /* "Being updated": a backend function is missing. Calm info banner, no alarm; actions stay disabled-offline style. */
 .banner--updating { background: var(--color-info-bg); --banner-accent: var(--color-info); }
 
@@ -216,6 +216,7 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
   .sheet__bar .btn { width: 100%; }
 }
 .sheet__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.sheet__form .suggest-list { justify-content: flex-start; }   /* fill-in chips sit under their field, leading edge */
 .sheet__note { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
 
 /* Form bits the sheets need */
@@ -249,7 +250,8 @@ textarea.field__input { min-height: 6rem; padding: var(--space-2) var(--space-3)
 .history time { color: var(--color-text-muted); font-size: var(--text-small); }
 
 /* Household (G1) */
-.list__row--critical { color: var(--color-error); font-weight: 500; }   /* Leave household: plain row, error text plus icon */
+.list__row--critical { justify-content: flex-start; color: var(--color-error); font-weight: 500; }   /* icon and words together on the leading side */
+.stack > * + .list { margin-top: var(--space-3); }   /* .list resets its margin; a list directly in a stack (Leave household) still gets the stack gap */   /* Leave household: plain row, error text plus icon */
 .list__row--action .icon:first-child { color: currentColor; }
 .invite__link { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-field); background: var(--color-surface-sunken); color: var(--color-text); font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 
@@ -262,6 +264,7 @@ textarea.field__input { min-height: 6rem; padding: var(--space-2) var(--space-3)
 .choice-card:active { background: var(--color-surface-sunken); }
 .updating { display: grid; justify-items: center; gap: var(--space-3); text-align: center; padding: var(--space-4) min(var(--space-3), 4vw); }   /* U1 "Hearthlist is being updated": .status-icon + h2 + text + Try again + details */
 .updating .btn { max-width: min(22rem, 100%); }
+.updating summary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target); min-width: var(--target); padding: 0 var(--space-3); }   /* "Details" is a 44 px target */
 
 /* Alert (HIG Alerts): centred modal for a confirm or for information only. Replaces the bottom sheet for B9 and G3.
    <dialog class="alert" aria-labelledby aria-describedby>: .alert__title, .alert__body, .alert__actions. Information only: one .btn--secondary "Got it". */

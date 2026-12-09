@@ -77,13 +77,14 @@ function hashPassword(pw, salt) {
  */
 export async function startSupabaseMock(opts = {}) {
   const accessTokenTtl = opts.accessTokenTtl ?? 3600;
-  const siteUrl = opts.siteUrl ?? "http://localhost:8888";
+  const SITE = `http://localhost:${8888 + (Number.parseInt(process.env.QA_PORT_OFFSET ?? "0", 10) || 0)}`;
+  const siteUrl = opts.siteUrl ?? SITE;
   const strictAal = opts.strictAalOnPasswordChange ?? true;
   const redirectAllowList = new Set(
     opts.redirectAllowList ?? [
-      "http://localhost:8888/app/auth/callback/",
-      "http://localhost:8888/app/reset/",
-      "http://localhost:8888/reset/",
+      `${SITE}/app/auth/callback/`,
+      `${SITE}/app/reset/`,
+      `${SITE}/reset/`,
     ],
   );
   const password = opts.password ?? process.env.MOCK_SEED_PASSWORD ?? `hl-${crypto.randomBytes(12).toString("base64url")}`;

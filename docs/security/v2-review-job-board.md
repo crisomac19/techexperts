@@ -8,7 +8,7 @@ Nothing in this review edits a migration or app code. All probes ran on a scratc
 
 ## 1. Verdict
 
-**Veto on `remove_member` and `leave_household` as written (JB-1, high).** A removed member gets straight back in with any invite code they saw before removal. That defeats the one reason `remove_member` exists. The fix is one statement in `private.detach_member` plus a test. Once that lands, migration 1 is approved. Nothing else blocks.
+**Veto on `remove_member` and `leave_household` as written (JB-1, high). Status after the re-review (§7): JB-1 is fixed for the plain sequence; the veto stays until JB-R1 (the same outcome via a race) is fixed.** A removed member gets straight back in with any invite code they saw before removal. That defeats the one reason `remove_member` exists. The fix is one statement in `private.detach_member` plus a test. Once that lands, migration 1 is approved. Nothing else blocks.
 
 | Piece | Owner | Result |
 |---|---|---|
@@ -161,3 +161,54 @@ The line isn't in the build yet (no match in `site/app`). That is correct while 
 | T-JB-P2-3: Playwright GPS-tagged JPEG → stored object has no Exif, XMP or GPS (Chromium and WebKit) | Quinn |
 | T-JB-P2-4: a static scan of `site/app/**`: no `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `createSignedUrl`, `getPublicUrl`, inline `<script>`, `style=` or `on*=`, outside `vendor/` | Quinn |
 | T-JB-P2-5: after deploy, `curl -I https://hearthlist.netlify.app/app/join/` shows exactly one `Referrer-Policy: no-referrer` | owner (with Nico) |
+
+## 7. Re-review of Ada's fix batch and Iris's `safeNext` change, 2026-12-09
+
+Scope: the diffs from `f42414f` to `44f7ebd` in the three migrations, `site/app/js/data/photos.mjs`, `site/app/js/auth/safe-next.js` and its console copy (byte-identical, checked with `cmp`), and the allow-list in `tests/db/jobboard-isolation.test.mjs`.
+
+### 7.1 Verdict
+
+**The JB-1 veto is not lifted yet.** Ada's fix is correct and well tested for the plain sequence: remove (or leave), then redeem the old code, now gets `invalid_code`. But on real Postgres I reproduced the same outcome through a race (JB-R1, below): a removed person who has a `create_invite` in flight at the moment of removal keeps that new code and walks back in. The fix is a lock plus a re-check, a few lines in total. **I lift the veto when JB-R1 lands with its two-connection test.** I'll sign that off from the diff and the test output; it doesn't need another full pass.
+
+Everything else in the batch: **Security review: approved.**
+
+| Item | Result |
+|---|---|
+| JB-1 `detach_member` revokes every live invite | **Approved** (code). Mutant "drop the revoke" caught by both T-JB-1 tests. Superseded for sign-off by JB-R1 |
+| JB-5 lock order (households by id, then invites) in `create_invite`, `redeem_invite`; JB-9 in `leave_household` | **Approved.** `redeem_invite` locks both households with `ORDER BY id ... FOR UPDATE` (rows are locked in sorted order), then re-reads the invite under the lock. It also reads `v_mine` again after the lock, so the stale first read is harmless. No lock cycle with `remove_member`/`detach_member`, which take only chore, invite and member row locks. Quinn's concurrency tests ran on a real Postgres in `npm test` (not skipped) |
+| JB-4 the counter is not reset on success | **Approved.** Mutant caught (T-JB-4) |
+| `private.handle_new_user()` revoke (guarded) | **Approved.** Postgres checks EXECUTE on a trigger function only at `CREATE TRIGGER`. The sign-up and role tests stay green |
+| Invite bits from random positions only | **Approved.** Comment change only; the code already skipped bytes 6 and 8 (§3.1) |
+| JB-3 `private.upload_within_caps(text)` in the upload policy | **Approved** (§7.2). Mutants caught: the clause removed, the folder cap raised, the per-user cap raised |
+| Grant of execute on that helper to `authenticated` | **Acceptable** (§7.2) |
+| JB-6 fail closed without `owner_id` | **Approved.** The `raise` aborts the editor's single transaction, so "nothing was applied" is true |
+| `chore_events_id_seq` revoke | **Approved** |
+| JB-7 accepted as `bad_input` | **Accepted** (needs a known 122-bit id). Record it in the API note §5 |
+| Repeat occurrence logs `created` | **Approved** (no free text; the actor is the completer) |
+| JB-P2-2 `downloadPhoto` type check | **Approved.** Mutant caught (T-JB-P2-2) |
+| Iris: `safeNext` refuses the five auth screens | **Security review: approved** (§7.3). Iris can mark auth done for this change |
+
+### 7.2 The caps helper and its grant
+
+- `upload_within_caps` must be executable by `authenticated`, because the storage policy runs as the uploader. It is `security definer` with `search_path = ''`, takes one text argument, writes nothing and returns one boolean. It counts objects in **the folder named by the path being uploaded** and objects **owned by the caller** in the last 24 h.
+- What a caller could learn by calling it directly: an object count, never names or content. And only through SQL, which clients can't run: `private` is not exposed (still owed in T-JB-10 on the hosted project). Through the policy, it's AND'ed with `is_member` and `chore_is_active_in`, so a non-member is refused whatever it returns.
+- A malformed name makes the folder prefix null, so that count is 0 and the cap reads true. That's harmless, because `is_member(null)` is false. Path parts are UUID-validated and `starts_with` is literal, so there is no pattern injection.
+- **Accepted limits:** the caps are soft under true concurrency (two uploads at once at 11 can both land, giving 13), which is fine for a quota. The per-user count has no `owner_id` index, so it scans the bucket's rows on every upload. That's fine at v2 volumes; revisit before G4 if uploads grow (info).
+
+### 7.3 `safeNext` (Iris)
+
+The new check runs **after** all the existing refusals (scheme, `//`, backslash, controls, encoded separators, dot segments). It compares the path part, without query or fragment, against five exact screens. So it can only **narrow** what is accepted; it can't widen the open-redirect surface (T-OAUTH-1 unchanged). Near-misses like `/app/login` (no slash) or `/app/login/index.html` still pass. They don't loop, because the target page receives no `next` and falls back to `/app/`. The mutant "drop the denylist line" is caught by `tests/auth/browser.test.mjs`. The console copy is byte-identical.
+
+### 7.4 Findings (re-review)
+
+| ID | Severity | Where | Exploit or risk | Fix | Owner |
+|---|---|---|---|---|---|
+| JB-R1 | **medium** (keeps the JB-1 veto) | `20261209100000_households.sql`: `private.detach_member` and `remove_member` take no household lock; `create_invite` checks membership **before** waiting for its lock and never re-checks after | **Reproduced on real Postgres with two connections** (probe `/tmp/claude-0/s/351589212989/scratchpad/race/race.test.mjs`). (a) B has a `create_invite` in flight; A runs `remove_member(B)`. The revoke can't see B's uncommitted invite, so afterwards B is not a member, one invite is live, and B redeems it: `{"ok": true}`. (b) The mirror case: B's `leave_household` holds the lock; B's `create_invite`, already past `is_member`, waits, then issues a code for a household B has left, and B rejoins with it. The window is milliseconds, but a removed partner can keep trying (10 invites a day), and the outcome is exactly JB-1's. | (1) `private.detach_member` starts with `perform 1 from public.households where id = p_household for update;` (so `remove_member` and `leave_household` both serialise with `create_invite`). (2) `create_invite` re-checks `private.is_member(p_household_id)` **after** taking the lock, raising `not_found`. (3) Add both orderings to `tests/db/concurrency.test.mjs`, as in my probe: after the race, no live invite and `redeem` gives `invalid_code`, or `create_invite` gives `not_found`. | Ada (SQL); Quinn (test) |
+| JB-R2 | low | `tests/` | JB-9's ordering (membership before lock in `leave_household`) has no test: moving the check back after the lock survives the suite (my F8). | One test: a non-member's `leave_household` on another household returns `not_found` and doesn't block a concurrent member action on that household (two connections). | Quinn |
+| JB-R3 | info | `site/app/js/pages/household.mjs:23` | `ENABLE_REMOVE_MEMBER` is still `true`. It's the only failing test in `npm test` (T-JB-P2-1). JB-P2-1 stands. | As JB-P2-1. | Juno |
+
+### 7.5 What I ran
+
+- `npm test`: **762 tests, 756 pass, 1 fail (T-JB-P2-1), 5 skipped.** The five skips are the owed hosted-project checks (P6-1, the amr shape, T-MFA-2, T-SESS-1, T-TOK-4), correctly marked not-run. This matches Ada's report, apart from the skips, which she didn't mention.
+- Mutation round 2 on a fresh scratch copy of the current tree (`mutate2.sh`, output in `mutate2.out`, same scratch folder). Caught 7 of 8: the detach revoke, the cap clause (caught when re-run alone; the first combined run hit its timeout), the folder cap, the per-user cap, the counter reset, the download type check, and the `safeNext` denylist. Survived: JB-9's order (JB-R2).
+- Race probes on a throwaway real Postgres (unix socket, Quinn's `pgserver.mjs`): both JB-R1 orderings reproduce.

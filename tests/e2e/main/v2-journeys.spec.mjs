@@ -60,9 +60,9 @@ test.describe("J1 the household and the first job", () => {
     await b.page.goto(link);
     await b.page.waitForURL(/\/app\/start\/\?join=1/);
     expect(b.page.url()).not.toContain(code.replace("-", ""));
-    await expect(b.page.getByLabel("Invite link or code")).toHaveValue(code);
+    await expect(b.page.getByRole("textbox", { name: "Invite link or code" })).toHaveValue(code);
     await expectNoAxeViolations(b.page, "F3 join form");
-    await b.page.getByLabel("What should we call you?").fill("Alex");
+    await b.page.getByRole("textbox", { name: "What should we call you?" }).fill("Alex");
     await b.page.getByRole("button", { name: "Join household" }).click();
     await b.page.waitForURL((u) => u.pathname === "/app/");
     await expect(b.page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -123,12 +123,12 @@ test.describe("J2 joining with a typed code", () => {
     await logIn(b.page, alex);
     await b.page.goto("/app/start/");
     await b.page.getByRole("button", { name: /Join a household/ }).click();
-    await b.page.getByLabel("Invite link or code").fill("ZZZZZ-ZZZZZ");
-    await b.page.getByLabel("What should we call you?").fill("Alex");
+    await b.page.getByRole("textbox", { name: "Invite link or code" }).fill("ZZZZZ-ZZZZZ");
+    await b.page.getByRole("textbox", { name: "What should we call you?" }).fill("Alex");
     await b.page.getByRole("button", { name: "Join household" }).click();
     await expect(b.page.getByText("That code didn't work. It may have expired or been used already. Check it, or ask for a new invite.")).toBeVisible();
     await expectNoAxeViolations(b.page, "F3 with invalid_code");
-    await b.page.getByLabel("Invite link or code").fill(code.replace("-", "").toLowerCase());
+    await b.page.getByRole("textbox", { name: "Invite link or code" }).fill(code.replace("-", "").toLowerCase());
     await b.page.getByRole("button", { name: "Join household" }).click();
     await b.page.waitForURL((u) => u.pathname === "/app/");
     // single use: a third person with the same code is refused
@@ -149,15 +149,15 @@ test.describe("J2 joining with a typed code", () => {
     await logIn(b.page, mal);
     await b.page.goto("/app/start/");
     await b.page.getByRole("button", { name: /Join a household/ }).click();
-    await b.page.getByLabel("What should we call you?").fill("Mal");
+    await b.page.getByRole("textbox", { name: "What should we call you?" }).fill("Mal");
     for (let i = 0; i < 6; i += 1) {
-      await b.page.getByLabel("Invite link or code").fill(`QQQQ${i}-QQQQQ`);
+      await b.page.getByRole("textbox", { name: "Invite link or code" }).fill(`QQQQ${i}-QQQQQ`);
       await b.page.getByRole("button", { name: "Join household" }).click();
       await expect(b.page.locator(".field__error").filter({ hasText: /.+/ }).first()).toBeVisible();
     }
     await expect(b.page.getByText("Too many tries. Wait about 15 minutes, then try again.")).toBeVisible();
     await expectNoAxeViolations(b.page, "F3 locked out");
-    await b.page.getByLabel("Invite link or code").fill(code);
+    await b.page.getByRole("textbox", { name: "Invite link or code" }).fill(code);
     await b.page.getByRole("button", { name: "Join household" }).click();
     await expect(b.page.getByText("Too many tries. Wait about 15 minutes, then try again.")).toBeVisible();
     await b.ctx.close();
@@ -197,9 +197,9 @@ test.describe("J2 joining with a typed code", () => {
     await expect(fresh.page.getByRole("button", { name: /Join a household/ })).toBeVisible();
     await expectNoAxeViolations(fresh.page, "F1 after confirming without a carried code");
     await fresh.page.getByRole("button", { name: /Join a household/ }).click();
-    await expect(fresh.page.getByLabel("Invite link or code")).toHaveValue("");
-    await fresh.page.getByLabel("Invite link or code").fill(code);
-    await fresh.page.getByLabel("What should we call you?").fill("Newcomer");
+    await expect(fresh.page.getByRole("textbox", { name: "Invite link or code" })).toHaveValue("");
+    await fresh.page.getByRole("textbox", { name: "Invite link or code" }).fill(code);
+    await fresh.page.getByRole("textbox", { name: "What should we call you?" }).fill("Newcomer");
     await fresh.page.getByRole("button", { name: "Join household" }).click();
     await fresh.page.waitForURL((u) => u.pathname === "/app/");
     await n.ctx.close(); await fresh.ctx.close();
@@ -212,7 +212,7 @@ test.describe("J3 a repeating job comes back once", () => {
     await logIn(page, sam);
     await createHousehold(page);
     await page.goto("/app/");
-    await page.getByRole("button", { name: "Add job" }).click();
+    await page.getByRole("button", { name: "Add job" }).first().click();
     const s = page.getByRole("dialog", { name: "Add a job" });
     await s.getByLabel("What needs doing?").fill("Change the furnace filter");
     await s.getByText("More details").click();

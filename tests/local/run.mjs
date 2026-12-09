@@ -21,7 +21,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startMocks, LOCAL_PORTS } from "../mocks/start.mjs";
+import { startMocks, LOCAL_PORTS, PORT_OFFSET } from "../mocks/start.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const args = process.argv.slice(2);
@@ -38,8 +38,8 @@ if (fs.existsSync(path.join(REPO, ".netlify"))) {
 const SCRATCH = path.resolve(process.env.QA_SCRATCH ?? path.join(os.tmpdir(), "hearthlist-qa"));
 const COPY = path.join(SCRATCH, `local-${site}`);
 const LOG = path.join(SCRATCH, `netlify-${site}.log`);
-const SITE_PORT = 8888;
-const FN_PORT = 8889; // probe mode only: reaches functions without the edge-functions proxy
+const SITE_PORT = 8888 + PORT_OFFSET;
+const FN_PORT = 8889 + PORT_OFFSET; // probe mode only: reaches functions without the edge-functions proxy
 const SITE_ORIGIN = `http://localhost:${SITE_PORT}`;
 const MOCK_SUPABASE = `http://127.0.0.1:${LOCAL_PORTS.supabase}`;
 

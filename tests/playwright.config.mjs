@@ -30,7 +30,7 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   outputDir: path.join(os.tmpdir(), "hearthlist-pw-results"),
   use: {
-    baseURL: "http://localhost:8888",
+    baseURL: `http://localhost:${8888 + (Number.parseInt(process.env.QA_PORT_OFFSET ?? "0", 10) || 0)}`,
     trace: "off",
     serviceWorkers: "block", // app-logic specs must see every request; PWA specs opt in
     locale: "en-US",
@@ -55,7 +55,7 @@ export default defineConfig({
     : {
         command: `node tests/local/run.mjs ${SITE}`,
         cwd: path.resolve(here, ".."),
-        url: "http://localhost:8888/",
+        url: `http://localhost:${8888 + (Number.parseInt(process.env.QA_PORT_OFFSET ?? "0", 10) || 0)}/`,
         timeout: 240_000,
         reuseExistingServer: false,
         gracefulShutdown: { signal: "SIGINT", timeout: 15_000 },

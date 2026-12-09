@@ -28,7 +28,7 @@ test.describe("J8 offline: look, don't change", () => {
     await context.setOffline(true);
     await expect(page.getByText(OFFLINE).first()).toBeVisible();
     await expect(card(page, "Fix the dripping faucet")).toBeVisible();
-    const add = page.getByRole("button", { name: "Add job" });
+    const add = page.getByRole("button", { name: "Add job" }).first();
     await expect(add).toHaveAttribute("aria-disabled", "true");
     await expect(add).toHaveAccessibleDescription(/Back online to add jobs\./);
     const claim = card(page, "Fix the dripping faucet").getByRole("button", { name: /^Claim/ });
@@ -44,7 +44,7 @@ test.describe("J8 offline: look, don't change", () => {
     await page.goto("/app/household/").catch(() => {});
     await context.setOffline(false);
     await expect(page.getByText("You're back online.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add job" })).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("button", { name: "Add job" }).first()).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("offline, the household and job pages read from the cache, photos say they need a connection, and Invite and Leave are dimmed", async ({ page, context }) => {
@@ -74,7 +74,7 @@ test.describe("J8 offline: look, don't change", () => {
   test("a sheet opened and then left offline shows the one line and a disabled Save; Save sends nothing", async ({ page, context }) => {
     await signedInWithJob(page);
     await page.goto("/app/");
-    await page.getByRole("button", { name: "Add job" }).click();
+    await page.getByRole("button", { name: "Add job" }).first().click();
     const s = page.getByRole("dialog", { name: "Add a job" });
     await s.getByLabel("What needs doing?").fill("Offline attempt");
     await context.setOffline(true);
@@ -124,7 +124,7 @@ test.describe("J9 photo privacy: what is stored carries no location", () => {
   test("a file that is not an image is refused in the picker with words, and nothing is uploaded", async ({ page }) => {
     await signedInWithJob(page, "Seed job");
     await page.goto("/app/");
-    await page.getByRole("button", { name: "Add job" }).click();
+    await page.getByRole("button", { name: "Add job" }).first().click();
     const s = page.getByRole("dialog", { name: "Add a job" });
     await s.getByLabel("Choose photo").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
     await expect(s.getByText("That photo couldn't be prepared. Try a different one.")).toBeVisible();
@@ -186,8 +186,8 @@ test.describe("J12 the backend is not deployed yet", () => {
     await card(page, "Update job").getByRole("button", { name: /^Claim/ }).click();
     await expect(page.getByText("This part is being updated. Try again in a little while.").first()).toBeVisible();
     await expect(card(page, "Update job")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Add job" })).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByRole("button", { name: "Add job" })).toHaveAccessibleDescription("Not ready yet. Try again in a little while.");
+    await expect(page.getByRole("button", { name: "Add job" }).first()).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("button", { name: "Add job" }).first()).toHaveAccessibleDescription("Not ready yet. Try again in a little while.");
     await expectNoAxeViolations(page, "B1 being updated");
   });
 
@@ -197,7 +197,7 @@ test.describe("J12 the backend is not deployed yet", () => {
     await adminSql("drop function public.create_household(text, text, text)").catch(async () => adminSql("drop function public.create_household"));
     await page.goto("/app/start/");
     await page.getByRole("button", { name: /Start a household/ }).click();
-    await page.getByLabel("What should we call you?").fill("Sam");
+    await page.getByRole("textbox", { name: "What should we call you?" }).fill("Sam");
     await page.getByRole("button", { name: "Create household" }).click();
     await expect(page.getByText("This part is being updated. Try again in a little while.").first()).toBeVisible();
     await expectNoAxeViolations(page, "F2 being updated");

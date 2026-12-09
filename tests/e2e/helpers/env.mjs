@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 
 export const SITE = process.env.SITE === "console" ? "console" : "main";
-export const ORIGIN = "http://localhost:8888";
+const OFF = Number.parseInt(process.env.QA_PORT_OFFSET ?? "0", 10) || 0; // see tests/mocks/start.mjs
+export const ORIGIN = `http://localhost:${8888 + OFF}`;
 export const MOCK = Object.freeze({
-  supabase: "http://127.0.0.1:54321",
-  anthropic: "http://127.0.0.1:54331",
-  github: "http://127.0.0.1:54332",
+  supabase: `http://127.0.0.1:${54321 + OFF}`,
+  anthropic: `http://127.0.0.1:${54331 + OFF}`,
+  github: `http://127.0.0.1:${54332 + OFF}`,
 });
 export const SCRATCH = path.resolve(process.env.QA_SCRATCH ?? path.join(os.tmpdir(), "hearthlist-qa"));
 
