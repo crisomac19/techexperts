@@ -467,3 +467,24 @@ test.describe("one status region question (finding for Juno, not a failure)", ()
     expect(n).toBeGreaterThanOrEqual(1);
   });
 });
+
+test.describe("axe on every v2 screen after the fix batch", () => {
+  test("board, job, household and account with a household, and the first-run views, pass axe (animations settled)", async ({ page }) => {
+    const sam = await makeUser("sam");
+    await logIn(page, sam);
+    await axe(page, "F1 start (choice)");
+    await createHousehold(page);
+    await addJob(page, "Axe job", {});
+    await axe(page, "B1 board with an invite card");
+    await openJob(page, "Axe job");
+    await axe(page, "B4 job");
+    await page.goto("/app/household/");
+    await expect(page.getByTestId("member-row")).toHaveCount(1);
+    await axe(page, "G1 household");
+    await page.goto("/app/account/");
+    await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+    await axe(page, "A1 account");
+    await page.getByRole("button", { name: "Edit name" }).click();
+    await axe(page, "A1 name sheet");
+  });
+});

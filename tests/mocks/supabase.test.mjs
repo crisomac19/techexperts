@@ -4,6 +4,8 @@ import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
 import { startSupabaseMock, SEED_IDS } from "./supabase.mjs";
+// These tests assert the default site port (8888) in redirect URLs; a port offset set for an e2e run must not leak in.
+process.env.QA_PORT_OFFSET = "0";
 import { totp } from "./lib/totp.mjs";
 
 let mock;

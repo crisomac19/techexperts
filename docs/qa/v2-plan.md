@@ -153,3 +153,5 @@ Owner runs in the SQL editor after the three migrations, dev project first; Quin
 ## 11. Gate
 
 V2 G2-style verdict will be given only with: the database suite green (`npm test`, which now includes `supabase/tests/`), the concurrency tests actually run (not skipped), J1 to J12 green on desktop and 390 px, axe clean on every screen and state in section 5, the dev-project checks in section 10 recorded, and the real-device pass. Until then: not given.
+
+Verdict given 2026-12-09: see `docs/qa/v2-verdict.md` (fail, one blocking item E1; owed: WebKit/iOS, real devices, hosted dev-project checks, remove_member).

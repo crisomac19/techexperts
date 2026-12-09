@@ -1,7 +1,7 @@
 // Console sign-in: C1 log in, C3 enrol two-step verification, C4 enter your code, S9 not available
 // (docs/design/flows/auth.md section 11, docs/04-agent-console.md sections 2 and 4). Deny cases first.
 import { test, expect } from "@playwright/test";
-import { seed } from "../helpers/env.mjs";
+import { seed, ORIGIN } from "../helpers/env.mjs";
 import { resetMocks, code, enrolFactor, emailsFor, mint, nowSec } from "../helpers/mock.mjs";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
 import { CONSOLE } from "../helpers/copy.mjs";
@@ -245,7 +245,7 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
     }
     const [mail] = await emailsFor(seed().users.admin.email);
     expect(mail.redirect_to).toMatch(/\/reset\/$/);
-    expect(new URL(mail.redirect_to).origin).toBe("http://localhost:8888");
+    expect(new URL(mail.redirect_to).origin).toBe(ORIGIN);
     expect(await emailsFor("nobody@hearthlist.test")).toEqual([]);
   });
 
@@ -268,7 +268,7 @@ test.describe("forgot and reset on the console (link, then code, then new passwo
 
   test("link, good code, new password, then every other session is signed out and C1 says so", async ({ page, browser }) => {
     // an existing session elsewhere
-    const other = await browser.newContext({ baseURL: "http://localhost:8888" });
+    const other = await browser.newContext({ baseURL: ORIGIN });
     const op = await other.newPage();
     await consoleLogin(op, "admin");
     await page.goto("/forgot/");

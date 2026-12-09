@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 import { seed, ORIGIN } from "../helpers/env.mjs";
 import { resetMocks, emailsFor, supabaseRequests, killSession } from "../helpers/mock.mjs";
 import { hydrated } from "../helpers/console.mjs";
+import { createHousehold, addJob } from "../helpers/v2.mjs";
 import { expectNoAxeViolations } from "../helpers/axe.mjs";
 import { AUTH, SHELL } from "../helpers/copy.mjs";
 import { FAKE_SECRET_KEY, SB_SECRET_PREFIX } from "../helpers/secrets.mjs";
@@ -78,11 +79,11 @@ test.describe("deny: log in", () => {
 
 test.describe("deny: open redirect through next", () => {
   for (const evil of ["//evil.example", "https://evil.example/", "/\\evil.example", "/app/../../etc", "javascript:alert(1)", "/not-the-app/", "http://localhost:8888.evil.example/app/"]) {
-    test(`next=${evil} lands on Home, never on another site`, async ({ page }) => {
+    test(`next=${evil} lands on the app (first run, no household yet), never on another site`, async ({ page }) => {
       await logIn(page, "user", evil);
       await expect(h1(page)).toHaveText(SHELL.homeH1);
       expect(new URL(page.url()).origin).toBe(ORIGIN);
-      expect(new URL(page.url()).pathname).toBe("/app/");
+      expect(new URL(page.url()).pathname).toBe("/app/start/"); // v2: /app/ sends a person with no household to first run
     });
   }
 
@@ -405,23 +406,24 @@ test.describe("Google through the mock's PKCE", () => {
     await page.goto("/app/login/");
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await expect(h1(page)).toHaveText(SHELL.homeH1);
-    await page.getByRole("link", { name: "Account", exact: true }).click();
+    await page.goto("/app/account/"); // first run has no tab bar; Account is reachable by address
     await expect(page.getByRole("link", { name: /console|agents|admin/i })).toHaveCount(0);
   });
 });
 
 test.describe("home, account and sign out", () => {
-  test("a logged-in person lands on Home with the honest copy and a two-tab bar", async ({ page }) => {
+  test("a logged-in person with no household lands on first run with no tab bar and no invented claims; after creating one, the three-tab bar shows with Jobs current (v2)", async ({ page }) => {
     await logIn(page, "user");
     await expect(h1(page)).toHaveText(SHELL.homeH1);
-    await expect(page).toHaveTitle("Home – Hearthlist");
-    await expect(page.getByRole("heading", { name: SHELL.youreIn, level: 2 })).toBeVisible();
-    const tabs = page.getByRole("navigation", { name: "Main" });
-    await expect(tabs.getByRole("link")).toHaveText(["Home", "Account"]);
-    await expect(tabs.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    await expect(page).toHaveTitle("Set up – Hearthlist");
+    await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0); // first run has no tab bar (flow spec 3)
     // content integrity: nothing here claims a feature that does not exist
     const text = await page.getByRole("main").innerText();
     expect(text).not.toMatch(/\$\d|per month|free trial|testimonial|thousands of|vetted|book a pro now/i);
+    await createHousehold(page);
+    const tabs = page.getByRole("navigation", { name: "Main" });
+    await expect(tabs.getByRole("link")).toHaveText(["Jobs", "Household", "Account"]);
+    await expect(tabs.getByRole("link", { name: "Jobs" })).toHaveAttribute("aria-current", "page");
   });
 
   test("Account shows the signed-in email, Log out, and no role, admin badge or console link", async ({ page }) => {
@@ -474,7 +476,7 @@ test.describe("home, account and sign out", () => {
     await expect(h1(page)).toHaveText(SHELL.homeH1);
     for (const p of ["/app/login/", "/app/signup/"]) {
       await page.goto(p);
-      await expect(page).toHaveURL(/\/app\/$/);
+      await expect(page).toHaveURL(/\/app\/(start\/)?$/); // v2: with no household that is first run
     }
   });
 });
@@ -487,11 +489,11 @@ test.describe("every auth and shell page passes axe", () => {
       await expectNoAxeViolations(page, p);
     });
   }
-  test("axe: Home and Account (signed in)", async ({ page }) => {
+  test("axe: first run and Account (signed in)", async ({ page }) => {
     await logIn(page, "user");
     await expect(h1(page)).toHaveText(SHELL.homeH1);
-    await expectNoAxeViolations(page, "/app/");
-    await page.getByRole("link", { name: "Account", exact: true }).click();
+    await expectNoAxeViolations(page, "/app/start/");
+    await page.goto("/app/account/");
     await expect(h1(page)).toHaveText(SHELL.accountH1);
     await expectNoAxeViolations(page, "/app/account/");
   });
@@ -522,12 +524,15 @@ test.describe("phone layout", () => {
     }
   });
 
-  test("the iOS install card shows on Home with numbered steps and Not now hides it; not on log in", async ({ page, isMobile }) => {
+  test("the iOS install card shows on the Jobs board with numbered steps and Not now hides it; not on log in", async ({ page, isMobile }) => {
     test.skip(!isMobile, "iPhone user agent is set on the phone project only");
     await page.goto("/app/login/");
     await expect(page.getByText("Add Hearthlist to your Home Screen")).toHaveCount(0);
     await logIn(page, "user");
     await expect(h1(page)).toHaveText(SHELL.homeH1);
+    await createHousehold(page); // the card sits on the Jobs board, above the list, after the invite card
+    await addJob(page, "Install card job");
+    await page.locator('[data-action="invite-later"]').click();
     const card = page.getByRole("region", { name: "Add Hearthlist to your Home Screen" });
     await expect(card).toBeVisible();
     await expect(card.getByRole("listitem")).toHaveCount(4);

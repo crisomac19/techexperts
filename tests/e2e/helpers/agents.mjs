@@ -10,7 +10,8 @@ export const modelId = (alias) => (!alias || alias === "inherit" ? "claude-opus-
 
 function walkCount(dir) {
   if (!fs.existsSync(dir)) return 0;
-  return fs.readdirSync(dir, { withFileTypes: true }).reduce((n, d) => n + (d.isDirectory() ? walkCount(path.join(dir, d.name)) : 1), 0);
+  // the console lists no dot-files or dot-folders (netlify/lib/console/agents.mjs listFiles), e.g. a stray .pytest_cache
+  return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => !d.name.startsWith(".")).reduce((n, d) => n + (d.isDirectory() ? walkCount(path.join(dir, d.name)) : 1), 0);
 }
 
 export function readAgents() {

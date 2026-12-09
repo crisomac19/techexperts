@@ -15,7 +15,8 @@ export const AUTH = {
 export const SHELL = {
   cantStartH1: "Hearthlist can't start right now",
   cantStartBody: "Something isn't ready on our side. Nothing you did caused it.",
-  homeH1: "Home",
+  // v2 replaced the v1 "Home" page: a signed-in person with no household lands on first run (F1). Name kept so the v1 specs read the same.
+  homeH1: "Let's set up your home",
   youreIn: "You're in.",
   accountH1: "Account",
 };
