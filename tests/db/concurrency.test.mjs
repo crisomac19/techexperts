@@ -182,6 +182,16 @@ describe("two connections at the same instant", () => {
 // The rows are seeded straight into private.pro_lookups (owner connection), then two members call at the same instant. The first
 // call holds the household lock with pg_sleep; if the quota count were not made under that lock, both would see the same count and both would pass.
 describe("pro lookup quotas under two real connections", () => {
+  // The limits are read from the migration itself, so a change of limit (ADR 0006 section 2) moves these tests with it instead of silently drifting.
+  const LIM = (() => {
+    const sql = fs.readdirSync(MIGRATIONS_DIR).filter((f) => /pros\.sql$/.test(f)).map((f) => fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8")).join("\n");
+    const get = (kind) => {
+      const m = new RegExp(`pro_lookup_wait\\('${kind}', v_uid, v_h, (\\d+), interval '1 (hour|day)', (\\d+), interval '1 (hour|day)'\\)`).exec(sql);
+      assert.ok(m, `could not read the ${kind} limits from the pros migration: the call to private.pro_lookup_wait changed shape`);
+      return { person: Number(m[1]), personWindow: m[2], household: Number(m[3]) };
+    };
+    return { search: get("search"), details: get("details") };
+  })();
   const mkUser = (u) => pg.psql("hl", `insert into auth.users (id, aud, role, email) values ('${u}', 'authenticated', 'authenticated', '${u}@x.test')`);
   const q = (sql) => { const r = pg.psql("hl", sql); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const codeOf = (r) => r.out.split("\n").find((l) => /^[0-9A-Z]{5}-[0-9A-Z]{5}$/.test(l));
@@ -208,41 +218,46 @@ describe("pro lookup quotas under two real connections", () => {
   const okCount = (rs) => rs.filter((r) => /"ok": true/.test(r.out)).length;
   const limited = (rs) => rs.filter((r) => /"error": "rate_limited"/.test(r.out)).length;
 
-  test("household limit, search: 29 of 30 used, two members search at the same instant: exactly ONE is allowed, the other is rate_limited", async (t) => {
+  test(`household limit, search: ${LIM.search.household - 1} of ${LIM.search.household} used, two members search at the same instant: exactly ONE is allowed, the other is rate_limited`, async (t) => {
     if (skip()) return t.skip(String(skip()));
     const O = "a1000000-0000-4000-8000-0000000000a1", M = "a1000000-0000-4000-8000-0000000000b1";
     const { hid } = await setup(O, M, "QuotaSearch"); const cid = await job(O, hid, "Leaky");
-    seed(hid, "search", [[O, "3 hours", 14], [M, "3 hours", 15]]); // old enough to miss the per-person hour, inside the household day
+    const used = LIM.search.household - 1, half = Math.floor(used / 2);
+    assert.ok(half < LIM.search.person, "each person stays under their own hourly limit, so only the household limit decides");
+    seed(hid, "search", [[O, "3 hours", half], [M, "3 hours", used - half]]); // old enough to miss the per-person hour, inside the household day
     const p1 = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}'); select pg_sleep(1.5);`));
     await sleep(500);
     const p2 = pg.session("hl", asUser(M, `select public.pro_search_begin('${cid}');`));
     const rs = await Promise.all([p1, p2]);
     assert.equal(okCount(rs), 1, rs.map(sessionOut).join(" | "));
     assert.equal(limited(rs), 1, rs.map(sessionOut).join(" | "));
-    assert.equal(q(`select count(*) from private.pro_lookups where household_id = '${hid}' and kind = 'search'`), "30", "exactly 30 rows: the quota was never exceeded");
+    assert.equal(q(`select count(*) from private.pro_lookups where household_id = '${hid}' and kind = 'search'`), String(LIM.search.household), "the quota was never exceeded");
   });
 
-  test("household limit, details: 99 of 100 used, two members look up the saved pro at the same instant: exactly ONE is allowed", async (t) => {
+  test(`household limit, details: ${LIM.details.household - 1} of ${LIM.details.household} used, two members look up the saved pro at the same instant: exactly ONE is allowed`, async (t) => {
     if (skip()) return t.skip(String(skip()));
     const O = "a2000000-0000-4000-8000-0000000000a1", M = "a2000000-0000-4000-8000-0000000000b1", X = "a2000000-0000-4000-8000-0000000000c1";
     mkUser(X);
     const { hid } = await setup(O, M, "QuotaDetails"); const cid = await job(O, hid, "Saved");
     assert.equal((await pg.session("hl", asUser(O, `select public.save_chore_pro('${cid}', 'ChIJquota-01');`))).code, 0);
-    seed(hid, "details", [[O, "2 hours", 40], [M, "2 hours", 40], [X, "2 hours", 19]]); // each person well under 60 a day; the household at 99
+    const used = LIM.details.household - 1, third = Math.floor(used / 3);
+    assert.ok(used - 2 * third < LIM.details.person, "each person stays under their own daily limit, so only the household limit decides");
+    seed(hid, "details", [[O, "2 hours", third], [M, "2 hours", third], [X, "2 hours", used - 2 * third]]); // X is a stranger to the household: a row is a row for the household count
     const p1 = pg.session("hl", asUser(O, `select public.pro_details_begin('${cid}'); select pg_sleep(1.5);`));
     await sleep(500);
     const p2 = pg.session("hl", asUser(M, `select public.pro_details_begin('${cid}');`));
     const rs = await Promise.all([p1, p2]);
     assert.equal(okCount(rs), 1, rs.map(sessionOut).join(" | "));
     assert.equal(limited(rs), 1, rs.map(sessionOut).join(" | "));
-    assert.equal(q(`select count(*) from private.pro_lookups where household_id = '${hid}' and kind = 'details'`), "100");
+    assert.equal(q(`select count(*) from private.pro_lookups where household_id = '${hid}' and kind = 'details'`), String(LIM.details.household));
   });
 
-  test("person limit, search: one person with two devices at 9 of 10 an hour: exactly ONE of two simultaneous searches is allowed", async (t) => {
+  test(`person limit, search: one person with two devices at ${LIM.search.person - 1} of ${LIM.search.person} an hour: exactly ONE of two simultaneous searches is allowed`, async (t) => {
     if (skip()) return t.skip(String(skip()));
     const O = "a3000000-0000-4000-8000-0000000000a1", M = "a3000000-0000-4000-8000-0000000000b1";
     const { hid } = await setup(O, M, "QuotaPerson"); const cid = await job(O, hid, "Twice");
-    seed(hid, "search", [[O, "10 minutes", 9]]);
+    assert.ok(LIM.search.person - 1 < LIM.search.household, "the household limit must not decide this test");
+    seed(hid, "search", [[O, "10 minutes", LIM.search.person - 1]]);
     const p1 = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}'); select pg_sleep(1.5);`));
     await sleep(500);
     const p2 = pg.session("hl", asUser(O, `select public.pro_search_begin('${cid}');`));
@@ -251,7 +266,7 @@ describe("pro lookup quotas under two real connections", () => {
     assert.equal(limited(rs), 1);
     const wait = Number(/"retry_after_seconds": (\d+)/.exec(rs.map((r) => r.out).join("\n"))?.[1]);
     assert.ok(wait >= 1 && wait <= 3600, `a wait of ${wait} s that fits inside the hour`);
-    assert.equal(q(`select count(*) from private.pro_lookups where user_id = '${O}' and kind = 'search'`), "10");
+    assert.equal(q(`select count(*) from private.pro_lookups where user_id = '${O}' and kind = 'search'`), String(LIM.search.person));
   });
 
   test("a stranger cannot make a member wait: pro_search_begin answers not_found at once while a member holds the household lock", async (t) => {
