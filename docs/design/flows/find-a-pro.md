@@ -267,7 +267,7 @@ Optional, up to 60 characters. Label **What's the job? (optional)**, hint "A few
 | 4 | B11 | Changes the trade or words, **Search** | Loading, then results. Focus moves to the results heading (13.2) because she acted |
 | 5 | B11 | **Call** or **Text** | The phone's own call or messages app opens (`tel:` or `sms:`). Hearthlist never learns whether she called. Nothing re-renders when she comes back |
 | 6 | B11 | **Website** or **See reviews on Google Maps** | Opens in a new tab with `rel="noopener noreferrer"` |
-| 7 | B11 | **Save to this job** | Busy on that button. On success: back to B4, toast "Saved {name} to this job.", focus on the Saved pro heading |
+| 7 | B11 | **Save to this job** | Busy on that button. On success: back to B4, toast "Saved to this job.", focus on the Saved pro heading |
 | 8 | B11 | Back link | B4, unchanged |
 
 **Auto-search rules (cost and calm).** Every search is a billed Google call, and the household has 10 searches an hour per person and 30 a day (ADR 0006 §2). So the search runs by itself **only** when she arrives from **Find pros nearby**, **Mark and find pros** or **Change pro** with a ZIP and a trade that isn't the Other starting point. It never runs by itself when she returns to the page in the same visit (results are still in memory), after an error, when offline, when rate-limited, or when the app comes back to the foreground. Returning from a phone call must not refetch. If the app was unloaded while she was on the call, the page opens with the form and the line "Your last search wasn't kept. Search again." (results are never stored).
@@ -287,7 +287,7 @@ Each state maps to a code in ADR 0006 §2's error table (12.10).
 | **Server problem** (`server_error`) | "Something went wrong on our side. Try again in a little while." **Try again** |
 | **Offline** | Banner: "You're offline. Searching for pros needs a connection." The Search button is dimmed (`aria-disabled`) with "Back online to search." under it. The form keeps what she typed. Anything already on screen stays until she leaves |
 | **Rate-limited** (`rate_limited`, `retry_after_seconds`) | "That's a lot of searches for now. Try again in about {time}." with the time from the server (12.5). **Try again** stays available; pressing it early gets the same message |
-| **Paused** (`unavailable`: the kill switch or Google's daily cap) | "Finding pros is paused. Try again tomorrow." (the ADR's wording) with **Back to the job** |
+| **Paused** (`unavailable`: the kill switch or Google's daily cap) | "Finding pros is paused. Try again later." (the ADR's wording) with **Back to the job** |
 | **Not set up** (no Google key yet) | Card: "Pro search isn't set up yet." / "Hearthlist can't look up local businesses yet. Nothing you did caused this. The job stays marked Needs a pro, so you can come back to it." **Back to the job**. ADR 0006 has no separate code for a missing key (`server_error`) or for the kill switch (`unavailable`), so today both would read as a problem or as "paused". I ask Theo for a distinct `not_set_up` answer (15, item 1) |
 | **Updating** (the ZIP function or table isn't there, ADR 0005 §9) | U1 in the results' place |
 | **Permission denied** | Session ended (`unauthorized`, `forbidden`): S8. `not_found`: the B4 line "This job was removed." with **Back to jobs** |
@@ -332,8 +332,8 @@ My choice on Text: **show it on phones, whether or not the number takes texts,**
 
 ### 7.4 Save to this job
 
-- A tap saves it (`save_chore_pro`, only while the job is Needs a pro; no alert, the pro is a pointer). On success: back to B4, toast "Saved {name} to this job.", focus on the Saved pro heading. The toast uses the name from the result in memory; it is not stored.
-- If a pro is already saved (she came from **Change pro**), that business's card shows **Saved to this job** (a bookmark icon plus text in the text colour, not a button, not a check, not green) and the other cards offer **Save to this job**, which replaces it. Toast: "Saved {name} to this job, in place of the one before." The B4 card shows "Saved by {Name}, {date}", so a change is never silent between partners (section 9). Because the old name can't be kept, the toast can't name it, and History says only "saved a pro".
+- A tap saves it (`save_chore_pro`, only while the job is Needs a pro; no alert, the pro is a pointer). On success: back to B4, toast "Saved to this job.", focus on the Saved pro heading. **Final:** the toast has no name, so no Google data crosses between pages (review of the build, call a).
+- If a pro is already saved (she came from **Change pro**), that business's card shows **Saved to this job** (a bookmark icon plus text in the text colour, not a button, not a check, not green) and the other cards offer **Save to this job**, which replaces it. Toast: "Saved to this job, in place of the one before." The B4 card shows "Saved by {Name}, {date}", so a change is never silent between partners (section 9). Because no name is carried between pages, the toast can't name either business, and History says only "saved a pro".
 - Busy per card ("Saving…"); a second tap is ignored. `bad_state` (the job left Needs a pro) uses "This job changed while you were looking. Here's the latest." and returns to B4.
 - Saving never calls, texts, books or sends anything.
 
@@ -388,7 +388,7 @@ Reads as "Saved pro, Example Plumbing 1" to a screen reader. The `h2` "Saved pro
 | Honest line | "From Google. Hearthlist hasn't checked this business." |
 | **Change pro** | Only while the job is Needs a pro (W7). When it isn't, in its place: "To pick a different pro, mark this job Needs a pro again." (More, Needs a pro) |
 | **Remove pro** | While the job is active. Error colour with an icon, quiet |
-| Terminal jobs (Checked, removed from the board) | Read-only: no Change or Remove. A job that is Done still has Remove until it is Checked |
+| Terminal jobs (Checked, removed from the board) | Read-only: no Change or Remove. This includes **Done**: `remove_chore_pro` works only while the job is active (Open, Assigned, In progress, Reopened, Needs a pro), so a Done job shows the pro read-only |
 
 **When it loads** (ADR 0006 §3): the card asks `POST /api/pros/saved` when she opens the job and a pro is saved, **once per visit**, and holds the answer in memory. Refreshes after other actions on the same visit (claim, edit) don't call Google again. She can press **Try again** if it failed. The board shows only a "Pro saved" marker.
 
@@ -400,7 +400,7 @@ Reads as "Saved pro, Example Plumbing 1" to a screen reader. The `h2` "Saved pro
 | 2 | **Remove pro**, job is **Needs a pro** | The pro is removed at once (`remove_chore_pro`). The card goes back to the Needs a pro card. Toast "Removed the saved pro." with **Undo**, 8 seconds, paused on hover or focus (WCAG 2.2.1). Focus goes to **Find pros nearby** |
 | 3 | **Undo** | `save_chore_pro` with the same place ID, which the page still holds. Toast "Put the pro back." Focus on the Saved pro heading; the details load again |
 | 4 | **Undo**, but the job left Needs a pro in the 8 seconds | The server answers `bad_state`: "Couldn't put it back. The job changed. You can mark it Needs a pro and search again." |
-| 5 | **Remove pro**, job is **Open, Assigned, In progress, Reopened or Done** | **An alert**, because Undo is impossible: `save_chore_pro` works only in Needs a pro. Title "Remove this pro?" Body "They leave this job. To add one again, mark the job Needs a pro and search." Buttons **Remove pro** (destructive) and **Keep pro** (focused) |
+| 5 | **Remove pro**, job is **Open, Assigned, In progress or Reopened** | **An alert**, because Undo is impossible: `save_chore_pro` works only in Needs a pro. Title "Remove this pro?" Body "They leave this job. To add one again, mark the job Needs a pro and search." Buttons **Remove pro** (destructive) and **Keep pro** (focused) |
 | 6 | Undo after the toast is gone | Not offered |
 
 The ADR's rules decide this: remove works in any active status; save only in Needs a pro (ADR 0006 §4). So Undo exists only in the one status where it can work, and the alert covers the rest, which is the fallback I listed. The toast and alert use "the pro", not the name, so the name never lingers in a toast history or a log.
@@ -427,7 +427,7 @@ Codes are from ADR 0006 §2.
 | **Offline** | "A pro is saved. Connect to see their details." with "Saved by {Name}, {date}". **Remove pro** and **Change pro** dimmed with reasons (12.9). No Call: without the details there is no number to dial |
 | `place_gone` (410) | "This business isn't on Google Maps any more." and "You can remove it from this job and find another." with **Remove pro**, and **Change pro** if the job is Needs a pro |
 | `rate_limited` (429) | "That's a lot of lookups for now. Try again in about {time}." with **Try again** |
-| `unavailable` (503) | "Finding pros is paused. Try again tomorrow." (no button: pressing again can't help) |
+| `unavailable` (503) | "Finding pros is paused. Try again later." (no button: pressing again can't help) |
 | `upstream_error`, `upstream_timeout`, network | "Couldn't load their details. Check your connection and try again." **Try again** |
 | `server_error` | "Something went wrong on our side. Try again in a little while." **Try again** |
 | `bad_state` (no pro saved any more) | "This job changed while you were looking. Here's the latest." The page refreshes |
@@ -444,7 +444,7 @@ These match ADR 0006 §4 (the RPCs enforce them; the buttons are a courtesy).
 |---|---|---|---|
 | Open Find pros and search | Any member | Needs a pro | `pro_search_begin` |
 | Save a pro, or change it (a second save) | Any member | **Needs a pro only** | `save_chore_pro` |
-| Remove a pro | Any member | Any active status (Open, Assigned, In progress, Reopened, Needs a pro, Done) | `remove_chore_pro` |
+| Remove a pro | Any member | Any active status (Open, Assigned, In progress, Reopened, Needs a pro; not Done) | `remove_chore_pro` |
 | See the saved pro's details | Any member | Any status | `pro_details_begin`, then `POST /api/pros/saved` |
 | Set, edit, remove the household ZIP | Any member | n/a | `set_household_zip` |
 | Mark Needs a pro | Any member (unchanged) | Active | unchanged |
@@ -558,7 +558,7 @@ Same rules as `job-board.md` §12: sentence case; "job", never "task" or "chore"
 | Generic error | Couldn't search. Check your connection and try again. · Try again |
 | Server problem | Something went wrong on our side. Try again in a little while. · Try again |
 | Rate-limited | That's a lot of searches for now. Try again in about {time}. · Try again |
-| Paused | Finding pros is paused. Try again tomorrow. · Back to the job |
+| Paused | Finding pros is paused. Try again later. · Back to the job |
 | Not set up (needs Theo's distinct answer) | Pro search isn't set up yet. · Hearthlist can't look up local businesses yet. Nothing you did caused this. The job stays marked Needs a pro, so you can come back to it. · Back to the job |
 | Updating | U1 as `job-board.md` §12.12 |
 | Job changed | This job changed while you were looking. Here's the latest. |
@@ -578,7 +578,7 @@ Same rules as `job-board.md` §12: sentence case; "job", never "task" or "chore"
 | Phone | {(415) 555-0142} · No phone number listed. |
 | Actions | Call · Text · Website · accessible names: Call: {name} · Text: {name} · Website: {name}, opens in a new tab |
 | Save | Save to this job · accessible name: Save to this job: {name} · after: Saved to this job (bookmark icon plus text, no fill) |
-| Toasts | Saved {name} to this job. · Saved {name} to this job, in place of the one before. |
+| Toasts | Saved to this job. · Saved to this job, in place of the one before. |
 | Errors | Couldn't save this pro. Check your connection and try again. · `bad_state`: Job changed (12.5) |
 | Offline reason | Back online to save this pro. |
 
@@ -596,7 +596,7 @@ Same rules as `job-board.md` §12: sentence case; "job", never "task" or "chore"
 | Offline (final) | A pro is saved. Connect to see their details. (no name, no Call; Sable's draft "Pro saved. Connect…" is replaced by this line) |
 | `place_gone` (final) | This business isn't on Google Maps any more. · You can remove it from this job and find another. · Remove pro · (Change pro, only in Needs a pro) |
 | `rate_limited` (final) | That's a lot of lookups for now. Try again in about {time}. · Try again (`{time}` as 12.5) |
-| `unavailable`, the "paused" state (final) | Finding pros is paused. Try again tomorrow. (no button) |
+| `unavailable`, the "paused" state (final) | Finding pros is paused. Try again later. (no button) |
 | Network, `upstream_error`, `upstream_timeout` | Couldn't load their details. Check your connection and try again. · Try again |
 | `server_error` | Something went wrong on our side. Try again in a little while. · Try again |
 | Remove toast (Needs a pro) | Removed the saved pro. · Undo |
@@ -639,7 +639,7 @@ Aligned with the ADR 0006 §2 error table. The client maps each code to words; t
 | 429 `rate_limited` (+ `retry_after_seconds`) | Search, saved pro | That's a lot of searches for now. Try again in about {time}. · saved pro: That's a lot of lookups for now. Try again in about {time}. |
 | 502 `upstream_error`, 504 `upstream_timeout`, network, client timeout (12 s) | Search | Couldn't search. Check your connection and try again. |
 | 502 / 504 / network | Saved pro | Couldn't load their details. Check your connection and try again. |
-| 503 `unavailable` (kill switch `PROS_ENABLED=false`, or Google's daily cap) | Search, saved pro | Finding pros is paused. Try again tomorrow. |
+| 503 `unavailable` (kill switch `PROS_ENABLED=false`, or Google's daily cap) | Search, saved pro | Finding pros is paused. Try again later. |
 | 500 `server_error` (includes a missing key today) | Search, saved pro | Something went wrong on our side. Try again in a little while. |
 | Missing function or table (`PGRST202`, `42P01`) | ZIP, saved pro | U1: Hearthlist is being updated |
 | `not_allowed` (RPC) | Remove, save | You can't do that on this job. |
@@ -722,7 +722,7 @@ The pinned footer **does** apply to the small sheets in this feature: **B8** (pr
 
 My first draft assumed some things the ADR has now settled. Settled and followed here: only the place ID is stored (§3); the ZIP column and `set_household_zip` for any member (§4); `save_chore_pro` in Needs a pro only, `remove_chore_pro` in any active status; History without a name; two functions; the error table; the 10 and 30 search limits and 60 and 100 lookup limits; no ZIP lookup (so no `no_such_zip`); the kill switch `PROS_ENABLED`; the attribution rules in §5. What I still need:
 
-1. **A distinct "not set up" answer.** The owner asked for an honest "Pro search isn't set up yet" when there is no Google key. The ADR maps a missing key to 500 `server_error`, and `PROS_ENABLED=false` to 503 `unavailable` (which I show as "Finding pros is paused. Try again tomorrow."). Shipping dark with the kill switch would then promise "tomorrow", which isn't true. Ask: one extra code, for example 503 `not_set_up`, for both a missing key and the kill switch, and keep `unavailable` for Google's daily cap. The copy for it is in 12.5. Until then both read as the ADR says.
+1. **A distinct "not set up" answer.** The owner asked for an honest "Pro search isn't set up yet" when there is no Google key. The ADR maps a missing key to 500 `server_error`, and `PROS_ENABLED=false` to 503 `unavailable` (which I show as "Finding pros is paused. Try again later."). Shipping dark with the kill switch would then promise "tomorrow", which isn't true. Ask: one extra code, for example 503 `not_set_up`, for both a missing key and the kill switch, and keep `unavailable` for Google's daily cap. The copy for it is in 12.5. Until then both read as the ADR says.
 2. **Undo after Remove.** I checked the RPCs: `remove_chore_pro` works in any active status, `save_chore_pro` only in Needs a pro. So Undo works only while the job is Needs a pro (a toast with Undo); in every other active status the screen uses an alert (8.3). Confirm that is intended, and that Undo failing with `bad_state` (the job moved on within 8 seconds) is the right answer.
 3. **The place ID on the board.** I need the board to know "a pro is saved" without a Google call, for the **Pro saved** marker and for the offline card. `listChorePros` (a read of `chore_pros`) can supply it; confirm that is what Ada's P1 provides, and whether `chore_board` should carry a boolean instead.
 4. **Once per visit.** `/api/pros/saved` is one call per visit to the job, held in memory (§3), so B4 must not call it again after claim, edit or other refreshes. Juno builds to that; please confirm 60 views a day per person is enough for a partner who opens the job often (it is for me).
@@ -800,7 +800,7 @@ Use the invented fixtures from ADR 0006 §7 ("Example Plumbing 1", 555-01xx numb
 
 1. **ZIP first time:** open Find pros with no ZIP; empty, letters, 4 digits, 6 digits, ZIP+4 paste (trimmed to five); save a valid ZIP and see the search start by itself; the ZIP is on Household for both members; no location prompt at any point; a `zip` in the request has no effect.
 2. **ZIP edit:** Household **Edit**, change, **Remove ZIP code**; the partner sees it after Refresh; the next search asks again after removal; `zip_missing` after a partner clears it mid-visit shows the ZIP ask; offline dims every ZIP control with its reason.
-3. **Entry:** from a Needs a pro job; from **Mark and find pros** (the job becomes Needs a pro, B11 opens); **Only mark it**; a job with a saved pro shows the Pro card and the "Pro saved" marker on the board; a Done job shows the pro read-only with Remove until it is Checked; a Checked or removed job has no Change or Remove; no entry on a job that isn't marked.
+3. **Entry:** from a Needs a pro job; from **Mark and find pros** (the job becomes Needs a pro, B11 opens); **Only mark it**; a job with a saved pro shows the Pro card and the "Pro saved" marker on the board; a Done job shows the pro read-only, with no Remove (the RPC allows it only while the job is active); a Checked or removed job has no Change or Remove; no entry on a job that isn't marked.
 4. **Trade map:** every category in 6.2 starts as the listed trade; Other starts as Handyman and doesn't auto-search; changing the trade doesn't change the job's category; the safety note shows for the five Safety first categories.
 5. **Search states** (mock the functions): loading with the polite status; 10 results in Google's order; 1 result; no results; `upstream_error`; `upstream_timeout`; `rate_limited` with each retry range (under 90 seconds, minutes, hours); `unavailable`; `server_error`; offline (line, dimmed Search, form kept); U1; session ended. No state says "API", "key" or "quota".
 6. **Result card:** name, area, rating line, reviews link, phone, Call, Text, Website, Save; a result with no rating, no phone, no website; one review; 1,204 reviews; the rating read as one sentence; third-party attributions shown; links open correctly (`tel:` and `sms:` on a real iPhone and Android, including a landline; reviews and website in a new tab with `noopener`); Text hidden on a desktop pointer; Google's block is visually separate and the note is outside it.
@@ -809,7 +809,7 @@ Use the invented fixtures from ADR 0006 §7 ("Example Plumbing 1", 555-01xx numb
    - Save only while Needs a pro; the partner sees the "Saved pro" heading with the name under it, "Saved by {Name}", Call and Website through `/api/pros/saved`; History says "saved a pro" with no name.
    - Change shows the saved result as **Saved to this job** and replaces it.
    - Remove in Needs a pro: toast with Undo; Undo restores; Undo after the job moved on fails with the plain line.
-   - Remove in Open or Done: the alert, **Keep pro** focused.
+   - Remove in Open: the alert; on a Done job, no Remove button, **Keep pro** focused.
    - Any member (creator, assignee, other) can do each.
 9. **Saved pro states:** loading, offline ("A pro is saved. Connect to see their details."), `place_gone` with Remove, `rate_limited`, `unavailable`, `upstream_error`; the details are fetched once per visit, not after a claim or edit.
 10. **No Google data on the device:** after a search and a saved view, `localStorage`, `sessionStorage`, IndexedDB and the service worker cache hold no name, phone, website, rating or address; only the place ID may appear.
@@ -826,4 +826,4 @@ Needs: mobile-pwa-expert → build per sections 3 to 9, 11 to 13 and the copy in
 Needs: security-expert → the honest note's wording (7.6, 15.6); no Google data on the device (section 14)
 Needs: qa-engineer → scenarios in section 18
 Needs: orchestrator → Q1 to Q8 stay open with the defaults in section 16; W4: does the emergency line need a source link; the Privacy Policy and Terms before any real household uses this; keep the product document, landing page and system prompt silent about this feature until it ships
-Risks / open questions: (1) With no distinct "not set up" code, shipping with `PROS_ENABLED=false` reads as "paused, try again tomorrow" (15.1). (2) Because the name can't be stored, the offline card and History can't name the pro, so the partner learns who it is only online. (3) Any member can replace a partner's saved pro while the job is Needs a pro; "Saved by", History and Undo are the mitigation. (4) `knowledge/ux-designer-apple-hig/docs/03-hig-privacy-permissions.md` still lists a "Find pros near me" location permission that the owner's choice replaces; other knowledge conflicts from the job-board spec remain (agent-builder).
+Risks / open questions: (1) With no distinct "not set up" code, shipping with `PROS_ENABLED=false` reads as "paused, try again later" (15.1). (2) Because the name can't be stored, the offline card and History can't name the pro, so the partner learns who it is only online. (3) Any member can replace a partner's saved pro while the job is Needs a pro; "Saved by", History and Undo are the mitigation. (4) `knowledge/ux-designer-apple-hig/docs/03-hig-privacy-permissions.md` still lists a "Find pros near me" location permission that the owner's choice replaces; other knowledge conflicts from the job-board spec remain (agent-builder).
