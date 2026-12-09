@@ -31,6 +31,14 @@ A mobile-first, installable web app (PWA) for couples and households who live to
 ## Status
 Pre-launch. Live: the landing page (`site/`) and the chat helper (`/api/chat`). Nothing else is live: do not say users can sign in, book pros or pay.
 
+## In build: v2 household job board (Phase 2a, `docs/adr/0005-v2-job-board.md`)
+Not live until the owner runs the migrations and ships it; keep saying so until then. Scope: households and invite codes (no email), jobs with the status machine (open, in progress, done, checked, reopened, needs a pro, cancelled), before and after photos, a fair-share count, repeats, a read-only offline view. The tabs are Jobs, Household, Account; "Add job" is a labelled button above the tab bar. Rules that shape copy:
+- **Any member except the person who finished a job can check or reopen it.** A one-member household checks automatically. Done has no undo and needs an after photo. Checked is final.
+- **Due dates are days** (a date in the household's timezone), not times.
+- **The urgency band is Urgent or Soon, never a number.** No score, no points.
+- Fair share is counts only, never ranked. No push, email, SMS, pros, quotes or payments in v2; "Needs a pro" shows "Pro Match is coming".
+- Photos are visible to household members only.
+
 ## Decided (see docs/decisions.md)
 Static PWA on Netlify + Netlify Functions, no other servers; Supabase for data, auth and photos; Netlify Free plan; Agent Console Approve commits straight to `main`; fine-grained personal access token; no rip-current proxy.
 
