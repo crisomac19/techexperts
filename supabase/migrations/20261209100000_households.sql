@@ -139,13 +139,18 @@ create or replace function private.detach_member(p_household uuid, p_user uuid) 
 language plpgsql set search_path = '' as $$
 begin
   if to_regclass('public.chores') is not null then
-    update public.chores
-       set assignee_id = null,
-           status = case when status in ('assigned', 'in_progress', 'reopened') then 'open'::public.chore_status else status end,
-           updated_at = now()
-     where household_id = p_household
-       and assignee_id = p_user
-       and status in ('assigned', 'in_progress', 'reopened', 'needs_pro');
+    -- each job handed back to the board gets an 'unassigned' event (chore_events exists from migration 2)
+    with moved as (
+      update public.chores
+         set assignee_id = null,
+             status = case when status in ('assigned', 'in_progress', 'reopened') then 'open'::public.chore_status else status end,
+             updated_at = now()
+       where household_id = p_household
+         and assignee_id = p_user
+         and status in ('assigned', 'in_progress', 'reopened', 'needs_pro')
+      returning id, household_id)
+    insert into public.chore_events (chore_id, household_id, actor_id, event)
+    select m.id, m.household_id, (select auth.uid()), 'unassigned' from moved m;
   end if;
   delete from public.household_members where household_id = p_household and user_id = p_user;
 end

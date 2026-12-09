@@ -136,7 +136,7 @@ describe("hardening: grants, RLS, definer functions", () => {
   });
 
   test("clients hold no insert, update or delete on any job-board table or view", async () => {
-    for (const t of ["households", "household_members", "household_invites", "chores", "chore_photos", "chore_board", "household_fair_share"]) {
+    for (const t of ["households", "household_members", "household_invites", "chores", "chore_photos", "chore_events", "chore_board", "household_fair_share", "my_household"]) {
       for (const priv of ["insert", "update", "delete"]) {
         const { rows } = await w.db.query("select has_table_privilege('authenticated', $1, $2) as ok", [`public.${t}`, priv]);
         assert.equal(rows[0].ok, false, `${t} ${priv}`);
@@ -597,7 +597,7 @@ describe("who may do what", () => {
     await denied(w.rpc(B, "complete_chore", { p_id: c.id, p_photo_path: mine }), "bad_state"); // already done
   });
 
-  test("complete: a member may finish an unassigned job and becomes its assignee; the creator's own job is verified at once", async () => {
+  test("complete: a member may finish an unassigned job and becomes its assignee; it waits for a checker even if the creator did it", async () => {
     const c = await w.chore(A);
     const p = w.photoPath(w.h1, c.id);
     await w.putObject(B, p);
@@ -606,23 +606,37 @@ describe("who may do what", () => {
     const mine = await w.chore(A, { p_assignee_id: A });
     const p2 = w.photoPath(w.h1, mine.id);
     await w.putObject(A, p2);
-    const v = await w.rpc(A, "complete_chore", { p_id: mine.id, p_photo_path: p2 });
-    assert.deepEqual([v.status, v.verified_by], ["verified", A]);
-    assert.ok(v.verified_at);
+    const own = await w.rpc(A, "complete_chore", { p_id: mine.id, p_photo_path: p2 });
+    assert.deepEqual([own.status, own.verified_at], ["done", null], "three members, so the partner checks it");
   });
 
-  test("verify and reopen: the creator only, from done; reopen needs a reason and keeps the assignee", async () => {
+  test("a household of one verifies its own completion at once, and both events are logged", async () => {
+    const solo = await w.rpc(C, "create_chore", { p_household_id: w.h2, p_title: "Solo", p_assignee_id: C });
+    const p = w.photoPath(w.h2, solo.id);
+    await w.putObject(C, p);
+    const v = await w.rpc(C, "complete_chore", { p_id: solo.id, p_photo_path: p });
+    assert.deepEqual([v.status, v.verified_by], ["verified", C]);
+    const ev = (await w.q(C, "select event from chore_events where chore_id = $1 order by id", [solo.id])).rows.map((r) => r.event);
+    assert.deepEqual(ev, ["created", "done", "verified"]);
+  });
+
+  test("verify and reopen: any member except the completer, from done only; reopen needs a reason and keeps the assignee", async () => {
     const c = await w.chore(A, { p_assignee_id: B });
     const p = w.photoPath(w.h1, c.id);
     await w.putObject(B, p);
     await w.rpc(B, "complete_chore", { p_id: c.id, p_photo_path: p });
-    await denied(w.rpc(B, "verify_chore", { p_id: c.id }), "not_allowed", "42501");
-    await denied(w.rpc(D, "reopen_chore", { p_id: c.id, p_reason: "x" }), "not_allowed");
+    await denied(w.rpc(B, "verify_chore", { p_id: c.id }), "not_allowed", "42501"); // the completer cannot check their own work
+    await denied(w.rpc(B, "reopen_chore", { p_id: c.id, p_reason: "x" }), "not_allowed");
+    await denied(w.rpc(C, "verify_chore", { p_id: c.id }), "not_found"); // other household
     await denied(w.rpc(A, "reopen_chore", { p_id: c.id, p_reason: "  " }), "bad_input");
     await denied(w.rpc(A, "reopen_chore", { p_id: c.id, p_reason: "x".repeat(301) }), "bad_input");
-    const re = await w.rpc(A, "reopen_chore", { p_id: c.id, p_reason: "Still dripping" });
+    const board = (await w.q(D, "select can_check from chore_board where id = $1", [c.id])).rows[0];
+    assert.equal(board.can_check, true, "a third member, not the creator, may check");
+    assert.equal((await w.q(B, "select can_check from chore_board where id = $1", [c.id])).rows[0].can_check, false);
+    const re = await w.rpc(D, "reopen_chore", { p_id: c.id, p_reason: "Still dripping" });
     assert.deepEqual([re.status, re.assignee_id, re.reopen_reason, re.completed_by, re.completed_at], ["reopened", B, "Still dripping", null, null]);
     assert.ok(re.reopened_at);
+    assert.equal((await w.q(A, "select can_check from chore_board where id = $1", [c.id])).rows[0].can_check, false, "only done jobs can be checked");
     assert.equal((await w.db.query("select count(*)::int as n from chore_photos where chore_id = $1", [c.id])).rows[0].n, 1, "the photo stays");
     // the same assignee starts again and must give a NEW after photo
     await w.rpc(B, "start_chore", { p_id: c.id });
@@ -630,16 +644,60 @@ describe("who may do what", () => {
     const p2 = w.photoPath(w.h1, c.id);
     await w.putObject(B, p2);
     await w.rpc(B, "complete_chore", { p_id: c.id, p_photo_path: p2 });
-    const ver = await w.rpc(A, "verify_chore", { p_id: c.id });
-    assert.deepEqual([ver.status, ver.verified_by], ["verified", A]);
-    await denied(w.rpc(A, "verify_chore", { p_id: c.id }), "bad_state");
+    const ver = await w.rpc(D, "verify_chore", { p_id: c.id });
+    assert.deepEqual([ver.status, ver.verified_by], ["verified", D]);
+    await denied(w.rpc(D, "verify_chore", { p_id: c.id }), "bad_state");
+    await denied(w.rpc(A, "reopen_chore", { p_id: c.id, p_reason: "too late" }), "bad_state"); // verified is final
+    await denied(w.rpc(A, "reopen_chore", { p_id: c.id, p_reason: "too late" }), "bad_state", "P0001");
   });
 
-  test("when the creator has left, any member acts as creator", async () => {
+  test("the event log has one row per transition, nothing for edits or photos, and clients cannot write it", async () => {
+    const c = await w.chore(A);
+    await w.rpc(B, "claim_chore", { p_id: c.id });
+    await w.rpc(B, "assign_chore", { p_id: c.id, p_assignee_id: D });
+    await w.rpc(D, "assign_chore", { p_id: c.id, p_assignee_id: null });
+    await w.rpc(A, "update_chore", { p_id: c.id, p_title: "Edited", p_category: "other", p_severity: "normal" });
+    const pp = w.photoPath(w.h1, c.id);
+    await w.putObject(A, pp);
+    await w.rpc(A, "add_chore_photo", { p_id: c.id, p_kind: "before", p_photo_path: pp });
+    await w.rpc(B, "claim_chore", { p_id: c.id });
+    await w.rpc(B, "start_chore", { p_id: c.id });
+    const p = w.photoPath(w.h1, c.id);
+    await w.putObject(B, p);
+    await w.rpc(B, "complete_chore", { p_id: c.id, p_photo_path: p });
+    await w.rpc(A, "reopen_chore", { p_id: c.id, p_reason: "again" });
+    await w.rpc(B, "mark_needs_pro", { p_id: c.id });
+    await w.rpc(A, "cancel_chore", { p_id: c.id });
+    const rows = (await w.q(D, "select event, actor_id, assignee_id from chore_events where chore_id = $1 order by id", [c.id])).rows;
+    assert.deepEqual(rows.map((r) => r.event), ["created", "claimed", "assigned", "unassigned", "claimed", "started", "done", "reopened", "needs_pro", "cancelled"]);
+    assert.deepEqual([rows[0].actor_id, rows[1].assignee_id, rows[2].assignee_id, rows[3].assignee_id, rows[6].actor_id], [A, B, D, null, B]);
+    assert.equal((await w.q(C, "select id from chore_events where chore_id = $1", [c.id])).rows.length, 0, "other households see no events");
+    assert.ok((await w.q(C, "select id from chore_events")).rows.every((r) => r.id), "C still sees its own household's events");
+    await rlsDenied(w.q(A, "insert into chore_events (chore_id, household_id, event) values ($1, $2, 'done')", [c.id, w.h1]));
+    await rlsDenied(w.q(A, "delete from chore_events"));
+    await rlsDenied(w.q(A, "update chore_events set event = 'created'"));
+    await rlsDenied(w.q(null, "select * from chore_events"));
+    const priv = await w.db.query("select has_function_privilege('authenticated', 'private.log_event(uuid, uuid, text, uuid)', 'execute') as e");
+    assert.equal(priv.rows[0].e, false);
+  });
+
+  test("leaving writes an 'unassigned' event for each job handed back", async () => {
     const w2 = await world();
-    const id = await w2.choreInStatus("done", { assignee: B, createdBy: A });
+    const a = await w2.choreInStatus("assigned", { assignee: B });
+    const b = await w2.choreInStatus("in_progress", { assignee: B });
+    await w2.rpc(B, "leave_household", { p_household_id: w2.h1 });
+    const ev = (await w2.db.query("select chore_id, event, actor_id from chore_events order by chore_id")).rows;
+    assert.deepEqual(ev.map((e) => e.event), ["unassigned", "unassigned"]);
+    assert.deepEqual(ev.map((e) => e.chore_id).sort(), [a, b].sort());
+    assert.ok(ev.every((e) => e.actor_id === B));
+  });
+
+  test("when the creator has left, any member acts as creator (cancel, update, assign)", async () => {
+    const w2 = await world();
+    const id = await w2.choreInStatus("open", { assignee: null, createdBy: A });
+    await denied(w2.rpc(D, "cancel_chore", { p_id: id }), "not_allowed"); // A is still here
     await w2.rpc(A, "leave_household", { p_household_id: w2.h1 });
-    assert.equal((await w2.rpc(D, "verify_chore", { p_id: id })).status, "verified");
+    assert.equal((await w2.rpc(D, "cancel_chore", { p_id: id })).status, "cancelled");
   });
 
   test("needs_pro: any member; the creator can send it back to the board", async () => {
@@ -711,10 +769,10 @@ describe("repeating jobs", () => {
     assert.equal(next.d, expected);
   });
 
-  test("a creator's own repeating job (verified at once) also repeats; a one-off does not; cancelling the next ends the series", async () => {
+  test("a creator's own repeating job (waits for a checker) also repeats; a one-off does not; cancelling the next ends the series", async () => {
     const c = await w.chore(A, { p_due_on: await today(), p_repeat_unit: "day", p_repeat_every: 2, p_assignee_id: A });
     const done = await complete(A, c);
-    assert.equal(done.status, "verified");
+    assert.equal(done.status, "done");
     const next = (await w.db.query("select id, due_on::text as d from chores where repeat_of = $1", [c.id])).rows[0];
     assert.equal(next.d, await shift(2));
     const one = await w.chore(A, { p_assignee_id: A });
@@ -928,6 +986,34 @@ describe("photos and the chore-photos bucket", () => {
     assert.equal((await w.q(C, "select id from chore_photos")).rows.length, 0);
     await rlsDenied(w.q(A, "delete from chore_photos"));
     await rlsDenied(w.q(A, "update chore_photos set kind = 'after'"));
+  });
+});
+
+describe("repeat ranges and my_household", () => {
+  let w;
+  before(async () => { w = await world(); });
+
+  test("repeat every: day 1-365, week 1-52, month 1-12", async () => {
+    const ok = [["day", 1], ["day", 365], ["week", 52], ["month", 12], ["month", 3]];
+    const bad = [["day", 366], ["week", 53], ["month", 13], ["day", 0], ["month", 0], ["year", 1]];
+    for (const [u, n] of ok) await w.chore(A, { p_due_on: "2027-06-01", p_repeat_unit: u, p_repeat_every: n });
+    for (const [u, n] of bad) await denied(w.chore(A, { p_due_on: "2027-06-01", p_repeat_unit: u, p_repeat_every: n }), "bad_input", "22023");
+  });
+
+  test("my_household: one row for the caller with role, name, count and has_chores; none before a household", async () => {
+    const before = (await w.q(B, "select * from my_household")).rows;
+    assert.equal(before.length, 1);
+    assert.deepEqual([before[0].household_id, before[0].name, before[0].timezone, before[0].my_role, before[0].my_display_name, before[0].member_count],
+      [w.h1, "Ana & Ben", "UTC", "member", "Ben", 3]);
+    assert.equal((await w.q(A, "select my_role from my_household")).rows[0].my_role, "owner");
+    assert.equal((await w.q(E, "select * from my_household")).rows.length, 0);
+    assert.equal((await w.q(C, "select household_id, member_count, has_chores from my_household")).rows[0].member_count, 1);
+    const fresh = await world();
+    assert.equal((await fresh.q(A, "select has_chores from my_household")).rows[0].has_chores, false);
+    await fresh.chore(A);
+    assert.equal((await fresh.q(A, "select has_chores from my_household")).rows[0].has_chores, true);
+    await rlsDenied(w.q(null, "select * from my_household"));
+    assert.equal((await w.db.query("select has_table_privilege('anon', 'public.my_household', 'select') as a, has_table_privilege('authenticated', 'public.my_household', 'select') as b")).rows[0].a, false);
   });
 });
 

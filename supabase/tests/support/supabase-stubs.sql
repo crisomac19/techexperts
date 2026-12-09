@@ -6,6 +6,12 @@
 create role anon nologin;
 create role authenticated nologin;
 
+-- Supabase gives anon and authenticated execute on every new function in public (default privileges), which is why the
+-- migrations revoke it by name. Without this line the revoke-from-anon tests could not fail.
+alter default privileges in schema public grant execute on functions to anon, authenticated;
+create schema if not exists private;
+alter default privileges in schema private grant execute on functions to anon, authenticated;
+
 create schema auth;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 create function auth.uid() returns uuid language sql stable as $$

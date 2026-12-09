@@ -42,7 +42,7 @@ create table if not exists public.chores (
   status          public.chore_status not null default 'open',
   due_on          date,
   repeat_unit     text check (repeat_unit in ('day', 'week', 'month')),
-  repeat_every    smallint check (repeat_every between 1 and 365),
+  repeat_every    smallint,
   repeat_of       uuid references public.chores (id) on delete set null,
   created_by      uuid references auth.users (id) on delete set null,
   assignee_id     uuid references auth.users (id) on delete set null,
@@ -57,6 +57,11 @@ create table if not exists public.chores (
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   constraint chores_repeat_pair check ((repeat_unit is null) = (repeat_every is null)),
+  -- ADR 0005 section 10 Q6: day 1-365, week 1-52, month 1-12
+  constraint chores_repeat_range check (repeat_unit is null
+    or (repeat_unit = 'day' and repeat_every between 1 and 365)
+    or (repeat_unit = 'week' and repeat_every between 1 and 52)
+    or (repeat_unit = 'month' and repeat_every between 1 and 12)),
   constraint chores_repeat_needs_due check (repeat_unit is null or due_on is not null),
   constraint chores_id_household_key unique (id, household_id)
 );
@@ -82,6 +87,22 @@ create table if not exists public.chore_photos (
 );
 create index if not exists chore_photos_chore_idx on public.chore_photos (chore_id);
 create index if not exists chore_photos_household_idx on public.chore_photos (household_id);
+
+-- One row per transition, written only inside the RPCs. No free text (the reopen reason stays on chores).
+create table if not exists public.chore_events (
+  id           bigint generated always as identity primary key,
+  chore_id     uuid not null,
+  household_id uuid not null,
+  actor_id     uuid references auth.users (id) on delete set null,
+  event        text not null check (event in ('created', 'claimed', 'assigned', 'unassigned', 'started', 'done',
+                                              'verified', 'reopened', 'needs_pro', 'cancelled')),
+  assignee_id  uuid references auth.users (id) on delete set null,
+  created_at   timestamptz not null default now(),
+  constraint chore_events_chore_fk foreign key (chore_id, household_id)
+    references public.chores (id, household_id) on delete cascade
+);
+create index if not exists chore_events_chore_idx on public.chore_events (chore_id, created_at);
+create index if not exists chore_events_household_idx on public.chore_events (household_id);
 
 -- ---------------------------------------------------------------------------------------------
 -- Private helpers
@@ -138,6 +159,13 @@ begin
   execute v_sql;
 end
 $obj$;
+
+-- Appends one event for the caller. Used by every transition RPC; not callable by clients.
+create or replace function private.log_event(p_chore uuid, p_household uuid, p_event text, p_assignee uuid default null) returns void
+language sql security definer set search_path = '' as $$
+  insert into public.chore_events (chore_id, household_id, actor_id, event, assignee_id)
+  values (p_chore, p_household, (select auth.uid()), p_event, p_assignee);
+$$;
 
 create or replace function private.chore_is_active(p_status public.chore_status) returns boolean
 language sql immutable set search_path = '' as $$
@@ -218,12 +246,17 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 alter table public.chores enable row level security;
 alter table public.chore_photos enable row level security;
-revoke all on table public.chores, public.chore_photos from anon, authenticated;
+alter table public.chore_events enable row level security;
+revoke all on table public.chores, public.chore_photos, public.chore_events from anon, authenticated;
 grant select on table public.chores to authenticated;
 grant select on table public.chore_photos to authenticated;
+grant select on table public.chore_events to authenticated;
 
 drop policy if exists "chores: members read" on public.chores;
 create policy "chores: members read" on public.chores for select to authenticated
+  using ( private.is_member(household_id) );
+drop policy if exists "chore_events: members read" on public.chore_events;
+create policy "chore_events: members read" on public.chore_events for select to authenticated
   using ( private.is_member(household_id) );
 drop policy if exists "chore_photos: members read" on public.chore_photos;
 create policy "chore_photos: members read" on public.chore_photos for select to authenticated
@@ -237,7 +270,8 @@ create or replace view public.chore_board with (security_invoker = true) as
 select c.*,
        b.urgency_band,
        case b.urgency_band when 'urgent' then 0 when 'soon' then 1 else 2 end as urgency_rank,
-       (private.chore_is_active(c.status) and c.due_on is not null and c.due_on < t.today) as is_overdue
+       (private.chore_is_active(c.status) and c.due_on is not null and c.due_on < t.today) as is_overdue,
+       (c.status = 'done' and c.completed_by is distinct from (select auth.uid())) as can_check
   from public.chores c
   join public.households h on h.id = c.household_id
  cross join lateral (select (now() at time zone h.timezone)::date as today) t
@@ -252,8 +286,18 @@ select m.household_id,
            and c.status in ('done', 'verified') and c.completed_at > now() - interval '30 days')::int as completed_30d
   from public.household_members m;
 
-revoke all on public.chore_board, public.household_fair_share from anon, authenticated;
-grant select on public.chore_board, public.household_fair_share to authenticated;
+-- The caller's household (one row, or none before the first household). Counts what RLS lets the caller see.
+create or replace view public.my_household with (security_invoker = true) as
+select h.id as household_id, h.name, h.timezone,
+       m.role as my_role, m.display_name as my_display_name,
+       (select count(*) from public.household_members x where x.household_id = h.id)::int as member_count,
+       exists (select 1 from public.chores c where c.household_id = h.id) as has_chores
+  from public.household_members m
+  join public.households h on h.id = m.household_id
+ where m.user_id = (select auth.uid());
+
+revoke all on public.chore_board, public.household_fair_share, public.my_household from anon, authenticated;
+grant select on public.chore_board, public.household_fair_share, public.my_household to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
 -- Chore RPCs. Every one: security definer, search_path '', auth.uid() required, membership checked,
@@ -301,6 +345,7 @@ begin
   exception when check_violation then
     raise exception 'bad_input' using errcode = '22023';
   end;
+  perform private.log_event(c.id, c.household_id, 'created', p_assignee_id);
   return c;
 end
 $$;
@@ -340,6 +385,7 @@ begin
   if not private.chore_is_active(c.status) or c.assignee_id is not null then raise exception 'bad_state' using errcode = 'P0001'; end if;
   update public.chores set assignee_id = (select auth.uid()), status = 'assigned', updated_at = now()
    where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'claimed', c.assignee_id);
   return c;
 end
 $$;
@@ -363,6 +409,7 @@ begin
          status = case when p_assignee_id is null then 'open'::public.chore_status else 'assigned'::public.chore_status end,
          updated_at = now()
    where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, case when p_assignee_id is null then 'unassigned' else 'assigned' end, p_assignee_id);
   return c;
 end
 $$;
@@ -375,12 +422,13 @@ begin
   if c.assignee_id is distinct from (select auth.uid()) then raise exception 'not_allowed' using errcode = '42501'; end if;
   if c.status not in ('assigned', 'reopened') then raise exception 'bad_state' using errcode = 'P0001'; end if;
   update public.chores set status = 'in_progress', updated_at = now() where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'started');
   return c;
 end
 $$;
 
--- Done with the after-photo in one step. The assignee, or any member when unassigned. When the completer is the creator
--- there is nobody else to verify, so it goes straight to verified. Creates the next occurrence of a repeating job.
+-- Done with the after-photo in one step. The assignee, or any member when unassigned. Goes straight to verified only when
+-- the completer is the household's only member. Creates the next occurrence of a repeating job.
 create or replace function public.complete_chore(p_id uuid, p_photo_path text, p_note text default null) returns public.chores
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -406,7 +454,8 @@ begin
     raise exception 'bad_input' using errcode = '22023';
   end;
 
-  v_self := private.acts_as_creator(c);
+  -- Auto-verify only when nobody else can check (a household of one). Otherwise it waits for a checker (ADR 0005 section 10 Q1).
+  v_self := (select count(*) from public.household_members m where m.household_id = c.household_id) = 1;
   update public.chores
      set status = case when v_self then 'verified'::public.chore_status else 'done'::public.chore_status end,
          assignee_id = coalesce(assignee_id, v_uid),
@@ -414,6 +463,8 @@ begin
          verified_by = case when v_self then v_uid end, verified_at = case when v_self then now() end,
          updated_at = now()
    where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'done');
+  if v_self then perform private.log_event(c.id, c.household_id, 'verified'); end if;
 
   if c.repeat_unit is not null then
     select (now() at time zone h.timezone)::date into v_today from public.households h where h.id = c.household_id;
@@ -434,10 +485,12 @@ language plpgsql security definer set search_path = '' as $$
 declare c public.chores;
 begin
   c := private.chore_for_update(p_id);
-  if not private.acts_as_creator(c) then raise exception 'not_allowed' using errcode = '42501'; end if;
+  -- checker: any member except whoever completed it
+  if c.completed_by is not distinct from (select auth.uid()) then raise exception 'not_allowed' using errcode = '42501'; end if;
   if c.status <> 'done' then raise exception 'bad_state' using errcode = 'P0001'; end if;
   update public.chores set status = 'verified', verified_by = (select auth.uid()), verified_at = now(), updated_at = now()
    where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'verified');
   return c;
 end
 $$;
@@ -447,13 +500,14 @@ language plpgsql security definer set search_path = '' as $$
 declare c public.chores;
 begin
   c := private.chore_for_update(p_id);
-  if not private.acts_as_creator(c) then raise exception 'not_allowed' using errcode = '42501'; end if;
-  if c.status <> 'done' then raise exception 'bad_state' using errcode = 'P0001'; end if;
+  if c.completed_by is not distinct from (select auth.uid()) then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if c.status <> 'done' then raise exception 'bad_state' using errcode = 'P0001'; end if;  -- never from verified
   p_reason := private.clean_text(p_reason, 300);
   update public.chores
      set status = 'reopened', reopen_reason = p_reason, reopened_at = now(),
          completed_by = null, completed_at = null, completion_note = null, updated_at = now()
    where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'reopened');
   return c;
 end
 $$;
@@ -465,6 +519,7 @@ begin
   c := private.chore_for_update(p_id);
   if c.status not in ('open', 'assigned', 'in_progress', 'reopened') then raise exception 'bad_state' using errcode = 'P0001'; end if;
   update public.chores set status = 'needs_pro', updated_at = now() where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'needs_pro');
   return c;
 end
 $$;
@@ -477,6 +532,7 @@ begin
   if not private.acts_as_creator(c) then raise exception 'not_allowed' using errcode = '42501'; end if;
   if not private.chore_is_active(c.status) then raise exception 'bad_state' using errcode = 'P0001'; end if;
   update public.chores set status = 'cancelled', cancelled_at = now(), updated_at = now() where id = c.id returning * into c;
+  perform private.log_event(c.id, c.household_id, 'cancelled');
   return c;
 end
 $$;
@@ -521,6 +577,7 @@ revoke all on function private.chore_is_active_in(uuid, uuid) from public, anon;
 revoke all on function private.photo_object_ok(text, uuid) from public, anon, authenticated;
 revoke all on function private.chore_is_active(public.chore_status) from public, anon;
 revoke all on function private.acts_as_creator(public.chores) from public, anon, authenticated;
+revoke all on function private.log_event(uuid, uuid, text, uuid) from public, anon, authenticated;
 revoke all on function private.chore_for_update(uuid) from public, anon, authenticated;
 revoke all on function private.next_due_on(date, text, int, date) from public, anon, authenticated;
 revoke all on function private.urgency_score(text, text, date, timestamptz, date) from public, anon;
@@ -559,7 +616,7 @@ grant execute on function public.add_chore_photo(uuid, text, text) to authentica
 
 do $done$
 begin
-  raise notice 'Hearthlist migration 2 of 3 applied: chores, chore_photos, views chore_board and household_fair_share, 11 chore RPCs.';
+  raise notice 'Hearthlist migration 2 of 3 applied: chores, chore_photos, chore_events, views chore_board, household_fair_share and my_household, 11 chore RPCs.';
   raise notice 'Next: run 20261209100200_chore_photos_storage.sql.';
 end
 $done$;

@@ -213,6 +213,7 @@ button.photo, a.photo { padding: 0; background: none; border: 0; text-align: lef
 .sheet__bar .btn { width: auto; }
 @container sheet (max-width: 17rem) {
   .sheet__bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "title title" "cancel save"; }
+  .sheet__bar .btn { width: 100%; }
 }
 .sheet__form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .sheet__note { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
@@ -254,8 +255,8 @@ textarea.field__input { min-height: 6rem; padding: var(--space-2) var(--space-3)
 
 /* First run (F1) and "not in a household" (E1) */
 .choice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-3); }   /* two equal cards, stacked on a phone */
-.choice-card { display: grid; gap: var(--space-1); align-content: start; position: relative; min-height: 5.5rem; padding: var(--space-4); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); text-decoration: none; transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); -webkit-tap-highlight-color: transparent; }
-.choice-card__title { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-h5); font-weight: 500; line-height: 1.4; }
+.choice-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); align-content: start; position: relative; min-height: 5.5rem; padding: min(var(--space-4), 5vw); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-1); text-decoration: none; transition: box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); -webkit-tap-highlight-color: transparent; }
+.choice-card__title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-h5); font-weight: 500; line-height: 1.4; }
 .choice-card__text { color: var(--color-text-muted); }
 @media (hover: hover) { .choice-card:hover { box-shadow: var(--shadow-2); } }
 .choice-card:active { background: var(--color-surface-sunken); }
