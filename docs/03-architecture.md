@@ -1,6 +1,6 @@
 # 03 · Architecture: static Netlify site + Netlify Functions + Supabase Auth
 
-Research date: December 2026. Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed, security-reviewed in Vera's v1 review P1, awaiting owner acceptance; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
+Research date: December 2026. **v2.2 (2026-12-09):** Find pros nearby per [ADR 0006](adr/0006-find-pros-nearby.md) (§5, §6, §8). Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed, security-reviewed in Vera's v1 review P1, awaiting owner acceptance; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
 
 ## 1. Decisions
 
@@ -49,9 +49,9 @@ The build plan says keys are "called from an Edge Function" (Supabase Edge Funct
  │     ├─ requireUser(handler) (netlify/lib/auth/): getClaims(token) via JWKS + iss/aud/role/is_anonymous/exp
  │     │                                 ─► query as the user (RLS), read profiles.role ─► 401 / 403 / handler
  │     ├─ publicRoute: public-config, chat (landing helper: rate limit, Origin, caps)
- │     ├─ user:    notify, places-search, quotes …
+ │     ├─ user:    notify, pros/search, pros/saved, quotes …
  │     ├─ machine: /api/hooks/reminders (HMAC + timestamp ≤5 min, IDs only, idempotent), stripe-webhook (Stripe signature)
- │     └─ ──► OneSignal REST · Resend · Twilio · Google Places/Geocoding · Stripe · Cloudinary (optional) · Sentry · PostHog
+ │     └─ ──► OneSignal REST · Resend · Twilio · Google Places (Text Search, Place Details) · Stripe · Cloudinary (optional) · Sentry · PostHog
  │
  CONSOLE SITE  https://<console-host>   console-site/ + netlify/functions-console/   (CONSOLE_ENABLED = "true")
  Owner's browser, dedicated super_admin account only (created in the Supabase dashboard; no Google, no open sign-up)
@@ -158,8 +158,9 @@ Never console-writable (A52, ADR 0002 Amendment 4): `site/app/sw.js`, every `ven
 The browser needs a few **public** values:
 - the Supabase URL and **publishable key** (`sb_publishable_...`);
 - the OneSignal app ID;
-- the Stripe publishable key;
-- the domain-restricted Maps browser key.
+- the Stripe publishable key.
+
+There is **no Maps browser key**: Find pros nearby has no map and calls Google only from functions ([ADR 0006](adr/0006-find-pros-nearby.md)).
 
 Serve them from a tiny public function, `GET /api/public-config`. It reads env vars and returns JSON with `Cache-Control: public, max-age=300`. Nothing is committed and nothing secret is in the response.
 
@@ -189,8 +190,8 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | `URL`, `DEPLOY_PRIME_URL`, `CONTEXT` | no; set by Netlify, read-only | provided | provided | guard host and Origin checks, `devBaseUrl()`; `/api/chat` also accepts `DEPLOY_PRIME_URL` as an Origin (D18, ADR 0003 §2) |
 | `CONSOLE_ADMIN_USER_IDS` | no (integrity matters; only the owner sets it) | — (**never**) | **required**, Production context only: comma-separated `super_admin` UUIDs (A33, owner round 2). **Unset or empty fails closed:** no console function except the config route lets anyone through. A change needs a redeploy, so demoting in SQL stays the fastest stop | `requireConsoleAdmin` (after the role) |
 | `SUPABASE_HOOK_SECRET` (name to confirm) | yes, narrow; 32 random bytes (64 hex chars) | yes (ADR 0002 §9 row a, accepted) | — | `/api/hooks/reminders`: verifies the HMAC-SHA256 signature over body + timestamp; the same key sits in Supabase Vault. One secret per purpose |
-| `GOOGLE_MAPS_SERVER_KEY` | yes (API-restricted) | yes | — | places-search, geocoding |
-| `GOOGLE_MAPS_BROWSER_KEY` | no (HTTP-referrer restricted) | yes | — | public-config |
+| `GOOGLE_MAPS_API_KEY` (was `GOOGLE_MAPS_SERVER_KEY` here) | yes; restricted to Places API (New), no application restriction (Netlify has no fixed IP); every other Places method capped at 0 per day | yes, Production context only | — (**never**) | `/api/pros/search`, `/api/pros/saved` ([ADR 0006](adr/0006-find-pros-nearby.md) §6). No browser Maps key exists |
+| `PROS_ENABLED` | no | optional: only `"false"` turns both pros functions off | — | Find pros nearby kill switch (ADR 0006 §2) |
 | `ONESIGNAL_APP_ID` / `ONESIGNAL_REST_API_KEY` | no / yes | yes | — | push |
 | `RESEND_API_KEY` | yes | yes | — | email from functions (invites, fallback reminders) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`, `TWILIO_FROM` | yes | yes | — | SMS |
@@ -300,11 +301,11 @@ This replaces the earlier `reminders-tick` Netlify scheduled function, which nee
 
 **Complete with evidence.** The assignee uploads an `after` photo (required) and sets the status to `done`, both through supabase-js under RLS. Then `POST /api/notify { event: "done" }` notifies `created_by` with a link to the job. The creator taps **Verify** or **Reopen**. If the phone is offline, the outbox replays both steps.
 
-**Find a pro.** `POST /api/places-search { chore_id }` (`requireUser`):
-- The function reads the household's address as the caller (RLS).
-- It geocodes the address and caches lat/lng on the caller's own row.
-- It calls Places Nearby Search with a minimal field mask and scores the results ([01](01-use-case-and-scoring.md)).
-- It returns them with attribution data and stores only `place_id`s.
+**Find pros nearby (v2.2, [ADR 0006](adr/0006-find-pros-nearby.md), proposed).** From a job in Needs a pro:
+- `POST /api/pros/search { chore_id, trade, details? }` (`requireUser`). The function calls `pro_search_begin` as the caller: membership, status `needs_pro`, the household's 5-digit ZIP (`households.zip`, set by any member; never from input, never a street address or device location) and the quota (10 per user an hour, 15 per household a day). It then makes one Places API (New) **Text Search** (`"{trade} in {zip}"`, Enterprise SKU, fixed field mask, 10 results, Google's order, no score), and returns the results with Google Maps attribution data.
+- The person calls, texts or opens the website themselves. Saving the chosen business is the `save_chore_pro` RPC from the browser, which stores **only the place ID** in `chore_pros` (Google's terms forbid storing names or phones), with `pro_saved` and `pro_removed` events.
+- `POST /api/pros/saved { chore_id }` (`requireUser`) shows the saved pro: `pro_details_begin` returns the stored place ID (60 per user, 20 per household a day), then one **Place Details** call (Enterprise SKU). Results live in page memory only.
+- No geocoding, no map, no browser key, no CSP change. Google daily quotas (30 Text Search, 30 Place Details, every other method 0) cap the spend. Test accounts only until the owner publishes Terms and a Privacy Policy that reference Google's terms (D31). Nothing is called vetted.
 
 **Quotes.** Pros who have signed up see `quote_requested` jobs sent to them (RLS) and submit to `quotes` as themselves. How they view the job's photos is held for security review (§7 Storage, ADR 0002 §9 row c). The household accepts one; the others expire.
 
