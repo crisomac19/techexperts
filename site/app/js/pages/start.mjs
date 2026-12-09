@@ -126,6 +126,8 @@ if (auth && (await requireSession(auth))) {
   });
   armForms();
   const flash = takeFlash();
+  if (flash === "password_updated") toast("Password updated. You're logged in, and other devices are logged out.");
+  if (flash === "email_confirmed") toast("Email confirmed.");
   if (flash === "left") toast("You left the household.");
   if (flash === "household_deleted") toast("Household deleted.");
   await start();

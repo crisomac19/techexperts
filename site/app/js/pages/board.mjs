@@ -4,7 +4,7 @@ import { boot } from "../core/boot.mjs";
 import { h, icon, enterScreen, announce, isOnline } from "../core/dom.mjs";
 import { setBanner, clearBanner } from "../core/banner.mjs";
 import { requireSession, watchSession } from "../core/session.mjs";
-import { takeFlash } from "../core/flash.mjs";
+import { takeFlash, setFlash } from "../core/flash.mjs";
 import { toast } from "../core/toast.mjs";
 import { installKind, installContent, onInstallChange, runInstall, rememberDismissed, wasDismissedRecently } from "../core/install.mjs";
 import { watchOffline, setLastUpdated } from "../lib/offline.mjs";
@@ -204,6 +204,7 @@ if (auth && (await requireSession(auth))) {
 
   const flash = takeFlash();
   await load();
+  if (!S.household && flash) setFlash(flash); // no household: load() is sending her to /app/start/, which shows it
   if (flash === "password_updated") toast("Password updated. You're logged in, and other devices are logged out.");
   if (flash === "email_confirmed") toast("Email confirmed.");
   if (flash === "job_removed") toast("Removed from the board.");
