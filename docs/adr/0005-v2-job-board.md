@@ -1,7 +1,7 @@
 # 0005 v2 household job board: write-through RPCs, a computed urgency band, invite codes without email, and a read-only offline cache
 
 Status: proposed
-Date: 2026-12-09. Author: software-architect (Theo). Needs: security-expert review (every `security definer` function, the storage policies, the CSP line), data-auth-engineer acceptance of the schema shape, owner acceptance.
+Date: 2026-12-09, amended the same day for Wren's questions (§10). Author: software-architect (Theo). Needs: security-expert review (every `security definer` function, the storage policies, the CSP line), data-auth-engineer acceptance of the schema shape, owner acceptance.
 
 ## Context
 
@@ -26,14 +26,15 @@ We will create these tables, all with RLS on. Clients get **`select` only**; eve
 | `household_members` | `household_id → households on delete cascade`, `user_id → auth.users on delete cascade`, `role` (`owner`, `member`), `display_name text` (1–40), `joined_at`; pk `(household_id, user_id)`; **unique `(user_id)` in v2** | Many-to-many shape kept; the unique index enforces one household per user and can be dropped later. `display_name` lives here because `profiles` is own-row only. All members have equal rights in v2; `owner` only marks who inherits on leave. Max 8 members. |
 | `household_invites` | `id`, `household_id → households on delete cascade`, `code_hash bytea` (unique), `created_by`, `created_at`, `expires_at` (= `created_at + 7 days`), `used_by`, `used_at`, `revoked_at` | Members may select every column **except `code_hash`** (column grant). The plaintext code is never stored. |
 | `private.invite_attempts` | `user_id`, `attempted_at` | Not exposed. Failed redeems only (§5). |
-| `chores` | `id uuid pk` (client may supply), `household_id → households on delete cascade`, `title text` (1–120), `notes text` (≤ 1000), `room text` (≤ 40, free text), `category text` (§1a), `severity text` (`low`, `normal`, `high`; default `normal`), `status chore_status` (§2), `due_on date` (nullable), `repeat_unit text` (`day`, `week`, `month`, nullable), `repeat_every smallint` (1–365, nullable), `repeat_of uuid → chores` (unique, nullable), `created_by`, `assignee_id`, `completed_by`, `completed_at`, `completion_note text` (≤ 500), `verified_by`, `verified_at`, `reopen_reason text` (1–300), `reopened_at`, `cancelled_at`, `created_at`, `updated_at` | User columns reference `auth.users on delete set null`; membership of `assignee_id` is enforced in the RPCs. Checks: `repeat_unit` and `repeat_every` both null or both set; a repeat needs `due_on`. |
+| `chores` | `id uuid pk` (client may supply), `household_id → households on delete cascade`, `title text` (1–120), `notes text` (≤ 1000), `room text` (≤ 40, free text), `category text` (§1a), `severity text` (`low`, `normal`, `high`; default `normal`), `status chore_status` (§2), `due_on date` (nullable), `repeat_unit text` (`day`, `week`, `month`, nullable), `repeat_every smallint` (nullable; `day` 1–365, `week` 1–52, `month` 1–12), `repeat_of uuid → chores` (unique, nullable), `created_by`, `assignee_id`, `completed_by`, `completed_at`, `completion_note text` (≤ 500), `verified_by`, `verified_at`, `reopen_reason text` (1–300), `reopened_at`, `cancelled_at`, `created_at`, `updated_at` | User columns reference `auth.users on delete set null`; membership of `assignee_id` is enforced in the RPCs. Checks: `repeat_unit` and `repeat_every` both null or both set, with the per-unit range; a repeat needs `due_on`. |
+| `chore_events` | `id bigint identity pk`, `chore_id → chores on delete cascade`, `household_id`, `actor_id → auth.users on delete set null`, `event` (`created`, `claimed`, `assigned`, `unassigned`, `started`, `done`, `verified`, `reopened`, `needs_pro`, `cancelled`), `assignee_id` (set for `created`, `claimed`, `assigned`), `created_at` | Added by §10 Q5. Written **only** inside the RPCs (one insert per transition); members select; no free text (the reopen reason stays on `chores`). |
 | `chore_photos` | `id`, `chore_id → chores on delete cascade`, `household_id` (denormalised, must equal the chore's), `kind` (`before`, `after`, `progress`), `storage_path text` (unique), `uploaded_by`, `created_at` | Max 10 photos per chore. `receipt` and `pro_completion` from 03 §7 come back with pros. |
 
-Left out of v2: `quotes`, `jobs`, `pros`, `reminders`, `notification_prefs`, `audit_events`, and the columns `chores.trade` and a stored `chores.urgency_band` (§3 computes it).
+Left out of v2: `quotes`, `jobs`, `pros`, `reminders`, `notification_prefs`, a general `audit_events` (v2 has only `chore_events`), and the columns `chores.trade` and a stored `chores.urgency_band` (§3 computes it).
 
 **Due date is a `date` plus the household's timezone, not a `timestamptz`.** Household jobs are due on a day. A date avoids "due 23:59 local" arithmetic that drifts by an hour across daylight-saving changes, and makes repeats exact (`due_on + 7`).
 
-**Repeat rule format:** two columns, `repeat_unit` and `repeat_every`. None = both null. Daily = `day, 1`. Weekly = `week, 1`. Monthly = `month, 1`. Every N days = `day, N`. Month steps use Postgres date arithmetic, so 31 January + 1 month = 28 February, and the series then stays on the 28th (accepted drift, noted for Wren).
+**Repeat rule format:** two columns, `repeat_unit` and `repeat_every`. None = both null. Daily = `day, 1`. Weekly = `week, 1`. Monthly = `month, 1`; every 3, 6 or 12 months = `month, 3|6|12`. Every N days = `day, N`; every N weeks = `week, N`. Month steps use Postgres date arithmetic, so 31 January + 1 month = 28 February, and the series then stays on the 28th (accepted drift, noted for Wren).
 
 **1a. Categories** (text plus a check constraint, so the list can change without an enum migration; labels are Wren's):
 - Safety (01 §3.1, 40 points): `gas`, `electrical_hazard`, `water_leak_active`, `smoke_co_detector`, `broken_lock`.
@@ -44,7 +45,7 @@ Left out of v2: `quotes`, `jobs`, `pros`, `reminders`, `notification_prefs`, `au
 
 Enum `chore_status`: `open`, `assigned`, `in_progress`, `done`, `verified`, `reopened`, `needs_pro`, `cancelled`. "Claimed" is `assigned` with `assignee_id = caller`. Terminal: `verified`, `cancelled`.
 
-"Creator" below means `created_by`; if the creator has left the household, any member acts as creator. "Active" means `open`, `assigned`, `in_progress`, `reopened` or `needs_pro`.
+"Creator" below means `created_by`; if the creator has left the household, any member acts as creator. "Checker" means any current member **except `completed_by`** (§10 Q1). "Active" means `open`, `assigned`, `in_progress`, `reopened` or `needs_pro`.
 
 | RPC | Who | From | To and side effects |
 |---|---|---|---|
@@ -53,9 +54,9 @@ Enum `chore_status`: `open`, `assigned`, `in_progress`, `done`, `verified`, `reo
 | `claim_chore(p_id)` | any member | active with `assignee_id` null | `assigned`, assignee = caller |
 | `assign_chore(p_id, p_assignee_id)` | creator or current assignee | active | assignee set → `assigned`; null → `open` |
 | `start_chore(p_id)` | assignee | `assigned`, `reopened` | `in_progress` |
-| `complete_chore(p_id, p_photo_path, p_note)` | assignee, or any member when unassigned | active | `done`; inserts the `after` photo row (path checked, §6); sets `completed_by/at`, assignee = caller if null. If the caller is the creator, goes straight to `verified` (nobody else to verify). Creates the next occurrence (§4). |
-| `verify_chore(p_id)` | creator | `done` | `verified`, `verified_by/at` |
-| `reopen_chore(p_id, p_reason)` | creator | `done` | `reopened`; keeps the assignee and the photos; clears `completed_by/at`; sets `reopen_reason`, `reopened_at` |
+| `complete_chore(p_id, p_photo_path, p_note)` | assignee, or any member when unassigned | active | `done`; inserts the `after` photo row (path checked, §6); sets `completed_by/at`, assignee = caller if null. If the caller is the **only** current member, goes straight to `verified` (nobody else can check). Otherwise it stays `done` for a checker, even when the caller created it. Creates the next occurrence (§4). |
+| `verify_chore(p_id)` | checker | `done` | `verified`, `verified_by/at` |
+| `reopen_chore(p_id, p_reason)` | checker | `done` (never from `verified`, §10 Q4) | `reopened`; keeps the assignee and the photos; clears `completed_by/at`; sets `reopen_reason`, `reopened_at` |
 | `mark_needs_pro(p_id)` | any member | `open`, `assigned`, `in_progress`, `reopened` | `needs_pro` (UI shows "Pro Match is coming") |
 | `cancel_chore(p_id)` | creator | active | `cancelled`, `cancelled_at`; ends a repeat series |
 | `add_chore_photo(p_id, p_kind, p_photo_path)` | any member | active | inserts a `before` or `progress` row (`after` only through `complete_chore`) |
@@ -66,7 +67,7 @@ Every RPC: `security definer`, `set search_path = ''`, schema-qualified names, `
 
 ### 3. Urgency band: computed at read time in a view
 
-We will compute the band in Postgres, at read time, in a view **`public.chore_board`** created `with (security_invoker = true)`, so the caller's RLS applies. It returns every `chores` column plus `urgency_band` (`'urgent'`, `'soon'` or null), `urgency_rank` (0 urgent, 1 soon, 2 none; PostgREST can't order by an expression) and `is_overdue`. The score itself is never a column. The arithmetic lives in one plain (invoker) SQL function `private.urgency_score(category, severity, due_on, created_at, today)`; nothing stores the score, so no cron is needed.
+We will compute the band in Postgres, at read time, in a view **`public.chore_board`** created `with (security_invoker = true)`, so the caller's RLS applies. It returns every `chores` column plus `urgency_band` (`'urgent'`, `'soon'` or null), `urgency_rank` (0 urgent, 1 soon, 2 none; PostgREST can't order by an expression), `is_overdue`, and `can_check` (`status = 'done' and completed_by is distinct from auth.uid()`, §10 Q1). The score itself is never a column. The arithmetic lives in one plain (invoker) SQL function `private.urgency_score(category, severity, due_on, created_at, today)`; nothing stores the score, so no cron is needed.
 
 Inputs available now (01 §3.1, with "today" = `(now() at time zone households.timezone)::date`):
 - Safety category: 40. Damage spreads (category in that set, or `severity = 'high'`): 20.
@@ -80,7 +81,7 @@ Fair share: a second invoker view, **`public.household_fair_share`** (`household
 
 ### 4. Repeats: created on done, inside `complete_chore`
 
-When a chore with a repeat rule moves to `done` (or straight to `verified`), the same transaction inserts the next chore: same household, title, notes, room, category, severity, repeat rule, `created_by` = the original creator, `repeat_of` = this chore's id, `due_on` = this `due_on` plus the step, repeated until it is after today in the household's timezone (a long-lapsed series doesn't spawn an already-overdue job). The assignee carries over if still a member (`assigned`), else `open`. The unique index on `repeat_of` makes it once only; a reopen and second completion of the same occurrence doesn't create another. Cancelling ends the series.
+When a chore with a repeat rule moves to `done` (or straight to `verified` for a one-member household), the same transaction inserts the next chore: same household, title, notes, room, category, severity, repeat rule, `created_by` = the original creator, `repeat_of` = this chore's id, `due_on` = this `due_on` plus the step, repeated until it is after today in the household's timezone (a long-lapsed series doesn't spawn an already-overdue job). The assignee carries over if still a member (`assigned`), else `open`. The unique index on `repeat_of` makes it once only; a reopen and second completion of the same occurrence doesn't create another. Cancelling ends the series.
 
 We create on **done, not verified**: the work happened, the next one is due regardless of when the creator gets round to verifying, and a creator who never verifies would otherwise stall the series.
 
@@ -128,15 +129,26 @@ Everything above runs through supabase-js with the publishable key and the membe
 
 Ada names the files; suggested, after `20261208120000`:
 1. `20261209100000_households.sql`: `private.is_member`, `households`, `household_members`, `household_invites`, `private.invite_attempts`, RLS and grants, the household and invite RPCs.
-2. `20261209100100_chores.sql`: `chore_status`, `chores`, `chore_photos`, RLS and grants, `private.chore_for_update`, the chore RPCs, `private.urgency_score`, the two views.
+2. `20261209100100_chores.sql`: `chore_status`, `chores`, `chore_photos`, RLS and grants, `private.chore_for_update`, `chore_events`, the chore RPCs, `private.urgency_score`, the views `chore_board`, `household_fair_share` and `my_household` (here because `has_chores` reads `chores`).
 3. `20261209100200_chore_photos_storage.sql`: the bucket and its four storage policies (needs `chores` for the active-status check).
 
 Each is additive, idempotent where Postgres allows (`if not exists`, `create or replace`, `on conflict do nothing`), ends with a `raise notice`, and is followed by the `supabase/tests` run for it on the dev project. **Run all three on production before pushing the v2 front end to `main`**: auto-publish is on (D23), so a push goes live at once, and the v1 app doesn't touch the new tables, so running migrations first is harmless. The front end still shows a plain "Hearthlist is being updated" state if an RPC answers "function not found" (PostgREST `PGRST202`) or a table is missing (`42P01`).
+
+### 10. Answers to Wren's questions (2026-12-09; `docs/design/flows/job-board.md` §16)
+
+| Q | Decision | Impact on Ada's migrations |
+|---|---|---|
+| Q1 who checks | **Any current member except the person who completed it** (`completed_by`) may verify or reopen. Creator-only favours whoever adds the most jobs and stalls when the creator travels. Consequence: the creator's own completion no longer auto-verifies; it waits for the partner. Auto-verify only when the completer is the household's only member. | `verify_chore`, `reopen_chore`: replace the creator check with `completed_by is distinct from auth.uid()` plus membership. `complete_chore`: auto-verify only when member count = 1. `chore_board`: add `can_check`. |
+| Q4 reopen from Checked | **No.** `verified` stays terminal in v2. A mis-tap is the cost; if real use shows it matters, a short undo window comes with its own change. | None (already so). Test: `reopen_chore` on `verified` → `bad_state`. |
+| Q5 event log | **Yes, minimal:** `chore_events` (§1), written only by the transition RPCs, select-only for members. History can then show claims and hand-offs, which matter for fairness. No trigger, no client writes, no free text. | New table + RLS select (`private.is_member`) + index `(chore_id, created_at)`; one insert in each of `create_chore`, `claim_chore`, `assign_chore` (`assigned` or `unassigned`), `start_chore`, `complete_chore` (`done`, plus `verified` on auto-verify), `verify_chore`, `reopen_chore`, `mark_needs_pro`, `cancel_chore`. `leave_household` writes `unassigned` for each job it unassigns. Not for `update_chore` or photos. |
+| Q6 month 3, 6, 12 | **Allowed.** Any `month` 1–12; `week` 1–52; `day` 1–365. | Replace the single 1–365 check with the per-unit check (§1). |
+| "Get my household" | **A view, `public.my_household`** (`security_invoker = true`, so plain RLS): `household_id`, `name`, `timezone`, `my_role`, `my_display_name`, `member_count`, `has_chores` (any chore, any status). One row, or none before the first household. Members come from `household_members`, and "who may check each Done job" is `chore_board.can_check` per row, not on the household. No RPC needed: it only reads what RLS already lets the caller see. | New view, granted select to `authenticated`, revoked from `anon`. |
 
 ## Consequences
 
 - Easier: one rule for every write (call the RPC), so the client can't skip states, forge `completed_by` or attach a photo to another household's chore. Tests map one to one onto the transition table. No cron, no function, no new secret, no new CSP host.
 - Easier: the band is always current, because it is computed on read from "today" in the household's timezone.
+- Harder: one extra insert per transition for `chore_events` (§10 Q5); a household of one can't have its jobs checked by anyone else, so they auto-verify.
 - Harder: about seventeen `security definer` functions to review and keep consistent. Mitigated by one shared locking helper and a fixed error vocabulary. Any new chore field needs an RPC signature change, not just a column.
 - Harder: offline, nobody can tick a job off in the garage with no signal. That is honest, and an outbox can be added later on top of the same RPCs (they are already safe to retry against a changed state: they answer `bad_state`).
 - Riskier: the v2 urgency floors are a product heuristic, not research (01 says its weights are design choices to tune). The `redeem_invite` code is the only door into a household; it gets the strictest tests. Photos are downloaded in full on the detail screen (about 150–500 KB each after resizing); fine on mobile data at v2 volumes.
