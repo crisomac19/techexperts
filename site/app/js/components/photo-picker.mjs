@@ -49,8 +49,20 @@ export function photoPicker({ label, hint, required = false, onChange } = {}) {
     get: () => photo,
     set(p) { photo = p; showPreview(); },
     clear() { photo = null; showPreview(); api.clearError(); onChange?.(null); },
-    error(msg) { el.classList.add("picker--invalid"); setFieldError(chooseIn, msg); },
-    clearError() { el.classList.remove("picker--invalid"); clearFieldError(chooseIn); },
+    // H3: both file inputs are described by the error (focus lands on Take photo, which is the first one), and it is said once in the live region.
+    error(msg) {
+      el.classList.add("picker--invalid");
+      setFieldError(chooseIn, msg);
+      takeIn.setAttribute("aria-invalid", "true");
+      const ids = new Set((takeIn.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean)); ids.add(err.id);
+      takeIn.setAttribute("aria-describedby", [...ids].join(" "));
+      announce(msg);
+    },
+    clearError() {
+      el.classList.remove("picker--invalid"); clearFieldError(chooseIn);
+      takeIn.removeAttribute("aria-invalid");
+      takeIn.setAttribute("aria-describedby", `${id}-hint`);
+    },
     focus() { (photo ? preview.querySelector("button") : takeIn)?.focus(); },
     destroy() { revoke(previewUrl); },
   };

@@ -113,6 +113,28 @@ Findings from this wave (details and owners in the Handoff): F-1 `public.chore_e
 
 Open questions: Q-QA-1 (Theo): should the next occurrence of a repeating job get a `created` event? ADR section 10 is silent; the current code writes none, and the test asserts only the completed job's events. Q-QA-2 (Juno, Theo): the ADR says `create_chore` has a `p_id`; the migration signature is `(p_household_id, p_title, p_id default null, ...)`, so named-argument calls only: the data layer must always use named arguments (it does today). Q-QA-3 (Vera): do hosted default privileges grant execute outside `public`? Dev-project query in section 10.
 
+## 8a. Status of the e2e specs (2026-12-09)
+
+Files: `tests/e2e/main/v2-journeys.spec.mjs` (J1 to J7, J11, the invite-link sign-up edge, the status-region note), `tests/e2e/main/v2-offline-photos.spec.mjs` (J8 offline, J9 photo privacy, J10 download and blob:, J12 not deployed, Remove member), helpers in `tests/e2e/helpers/v2.mjs`, static checks in `tests/security/v2-static.test.mjs`.
+
+How to run (own ports, so it can sit beside another agent's run):
+
+```
+QA_PORT_OFFSET=100 QA_SCRATCH=<own scratch dir> NETLIFY_BIN=$PWD/node_modules/.bin/netlify SITE=main \
+  npx playwright test -c tests/playwright.config.mjs tests/e2e/main/v2-journeys.spec.mjs tests/e2e/main/v2-offline-photos.spec.mjs
+```
+
+`QA_PORT_OFFSET` shifts 8888, 54321, 54331 and 54332 by the same number (the runner, the mocks, the Playwright config and the helpers all read it). Without it everything is on the usual ports. Stop the run with Ctrl-C or let Playwright end it; check `ps` for a leftover `run.mjs` or `netlify dev` afterwards.
+
+Decisions:
+
+- **Status regions.** The DOM has several `role=status` elements (toast region, `#live-status`, banners, one in each first-run form, one in the invite sheet). The specs never ask for "the" status: they address a message by its text, or the toast region by id. So nothing needs exactly one, and it is not a finding against the app. One cosmetic point is recorded instead: `Last updated` appears twice on the offline board (banner and freshness row).
+- **Remove member.** The group in `v2-offline-photos.spec.mjs` follows the flag in `household.mjs`. `QA_REMOVE_MEMBER=0` skips it, `QA_REMOVE_MEMBER=1` forces it. Skipped means not run, never passed. `tests/security/v2-static.test.mjs` fails while the flag is true (T-JB-P2-1).
+- **Cancel invite has no alert** by design (flow spec 9: "needs no alert"); the spec asserts that no dialog opens and that the toast says "Invite cancelled.".
+- **Offline** uses the service worker (this group only) so the app shell loads offline; the cache, the dimmed controls and their reason lines are asserted. Playwright treats `aria-disabled` as not actionable, so dimmed controls are activated with `force: true`, as a finger would.
+- **Photos.** The fixture is a real Chromium canvas JPEG at 2400 x 1800 with Exif (GPS IFD), XMP and a GPS string added in Node; the helper fails if the fixture itself is not tagged (positive control). The stored object (via `/__mock/storage/objects`) must be WebP or JPEG, 1600 px or less on the long edge, 3 MB or less, with no Exif, XMP or GPS, and no filename in its path. The iOS Safari path (a canvas that cannot encode WebP) is exercised in Chromium by making `toBlob("image/webp")` return PNG. WebKit itself is not installed here (`/opt/pw-browsers` holds Chromium only), so a real WebKit run is **not run**.
+- **Mock additions** (tests/ only): `POST /__mock/users` (a confirmed password user), `POST /__mock/sql` (admin SQL or re-run the v2 migrations, test setup only), image `width` and `height` in `/__mock/storage/objects`.
+
 ## 9. What the screens must expose (for Juno)
 
 - Every actionable control is a real `button` or `a` with a stable visible name from the copy deck (tests use `getByRole("button", { name: "Mark done" })`), so renaming copy means updating the deck and the tests together.

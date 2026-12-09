@@ -92,7 +92,7 @@ test.describe("J1 the household and the first job", () => {
     await expect(done.getByRole("img", { name: "The photo you picked" })).toBeVisible();
     await done.getByRole("button", { name: "Mark done" }).click();
     await expect(toast(b.page, /Fix the dripping faucet: done/)).toBeVisible();
-    await expect(b.page.getByText("Done by You.")).toBeVisible();
+    await expect(b.page.getByText("Done by you.")).toBeVisible();
 
     // she cannot check her own work; Sam can
     await expect(b.page.getByRole("button", { name: "Looks good" })).toHaveCount(0);
@@ -252,7 +252,7 @@ test.describe("J4 and J6 checking and reopening", () => {
     await d.getByLabel("Choose photo").setInputFiles(await pngPhoto(t.b));
     await expect(d.getByRole("img", { name: "The photo you picked" })).toBeVisible();
     await d.getByRole("button", { name: "Mark done" }).click();
-    await expect(t.b.getByText("Done by You.")).toBeVisible();
+    await expect(t.b.getByText("Done by you.")).toBeVisible();
     // J6: the doer has neither check nor reopen
     await expect(t.b.getByRole("button", { name: "Looks good" })).toHaveCount(0);
     await expect(t.b.getByRole("button", { name: "Reopen" })).toHaveCount(0);
@@ -266,7 +266,7 @@ test.describe("J4 and J6 checking and reopening", () => {
     await axe(t.a, "B6 reopen sheet with its error");
     await r.getByRole("button", { name: "Not finished yet" }).click();
     await r.getByRole("button", { name: "Reopen" }).click();
-    await expect(t.a.getByText(/Reopened by You: "Not finished yet"/)).toBeVisible();
+    await expect(t.a.getByText(/Reopened by you: "Not finished yet"/)).toBeVisible();
     await openJob(t.b, "Patch the porch step");
     await expect(t.b.getByText(/Reopened by Sam: "Not finished yet"/)).toBeVisible();
     // a reopened job no longer counts for Alex
@@ -288,7 +288,7 @@ test.describe("J5 a household of one", () => {
     await d.getByLabel("Choose photo").setInputFiles(await pngPhoto(page));
     await expect(d.getByRole("img", { name: "The photo you picked" })).toBeVisible();
     await d.getByRole("button", { name: "Mark done" }).click();
-    await expect(page.getByText(/Checked off\. Done by You\./)).toBeVisible();
+    await expect(page.getByText(/Checked off\. Done by you\./)).toBeVisible();
     await expect(page.getByRole("button", { name: "Looks good" })).toHaveCount(0);
     const history = page.getByRole("heading", { name: "History" }).locator("xpath=following-sibling::ol");
     await expect(history.getByRole("listitem").filter({ hasText: "checked it off" })).toHaveCount(1);

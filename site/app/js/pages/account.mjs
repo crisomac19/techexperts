@@ -44,11 +44,13 @@ if (auth && (await requireSession(auth))) {
   }
 
   function editName(opener) {
-    const input = h("input", { class: "input", id: "edit-name-input", name: "name", type: "text", autocomplete: "name", maxlength: "60", value: hctx.household.my_display_name || "" });
+    const input = h("input", { class: "field__input", id: "edit-name-input", name: "name", type: "text", autocomplete: "nickname", maxlength: "40", "aria-describedby": "edit-name-hint", value: hctx.household.my_display_name || "" });
     const slot = h("div", { role: "alert" });
     const form = h("form", { id: "edit-name-form", method: "post", novalidate: "" },
-      h("div", { class: "field" }, h("label", { class: "field__label", for: "edit-name-input", text: "Name shown to your household" }), input), slot);
-    const sh = makeSheet({ title: "Name", save: { label: "Save", form: "edit-name-form", write: "name" }, opener });
+      h("div", { class: "field" }, h("label", { class: "field__label", for: "edit-name-input", text: "What should we call you?" }),
+        h("span", { class: "field__hint", id: "edit-name-hint", text: "Everyone in the household sees it." }),
+        h("div", { class: "field__control" }, input)), slot);
+    const sh = makeSheet({ title: "Your name", save: { label: "Save", form: "edit-name-form", write: "name" }, opener });
     sh.body.append(form);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();

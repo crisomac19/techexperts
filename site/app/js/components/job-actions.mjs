@@ -14,13 +14,13 @@ import { blockedWrite } from "../lib/guard.mjs";
 import { CHECK_COPY } from "../lib/copy.mjs";
 import { claimJob, assignJob, startJob, completeJob, verifyJob, reopenJob, needsPro, removeJob, uploadPhoto } from "../lib/board-data.mjs";
 
-const ERR_WHERE = { check: "check", reopen: "check", assign: "creator", remove: "creator", edit: "creator" };
+const ERR_WHERE = { check: "check", reopen: "check", assign: "creator", remove: "creator", edit: "creator", who: "creator" };
 
 /** Runs one RPC, then toasts. bad_state and not_allowed also refresh, so the screen shows what the server says now. */
 async function simple(env, job, key, call, okText) {
   if (blockedWrite(key)) return false;
   try { await call(); } catch (err) {
-    const text = explain(err, { where: ERR_WHERE[key] ?? "", creatorName: env.names.name(job.created_by) });
+    const text = explain(err, { where: ERR_WHERE[key] ?? "" });
     if (text) toast(text);
     if (err.code === "bad_state" || err.code === "not_allowed" || err.code === "not_found") await env.refresh();
     return false;
@@ -52,7 +52,7 @@ export function assign(env, job, opener) {
       b.setAttribute("aria-busy", "true"); b.setAttribute("aria-disabled", "true");
       try { await assignJob(env.sb, job.id, uid); } catch (err) {
         b.removeAttribute("aria-busy"); b.removeAttribute("aria-disabled");
-        const text = explain(err, { where: "creator", creatorName: env.names.name(job.created_by) });
+        const text = explain(err, { where: "creator" });
         if (err.code === "bad_state") { s.close(); if (text) toast(text); await env.refresh(); return; }
         showAlert(alert, text); return;
       }
@@ -78,7 +78,12 @@ export function markDone(env, job, opener) {
     h("div", { class: "field" }, h("label", { class: "field__label", for: "done-note", text: "Note (optional)" }), h("div", { class: "field__control" }, note)), tip);
   s.body.append(form);
   const save = s.save;
-  s.guard = () => isBusy(save) ? false : true;
+  // L4: a chosen photo or a typed note is not thrown away by a stray tap on the backdrop (same alert as Add and Edit, flow spec 12.5).
+  s.guard = async () => {
+    if (isBusy(save)) return false;
+    if (!picker.get() && !note.value.trim()) return true;
+    return confirmSheet({ title: "Discard your changes?", text: "What you've entered won't be saved.", confirm: "Discard changes", cancel: "Keep editing", destructive: true, opener: null });
+  };
   let uploaded = null; // { photo, path }: a retry after a failed finish reuses the upload instead of adding another
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -103,6 +108,7 @@ export function markDone(env, job, opener) {
     }
     picker.destroy(); s.close();
     toast(`${job.title}: done. That's one less thing.`);
+    env.afterDone?.(job); // the board moves focus to the next card, because this one is about to leave the list (M1)
     await env.refresh({ focusStatus: true });
   });
   s.onClose = () => picker.destroy();
@@ -172,7 +178,7 @@ export async function remove(env, job, opener) {
   const ok = await confirmSheet({ title: "Remove this job?", text: `It leaves the board for everyone.${job.repeat_unit ? " It also stops the repeats." : ""}`, confirm: "Remove job", cancel: "Keep job", destructive: true, opener });
   if (!ok) return;
   try { await removeJob(env.sb, job.id); } catch (err) {
-    const text = explain(err, { where: "remove", creatorName: env.names.name(job.created_by) }); if (text) toast(text);
+    const text = explain(err, { where: "creator" }); if (text) toast(text);
     if (err.code === "bad_state" || err.code === "not_allowed") await env.refresh();
     return;
   }

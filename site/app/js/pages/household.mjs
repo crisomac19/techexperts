@@ -20,7 +20,7 @@ import { loadErrorCard, updatingCard, skeleton } from "../components/state-cards
 
 // Owner-only "Remove" next to other members (remove_member, an addition to ADR 0005 that Theo and Vera are still reviewing).
 // Set to false to hide it everywhere; nothing else depends on it.
-const ENABLE_REMOVE_MEMBER = true;
+const ENABLE_REMOVE_MEMBER = false;
 
 const $ = (s) => document.querySelector(s);
 const auth = await boot();
@@ -44,7 +44,7 @@ if (auth && (await requireSession(auth))) {
       }
       if (cached) { const c = readCache(ctx.me); fair = c?.fair ?? []; invite = c?.invite ?? null; savedAt = c?.savedAt ?? savedAt; }
       Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, fair, invite, loaded: true });
-      setLastUpdated(cached ? savedAt : null);
+      setLastUpdated(savedAt); // the banner shows it only while offline
       render();
     } catch (err) {
       const text = explain(err, { where: "load" }); if (text == null) return;
@@ -122,7 +122,11 @@ if (auth && (await requireSession(auth))) {
   root.addEventListener("click", async (e) => {
     const t = e.target.closest("button"); if (!t) return;
     const a = t.dataset.action;
-    if (a === "invite") openInvite({ sb, household: S.household, opener: t, onMade: () => load({ silent: true }) });
+    if (a === "invite") {
+      // M2: making an invite reloads the page, which replaces the opener. Hand focus back to "Invite someone" when the sheet closes.
+      const sheet = openInvite({ sb, household: S.household, opener: t, onMade: () => load({ silent: true }) });
+      if (sheet) { sheet.returnTo = null; sheet.onClose = () => $("#invite-btn")?.focus({ preventScroll: true }); }
+    }
     else if (a === "cancel-invite") {
       try { await revokeInvite(sb, S.household.household_id); } catch (err) { const x = explain(err); if (x) toast("Couldn't cancel the invite. Check your connection and try again."); return; }
       toast("Invite cancelled."); S.focus = "#invite-btn"; await load({ silent: true });

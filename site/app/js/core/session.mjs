@@ -7,6 +7,9 @@ export const nextFromQuery = () => safeNext(new URLSearchParams(location.search)
 
 let loggingOut = false;
 
+// A dead session leaves no household data behind on this device (only the board cache; the carried invite code must survive the login).
+const dropBoardCache = () => { try { localStorage.removeItem("hl.data.board.v1"); } catch { /* blocked */ } };
+
 // Sign-out cleanup (registerSignOutCleanup): drop anything cached for the household on this device.
 // Convention for later features: household data lives in localStorage keys starting "hl.data." or the IndexedDB database "hl-outbox".
 export async function clearDeviceData() {
@@ -18,15 +21,15 @@ export async function clearDeviceData() {
 export async function requireSession(auth) {
   const had = auth.hasStoredSession(); // asked before isSignedIn(), which may drop a dead session
   if (await auth.isSignedIn()) return true;
-  if (had) setFlash("expired"); // a cold start with a dead session (refresh refused): S8, not a plain log in
-  location.replace(loginUrl(location.pathname));
+  if (had) { setFlash("expired"); dropBoardCache(); } // a cold start with a dead session (refresh refused): S8, not a plain log in
+  location.replace(loginUrl(location.pathname + location.search));
   return false;
 }
 
 // A session that dies while a signed-in screen is open (revoked elsewhere, refresh failed) goes to S8.
 export function watchSession(auth) {
   auth.onAuthChange((event) => {
-    if (event === "SIGNED_OUT" && !loggingOut) { setFlash("expired"); location.replace(loginUrl(location.pathname)); }
+    if (event === "SIGNED_OUT" && !loggingOut) { setFlash("expired"); dropBoardCache(); location.replace(loginUrl(location.pathname + location.search)); }
   });
 }
 

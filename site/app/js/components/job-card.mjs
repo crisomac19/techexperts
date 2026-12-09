@@ -11,8 +11,8 @@ export function jobCard(job, ctx) {
   const assignee = job.assignee_id ? ctx.names.name(job.assignee_id, { you: true }) : null;
   const metaItems = [];
   if (job.room) metaItems.push(h("li", {}, icon("map-pin"), job.room));
-  if (ctx.showDone && job.completed_at) {
-    const who = ctx.names.name(job.completed_by, { you: true });
+  if ((ctx.showDone || job.status === "done") && job.completed_at) { // Ready to check cards say who finished it, and when (L1)
+    const who = ctx.names.by(job.completed_by);
     metaItems.push(h("li", {}, icon("check-circle"), job.status === "verified" ? `Checked ${dayStamp(job.verified_at ?? job.completed_at, ctx.tz)}` : `Done ${dayStamp(job.completed_at, ctx.tz)} by ${who}`));
   } else if (due) metaItems.push(h("li", { class: due.overdue ? "job__due--overdue" : false }, icon(due.overdue ? "exclamation-circle" : "calendar"), due.text));
 

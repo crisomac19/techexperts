@@ -12,7 +12,7 @@ import { refreshWrites, setUpdating, blockedWrite } from "../lib/guard.mjs";
 import { loadHousehold } from "../lib/context.mjs";
 import { getJob, jobEvents, jobPhotos, createPhotoLoader, uploadPhoto, addPhotoRow } from "../lib/board-data.mjs";
 import { readCache } from "../lib/board-cache.mjs";
-import { makeNames, permissions, dueText, stamp, dayStamp } from "../lib/board-model.mjs";
+import { makeNames, permissions, dueText, stamp, dayStamp, newestPhoto } from "../lib/board-model.mjs";
 import { categoryLabel, severityLabel, repeatLabel, CHECK_COPY, UPDATING_BANNER } from "../lib/copy.mjs";
 import { explain, showAlert } from "../components/report.mjs";
 import { statusChip, bandChip } from "../components/chips.mjs";
@@ -61,7 +61,7 @@ if (auth && (await requireSession(auth))) {
       if (!job || job.status === "cancelled") { removedPage(); return; }
       if (S.job?.id !== job.id || !silent) leave(), (loader = createPhotoLoader(sb));
       Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, job, events, photos, loaded: true, offline: cached });
-      setLastUpdated(cached ? savedAt : null);
+      setLastUpdated(savedAt); // the banner shows it only while offline (spec 6.6)
       render();
     } catch (err) {
       const text = explain(err, { where: "load" }); if (text == null) return;
@@ -88,10 +88,10 @@ if (auth && (await requireSession(auth))) {
 
     if (j.status === "reopened" && j.reopen_reason) {
       const who = [...(S.events ?? [])].find((e) => e.event === "reopened")?.actor_id;
-      nodes.push(h("div", { class: "banner" }, icon("arrow-uturn-left"), h("div", { class: "banner__body" }, who ? `Reopened by ${nm(who)}: "${j.reopen_reason}"` : `Reopened: "${j.reopen_reason}"`)));
+      nodes.push(h("div", { class: "banner" }, icon("arrow-uturn-left"), h("div", { class: "banner__body" }, who ? `Reopened by ${names.by(who)}: "${j.reopen_reason}"` : `Reopened: "${j.reopen_reason}"`)));
     }
     nodes.push(h("div", { class: "detail__chips" }, bandChip(j.urgency_band), chip));
-    const line = j.status === "done" ? `Done by ${nm(j.completed_by)}.` : j.status === "verified" ? `Checked off. Done by ${nm(j.completed_by)}.`
+    const line = j.status === "done" ? `Done by ${names.by(j.completed_by)}.` : j.status === "verified" ? `Checked off. Done by ${names.by(j.completed_by)}.`
       : !j.assignee_id ? "Nobody has this yet." : j.assignee_id === S.me ? "You have this." : `${names.name(j.assignee_id)} has this.`;
     nodes.push(h("p", { text: line }));
 
@@ -108,7 +108,7 @@ if (auth && (await requireSession(auth))) {
       if (p.assign) act.push(btn("btn--quiet", "Assign to…", "assign", "who"));
     }
     if (act.length) nodes.push(h("div", { class: "detail__actions" }, act));
-    if (j.status === "needs_pro") nodes.push(h("section", { class: "card" }, h("div", { class: "detail__chips" }, statusChip("needs_pro")), h("h2", { class: "card__title", text: "Waiting for a pro" }), h("p", { text: "Pro Match isn't available yet. This job stays on the board until someone takes it on or marks it done." })));
+    if (j.status === "needs_pro") nodes.push(h("section", { class: "card", "aria-labelledby": "wp-t" }, h("h2", { class: "card__title", id: "wp-t", text: "Waiting for a pro" }), h("p", { text: "Pro Match isn't available yet. This job stays on the board until someone takes it on or marks it done." })));
 
     // details
     const due = dueText(j, tz, now);
@@ -167,7 +167,7 @@ if (auth && (await requireSession(auth))) {
   // ---------------------------------------------------------------- photos
   async function renderPhotos(j, names, tz, p) {
     const box = $("#photos");
-    const before = S.photos?.find((x) => x.kind === "before"), after = S.photos?.find((x) => x.kind === "after");
+    const before = newestPhoto(S.photos, "before"), after = newestPhoto(S.photos, "after"); // newest of each kind: a reopen and a redo leaves two after photos (H1)
     const tile = (kind, row) => {
       const label = kind === "before" ? "Before" : "After";
       if (S.offline || !isOnline()) return placeholder("photo--offline", "photo", "Photos need a connection.");
@@ -213,7 +213,7 @@ if (auth && (await requireSession(auth))) {
       e.preventDefault();
       if (isBusy(s.save) || blockedWrite("photo")) return;
       const photo = picker.get();
-      if (!photo) { picker.error("Choose or take a photo first."); picker.focus(); return; }
+      if (!photo) { picker.error("Take or choose a photo first."); picker.focus(); return; }
       setBusy(s.save, true, "Saving…");
       try { const path = await uploadPhoto(sb, { householdId: S.household.household_id, choreId: S.job.id, blob: photo.blob }); await addPhotoRow(sb, S.job.id, "before", path); }
       catch (err) { setBusy(s.save, false); const t = err.code === "limit_reached" ? explain(err, { where: "photo" }) : explain(err); showAlert(alert, t ?? "Couldn't save. Check your connection and try again."); return; }

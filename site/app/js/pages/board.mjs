@@ -34,7 +34,11 @@ if (auth && (await requireSession(auth))) {
 
   // ---------------------------------------------------------------- loading
   async function load({ silent = false } = {}) {
-    if (!silent) root.replaceChildren(skeleton());
+    clearTimeout(S.loadingTimer);
+    if (!silent) {
+      root.replaceChildren(filterBar({ disabled: true }), skeleton()); // 6.5: the title, the filters and the skeletons
+      S.loadingTimer = setTimeout(() => announce("Loading jobs…"), 1000); // said once, only if it takes a moment
+    }
     setUpdating(false); clearBanner("updating");
     try {
       const ctx = await loadHousehold(auth);
@@ -47,11 +51,13 @@ if (auth && (await requireSession(auth))) {
       if (cached) { jobs = readCache(ctx.me)?.jobs; if (!jobs && !S.loaded) throw Object.assign(new Error("network_error"), { code: "network_error" }); jobs ??= S.jobs; savedAt = readCache(ctx.me)?.savedAt ?? savedAt; }
       Object.assign(S, { me: ctx.me, household: ctx.household, members: ctx.members, jobs, savedAt });
       S.loaded = true;
-      setLastUpdated(cached ? savedAt : null);
+      setLastUpdated(savedAt); // the banner shows it only while offline
+      clearTimeout(S.loadingTimer);
       render();
     } catch (err) { fail(err, silent); }
   }
   function fail(err, silent) {
+    clearTimeout(S.loadingTimer);
     const text = explain(err, { where: "load" });
     if (text == null) return; // session ended: the page is leaving
     if (S.loaded && silent) { if (err.code === "not_deployed") setBanner("updating", "info", UPDATING_BANNER); else toast(text); refreshWrites(); return; }
@@ -66,6 +72,13 @@ if (auth && (await requireSession(auth))) {
     get names() { return makeNames(S.members, S.me); },
     refresh: async () => { await load({ silent: true }); },
     afterRemove: () => { toast("Removed from the board."); load({ silent: true }); },
+    // M1: after Mark done the card leaves the list, so focus goes to the next card's quick action, else the one before, else "All caught up" (or the title).
+    afterDone: (job) => {
+      const cards = [...root.querySelectorAll("li.job")], i = cards.findIndex((c) => c.dataset.id === job.id);
+      const withAction = (c) => c.dataset.id !== job.id && c.querySelector(".job__actions button");
+      const next = cards.slice(i + 1).find(withAction) ?? cards.slice(0, Math.max(i, 0)).reverse().find(withAction);
+      S.focus = next ? `[data-id="${next.dataset.id}"] .job__actions button` : "#caught-up";
+    },
   };
 
   // ---------------------------------------------------------------- rendering
@@ -73,7 +86,8 @@ if (auth && (await requireSession(auth))) {
     const names = makeNames(S.members, S.me), tz = S.household.timezone, now = new Date();
     const ctx = { me: S.me, tz, names, now, perms: (j) => permissions(j, S.me, names.ids) };
     const v = viewFor(S.filter, S.jobs, S.me, now);
-    const nodes = [filterBar(), freshRow(), addButton()];
+    const empty = !S.jobs.length && S.filter === "all";
+    const nodes = [filterBar(), freshRow(), empty ? null : addButton()]; // on the empty board the card's Add job is the one primary action (6.8)
     const top = topCard();
     if (top) nodes.push(top);
     if (!S.jobs.length && S.filter === "all") nodes.push(emptyBoard());
@@ -92,13 +106,13 @@ if (auth && (await requireSession(auth))) {
   }
 
   const FILTERS = [["all", "All"], ["mine", "Mine"], ["unassigned", "Unassigned"], ["done", "Done"]];
-  function filterBar() {
+  function filterBar({ disabled = false } = {}) {
     const bar = h("div", { class: "filters", role: "radiogroup", "aria-label": "Show" }, FILTERS.map(([k, label]) =>
-      h("button", { type: "button", class: "filter", role: "radio", "aria-checked": String(S.filter === k), tabindex: S.filter === k ? "0" : "-1", dataset: { filter: k }, text: label })));
+      h("button", { type: "button", class: "filter", role: "radio", "aria-checked": String(S.filter === k), "aria-disabled": disabled ? "true" : false, tabindex: S.filter === k ? "0" : "-1", dataset: { filter: k }, text: label })));
     return bar;
   }
   function freshRow() {
-    const t = S.savedAt && !isOnline() ? "Last updated" : "Updated";
+    const t = "Updated"; // "Last updated {time}" lives in the offline banner only (visual spec 8)
     const time = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).format(new Date(S.savedAt ?? Date.now()));
     return h("div", { class: "board__fresh" }, h("span", { text: `${t} ${time}` }), h("button", { type: "button", class: "btn btn--quiet btn--compact", dataset: { action: "refresh" } }, icon("refresh"), "Refresh"));
   }
@@ -169,7 +183,7 @@ if (auth && (await requireSession(auth))) {
     const t = e.target.closest("button");
     if (!t) return;
     const a = t.dataset.action;
-    if (t.dataset.filter) { S.filter = t.dataset.filter; S.focus = `[data-filter="${S.filter}"]`; render(); const n = viewFor(S.filter, S.jobs, S.me, new Date()).count; announce(`Showing ${n} ${n === 1 ? "job" : "jobs"}.`); return; }
+    if (t.dataset.filter) { if (!S.loaded || t.getAttribute("aria-disabled") === "true") return; S.filter = t.dataset.filter; S.focus = `[data-filter="${S.filter}"]`; render(); const n = viewFor(S.filter, S.jobs, S.me, new Date()).count; announce(`Showing ${n} ${n === 1 ? "job" : "jobs"}.`); return; }
     if (a === "refresh") { await load({ silent: true }); if (!isOnline()) announce("You're offline."); return; }
     if (a === "add") openAdd(t);
     else if (a === "idea") openAdd(t, t.dataset.idea);

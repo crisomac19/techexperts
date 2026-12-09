@@ -21,8 +21,9 @@ export function updatingCard(onRetry) {
     h("details", {}, h("summary", { text: "Details" }), h("p", { text: "The shared job list isn't ready yet." })));
 }
 export function notInHouseholdCard() {
-  return h("section", { class: "card", "aria-labelledby": "e1-title" }, h("h2", { class: "card__title", id: "e1-title", text: "You're not in a household" }),
-    h("p", { text: "You may have left it, or this link is for a different one. You can start a new household or join one with an invite." }),
-    h("a", { class: "btn btn--primary", href: "/app/start/", text: "Set up a household" }));
+  return h("section", { class: "card", "aria-labelledby": "e1-title" }, h("div", { class: "empty" }, h("div", { class: "empty__art", "aria-hidden": "true" }),
+    h("h2", { class: "empty__title", id: "e1-title", text: "You're not in a household" }),
+    h("p", { class: "empty__text", text: "You may have left it, or this link is for a different one. You can start a new household or join one with an invite." }),
+    h("a", { class: "btn btn--primary", href: "/app/start/", text: "Set up a household" })));
 }
 export const skeleton = (n = 3) => h("div", { "aria-busy": "true" }, Array.from({ length: n }, () => h("span", { class: "skeleton skeleton--card" })));

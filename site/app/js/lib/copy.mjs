@@ -62,16 +62,16 @@ export const CHECK_COPY = {
 };
 
 // 12.11: a server error code to words. `where` picks the variant for not_allowed and limit_reached.
-export function errorText(code, { where = "", creatorName = "" } = {}) {
+export function errorText(code, { where = "" } = {}) {
   switch (code) {
     case "not_found": return where === "job" ? "This job was removed." : "We can't find that. It may have been removed.";
     case "not_allowed":
       if (where === "check") return CHECK_COPY.notAllowed;
-      if (where === "creator" && creatorName) return `You can't do that on this job. ${creatorName} added it, so ${creatorName} can.`;
+      if (where === "creator") return "You can't do that on this job. Only the person who added it, or the person who has it, can."; // ADR 0005 section 11: creator or current assignee, so no names
       return "You can't do that on this job.";
     case "bad_state": return "This job changed while you were looking. Here's the latest.";
     case "bad_input": return "Something didn't look right. Check what you entered and try again.";
-    case "photo_missing": return "The photo didn't arrive. Add it again, then try once more.";
+    case "photo_missing": return "The photo didn't arrive. Try again, and we'll send it once more.";
     case "limit_reached":
       if (where === "photo") return "This job has the most photos it can hold.";
       if (where === "invite") return "You've made a lot of invites today. Try again tomorrow.";

@@ -40,7 +40,9 @@ if (auth && (await requireSession(auth))) {
     show("loading", { focus: false });
     setUpdating(false);
     let ctx;
-    try { ctx = await loadHousehold(auth); } catch (err) {
+    const slow = setTimeout(() => announce("Checking your household…"), 1000); // 12.2: said once, only if it takes a moment
+    try { ctx = await loadHousehold(auth); clearTimeout(slow); } catch (err) {
+      clearTimeout(slow);
       const t = explain(err, { where: "load" }); if (t == null) return;
       $("#v-error").replaceChildren(err.code === "not_deployed" ? updatingCard(start) : loadErrorCard("Couldn't check your household. Check your connection and try again.", start));
       show("error", { focus: false }); return;

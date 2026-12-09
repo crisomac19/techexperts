@@ -143,7 +143,7 @@ test.describe("J9 photo privacy: what is stored carries no location", () => {
     await d.getByLabel("Choose photo").setInputFiles(jpegFile(tagged));
     await expect(d.getByRole("img", { name: "The photo you picked" })).toBeVisible();
     await d.getByRole("button", { name: "Mark done" }).click();
-    await expect(page.getByText(/Done by You|Checked off/)).toBeVisible();
+    await expect(page.getByText(/Done by you|Checked off/)).toBeVisible();
     const objs = await storedObjects();
     expect(objs.length).toBe(1);
     expect(objs[0]).toMatchObject({ hasExif: false, hasXmp: false, hasGps: false });

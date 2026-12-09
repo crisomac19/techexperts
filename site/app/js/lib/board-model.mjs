@@ -38,7 +38,16 @@ export function makeNames(members, me) {
       if (byId.has(id)) return byId.get(id);
       return "A former member";
     },
+    // After "by" in the middle of a sentence ("Done by you."): the viewer is lower-case "you" (M4).
+    by(id) { const n = this.name(id, { you: true }); return n === "You" ? "you" : n; },
   };
+}
+
+/** The newest photo of a kind (the last one by created_at). After a reopen and a second Mark done there are two "after" rows; the checker must see the new one (H1). */
+export function newestPhoto(photos, kind) {
+  let best = null;
+  for (const p of photos ?? []) if (p.kind === kind && (!best || String(p.created_at) >= String(best.created_at))) best = p;
+  return best;
 }
 export const initials = (name) => (String(name ?? "").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("") || "?").toUpperCase();
 

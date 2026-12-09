@@ -109,7 +109,7 @@ export function openJobForm({ sb, household, members, me, job = null, title = ""
       if (edit) await updateJob(sb, data); else await createJob(sb, data);
     } catch (err) {
       setBusy(save, false); form.removeAttribute("aria-busy");
-      const text = explain(err, { where: err.code === "not_allowed" ? "creator" : "", creatorName: members.find((m) => m.user_id === job?.created_by)?.display_name ?? "" });
+      const text = explain(err, { where: err.code === "not_allowed" ? "creator" : "" });
       if (text) showAlert(alert, text);
       return;
     }
