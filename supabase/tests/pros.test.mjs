@@ -396,17 +396,17 @@ describe("pro_search_begin", () => {
     for (let i = 0; i < 10; i++) assert.equal((await x.rpc(A, "pro_search_begin", { p_chore_id: c })).ok, true, `search ${i + 1}`);
     assert.equal((await x.rpc(A, "pro_search_begin", { p_chore_id: c })).error, "rate_limited");
   });
-  test("per household: 30 a day across members; a day later the allowance is back; another household is unaffected", async () => {
+  test("per household: 15 a day across members (FP-3); a day later the allowance is back; another household is unaffected", async () => {
     const x = await world();
     await x.rpc(A, "set_household_zip", { p_household_id: x.h1, p_zip: "94110" });
     await x.rpc(C, "set_household_zip", { p_household_id: x.h2, p_zip: "10001" });
     const c = await x.choreIn("needs_pro");
     const c2 = await x.choreIn("needs_pro", x.h2);
-    await x.seed(B, x.h1, "search", 10, "5 hours");
-    await x.seed(D, x.h1, "search", 10, "10 hours");
-    await x.seed(D, x.h1, "search", 10, "20 hours");
+    await x.seed(B, x.h1, "search", 5, "5 hours");
+    await x.seed(D, x.h1, "search", 5, "10 hours");
+    await x.seed(D, x.h1, "search", 5, "20 hours");
     const r = await x.rpc(A, "pro_search_begin", { p_chore_id: c });
-    assert.equal(r.error, "rate_limited", "A has used none, the household has used 30");
+    assert.equal(r.error, "rate_limited", "A has used none, the household has used 15");
     assert.ok(r.retry_after_seconds > 3 * 3600 && r.retry_after_seconds <= 4 * 3600 + 1, `oldest row ages out in about 4 hours: ${r.retry_after_seconds}`);
     assert.equal((await x.rpc(C, "pro_search_begin", { p_chore_id: c2 })).ok, true, "H2 is separate");
     await x.db.query("update private.pro_lookups set at = at - interval '5 hours' where household_id = $1", [x.h1]);
@@ -417,7 +417,7 @@ describe("pro_search_begin", () => {
     await x.rpc(A, "set_household_zip", { p_household_id: x.h1, p_zip: "94110" });
     const c = await x.choreIn("needs_pro");
     await x.seed(A, x.h1, "search", 10, "10 minutes");  // user window frees in about 50 minutes
-    await x.seed(B, x.h1, "search", 20, "23 hours");     // household (30) frees in about 1 hour
+    await x.seed(B, x.h1, "search", 15, "23 hours");     // household (15) frees in about 1 hour
     const r = await x.rpc(A, "pro_search_begin", { p_chore_id: c });
     assert.equal(r.error, "rate_limited");
     assert.ok(r.retry_after_seconds >= 3500 && r.retry_after_seconds <= 3601, `wait ${r.retry_after_seconds}`);
@@ -486,28 +486,27 @@ describe("pro_details_begin", () => {
     await w.rpc(A, "remove_chore_pro", { p_chore_id: c });
     assert.deepEqual(await begin(A, c), { ok: false, error: "bad_state" });
   });
-  test("per user: 60 a day; the 61st is rate_limited; B is unaffected; rows older than a day do not count", async () => {
+  test("per household: 20 a day binds before the per-user 60 (FP-3); rows older than a day do not count", async () => {
     const x = await world();
     const c = await x.choreIn("needs_pro");
     await x.rpc(A, "save_chore_pro", { p_chore_id: c, p_place_id: PLACE });
     await x.seed(A, x.h1, "details", 60, "25 hours");
     assert.equal((await x.rpc(A, "pro_details_begin", { p_chore_id: c })).ok, true);
     await x.db.query("delete from private.pro_lookups");
-    await x.seed(A, x.h1, "details", 60, "2 hours");
+    await x.seed(A, x.h1, "details", 20, "2 hours");
     const r = await x.rpc(A, "pro_details_begin", { p_chore_id: c });
     assert.equal(r.error, "rate_limited");
     assert.ok(r.retry_after_seconds > 21 * 3600 && r.retry_after_seconds <= 22 * 3600 + 1, `wait ${r.retry_after_seconds}`);
-    assert.equal((await x.rpc(B, "pro_details_begin", { p_chore_id: c })).ok, true);
+    assert.equal((await x.rpc(B, "pro_details_begin", { p_chore_id: c })).error, "rate_limited", "the household is full for B too");
+    const hh = await x.rpc(C, "pro_details_begin", { p_chore_id: await x.choreIn("needs_pro", x.h2) });
+    assert.equal(hh.error, "bad_state", "another household is not affected (it simply has no saved pro)");
   });
-  test("per household: 100 a day across members", async () => {
+  test("the 20th details lookup of a household is allowed and the 21st is not", async () => {
     const x = await world();
     const c = await x.choreIn("needs_pro");
     await x.rpc(A, "save_chore_pro", { p_chore_id: c, p_place_id: PLACE });
-    await x.seed(B, x.h1, "details", 50, "3 hours");
-    await x.seed(D, x.h1, "details", 50, "3 hours");
-    assert.equal((await x.rpc(A, "pro_details_begin", { p_chore_id: c })).error, "rate_limited");
-    await x.db.query("delete from private.pro_lookups where user_id = $1", [D]);
-    assert.equal((await x.rpc(A, "pro_details_begin", { p_chore_id: c })).ok, true);
+    for (let i = 0; i < 20; i++) assert.equal((await x.rpc(i % 2 ? B : A, "pro_details_begin", { p_chore_id: c })).ok, true, `lookup ${i + 1}`);
+    assert.equal((await x.rpc(D, "pro_details_begin", { p_chore_id: c })).error, "rate_limited");
   });
   test("searches do not use up the details allowance", async () => {
     const x = await world();

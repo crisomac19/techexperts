@@ -3,10 +3,8 @@
 import { test, beforeEach, afterEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { installDevNameShim } from "./helpers/dev-name-shim.mjs";
 import { startMockSupabase } from "../auth/helpers/mock-supabase.mjs";
 
-await installDevNameShim();
 const { default: search, config: searchConfig } = await import("../../netlify/functions/pros-search.mjs");
 const { default: saved, config: savedConfig } = await import("../../netlify/functions/pros-saved.mjs");
 const { guardInfo } = await import("../../netlify/lib/auth/index.mjs");
@@ -361,4 +359,53 @@ test("static: the function and lib files read only the allowed env vars, never a
   assert.deepEqual([...used].sort(), ["GOOGLE_MAPS_API_KEY", "PROS_ENABLED"]);
   const places = readFileSync(new URL("../../netlify/lib/places.mjs", import.meta.url), "utf8");
   assert.ok(places.includes('devBaseUrl(DEV_BASE_URL_NAME) ?? DEFAULT_BASE_URL') && places.includes('"DEV_GOOGLE_PLACES_URL"'));
+});
+
+test("FP-5: the 1 KB body cap is by bytes: 1,024 passes, 1,025 is 400 with no RPC, and multi-byte text counts as bytes", async () => {
+  const sized = (bytes, ch = "x") => {
+    const base = JSON.stringify({ chore_id: CHORE, trade: "plumber", pad: "" });
+    const unit = Buffer.byteLength(ch);
+    const need = bytes - Buffer.byteLength(base);
+    return JSON.stringify({ chore_id: CHORE, trade: "plumber", pad: ch.repeat(need / unit) });
+  };
+  const exact = sized(1024);
+  assert.equal(Buffer.byteLength(exact), 1024);
+  assert.equal((await call(search, null, { raw: exact })).status, 200);
+  const rpcBefore = rpcCalls.length;
+  const over = sized(1025);
+  assert.equal(Buffer.byteLength(over), 1025);
+  const res = await call(search, null, { raw: over });
+  assert.equal(res.status, 400);
+  assert.deepEqual(await json(res), { error: "bad_input" });
+  const wide = sized(1026, "\u00e9"); // 2 bytes each, well under 1,024 characters
+  assert.ok(wide.length < 1024 && Buffer.byteLength(wide) > 1024);
+  assert.equal((await call(search, null, { raw: wide })).status, 400);
+  assert.equal((await call(saved, null, { raw: over })).status, 400);
+  assert.equal((await call(search, null, { raw: sized(1_000_000) })).status, 400);
+  assert.equal(rpcCalls.length, rpcBefore, "an oversized body never reaches the RPC");
+});
+
+test("FP-5: a place ID from the RPC that needs encoding or holds dots never reaches Google (the details URL path is only the checked id)", async () => {
+  for (const bad of ["..", "a/b", "a?b", "%2e%2e", "a b", "a.b"]) {
+    rpcReply = () => ({ ok: true, place_id: bad });
+    assert.equal((await call(saved, { chore_id: CHORE })).status, 500, bad);
+  }
+  assert.equal(googleCalls.length, 0);
+  rpcReply = () => ({ ok: true, place_id: "ChIJ-_ok9" });
+  googleReply = () => new Response(JSON.stringify(gplace({ id: "ChIJ-_ok9" })), { status: 200 });
+  assert.equal((await call(saved, { chore_id: CHORE })).status, 200);
+  assert.equal(googleCalls[0].url, "https://places.googleapis.com/v1/places/ChIJ-_ok9");
+});
+
+test("FP-5: an unexpected non-PlacesError in the Google step is 502 upstream_error, and its message is in no log line or response", async () => {
+  const boom = { get ok() { throw new TypeError("leak 94110 secretword ChIJexample1"); }, status: 200 };
+  googleReply = () => boom;
+  const res = await call(search, S({ details: "secretword" }));
+  const text = await res.text();
+  assert.equal(res.status, 502);
+  assert.deepEqual(JSON.parse(text), { error: "upstream_error" });
+  assert.ok(!text.includes("secretword") && !text.includes("94110"));
+  assert.ok(logs.some((l) => l.includes('"fn":"pros-search"') && l.includes('"reason":"unexpected"')));
+  const all = logs.join("\n");
+  for (const f of ["leak", "secretword", "94110", "ChIJexample1", "TypeError"]) assert.ok(!all.includes(f), `a log line contains ${f}`);
 });

@@ -201,7 +201,8 @@ $$;
 -- The functions call this BEFORE a Google Text Search. Outcomes are RETURNED, not raised, so the attempt row commits.
 --   {ok:true, zip} | {ok:false, error: not_found | bad_state | zip_missing | rate_limited (+retry_after_seconds)}
 -- not_found: no such job or not your household (one answer). bad_state: the job is not Needs a pro.
--- Limits (ADR 0006 section 2): 10 per user per hour, 30 per household per day. Only an allowed search is recorded.
+-- Limits (ADR 0006 section 2): 10 per user per hour, 15 per household per day (FP-3: the household cap
+-- is lowered from 30 so one household cannot use up the project's Google daily cap of 30). Only an allowed search is recorded.
 -- Lock order: the household row first (ADR 0005), so the household count is exact under concurrency.
 create or replace function public.pro_search_begin(p_chore_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
@@ -225,7 +226,7 @@ begin
   if v_zip is null then return jsonb_build_object('ok', false, 'error', 'zip_missing'); end if;
 
   delete from private.pro_lookups where household_id = v_h and at < now() - interval '2 days';
-  v_wait := private.pro_lookup_wait('search', v_uid, v_h, 10, interval '1 hour', 30, interval '1 day');
+  v_wait := private.pro_lookup_wait('search', v_uid, v_h, 10, interval '1 hour', 15, interval '1 day');
   if v_wait > 0 then
     return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retry_after_seconds', v_wait);
   end if;
@@ -236,7 +237,7 @@ $$;
 
 -- The functions call this BEFORE a Google Place Details call. Any job status; the place ID always comes from here.
 --   {ok:true, place_id} | {ok:false, error: not_found | bad_state (no pro saved) | rate_limited (+retry_after_seconds)}
--- Limits: 60 per user per day, 100 per household per day.
+-- Limits: 60 per user per day, 20 per household per day (FP-3; the household cap binds first, the user limit stays as a backstop).
 create or replace function public.pro_details_begin(p_chore_id uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -256,7 +257,7 @@ begin
   if v_place is null then return jsonb_build_object('ok', false, 'error', 'bad_state'); end if;
 
   delete from private.pro_lookups where household_id = v_h and at < now() - interval '2 days';
-  v_wait := private.pro_lookup_wait('details', v_uid, v_h, 60, interval '1 day', 100, interval '1 day');
+  v_wait := private.pro_lookup_wait('details', v_uid, v_h, 60, interval '1 day', 20, interval '1 day');
   if v_wait > 0 then
     return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retry_after_seconds', v_wait);
   end if;

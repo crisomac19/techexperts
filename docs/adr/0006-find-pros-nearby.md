@@ -1,7 +1,7 @@
 # 0006 v2.2 "Find pros nearby": Google Places Text Search behind a guarded function, place IDs only on the job
 
 Status: proposed
-Date: 2026-12-09. Author: software-architect (Theo). Needs: security-expert review (the two functions, the four RPCs, the quota table, the key), data-auth-engineer acceptance of §4, owner answers to §11, owner acceptance.
+Date: 2026-12-09, amended the same day for the owner's answers (D31) and Vera's review `docs/security/v2.2-review-find-a-pro.md` (FP-1, FP-2, FP-3, FP-7). Author: software-architect (Theo). Needs: owner acceptance.
 
 ## Context
 
@@ -90,7 +90,7 @@ Both: `export default requireUser(handler)`. The guard checks the Origin and `Se
 4. Drop results without `id` or `displayName`, and results whose `businessStatus` is `CLOSED_PERMANENTLY` or `CLOSED_TEMPORARILY`. Keep Google's order. There is no Hearthlist score, no "top pick" and no re-ranking: a score would read as a recommendation we can't back.
 5. Map each result to the output shape (below). `website` is kept only for an `http:` or `https:` URL of at most 2,048 characters. `maps_url` is kept only for an `https:` URL on a `google.com` host. `phone_href` is `+` and digits taken from `internationalPhoneNumber`; the browser builds `tel:` and `sms:` links from it.
 
-**Flow in `pros-saved`:** validate, then `db.rpc("pro_details_begin", { p_chore_id })` returns `{ ok, place_id }` for the job's saved pro (membership and quota checked). Then `GET https://places.googleapis.com/v1/places/{place_id}` with the §3 mask, the same timeout and mapping. **The place ID always comes from the database, never from the request**, so the function can't be used to look up arbitrary places on our bill.
+**Flow in `pros-saved`:** validate, then `db.rpc("pro_details_begin", { p_chore_id })` returns `{ ok, place_id }` for the job's saved pro (membership and quota checked). Then `GET https://places.googleapis.com/v1/places/{place_id}` with the §3 mask, the same timeout and mapping. **The place ID comes from the database, never from the request, so its shape is checked. A member chooses which place, and the quotas bound the cost** (FP-2): `save_chore_pro` accepts any well-formed ID a member sends, so a member can get Place Details for a place of their choosing, bounded by the §2 limits and the §6 Google cap. Before real households, `save_chore_pro` may be limited to place IDs returned by that household's recent search (storing returned place IDs is allowed by Google); decided with the limits review at that gate.
 
 **Output** (both functions; `pros-search` returns `{ "results": [ … ] }` with at most 10 items, `pros-saved` returns `{ "pro": { … } }`):
 ```json
@@ -113,15 +113,16 @@ Every field except `place_id`, `name` and `maps_url` may be missing.
 | 410 | `place_gone` | Google answers 404 or `NOT_FOUND` for the saved place ID | "This business isn't on Google Maps any more", offer Remove |
 | 429 | `rate_limited` | our quota (§2 limits) | show when to try again (`Retry-After` header too) |
 | 502 | `upstream_error` | Google 4xx (other than below) or 5xx, or a body we can't parse | Try again |
-| 503 | `unavailable` | `PROS_ENABLED` is `"false"`, or Google answers 429 `RESOURCE_EXHAUSTED` (our daily cap, §6) | "Finding pros is paused. Try again tomorrow." |
+| 503 | `unavailable` | `PROS_ENABLED` is `"false"`, or Google answers **any** 429 (daily cap or per-minute; FP-7, Rafa's deviation, accepted) | "Finding pros is paused. Try again later." (a per-minute 429 lands here too; Wren may adjust) |
 | 504 | `upstream_timeout` | 8 s passed | Try again |
-| 500 | `server_error` | `GOOGLE_MAPS_API_KEY` missing; RPC error | "Something went wrong." |
+| 500 | `server_error` | `GOOGLE_MAPS_API_KEY` missing: the body adds `"reason": "not_configured"` and the check runs before the RPC, so no quota is spent (FP-7, Rafa's deviation, accepted); RPC error | "Something went wrong." |
 
 A Google 403 `PERMISSION_DENIED` (bad or restricted key) maps to 500 and is logged as `google_permission_denied`, because it is our configuration, not the person's problem.
 
 **Limits, in code** (the Free plan's two platform rules are used). They live in the database, in the same RPCs that check membership, so they are exact per user and per household and survive cold starts. Netlify Blobs would need compare-and-set loops to be exact.
-- Search: **10 per user per hour and 30 per household per day.**
-- Saved-pro details: **60 per user per day and 100 per household per day.**
+- Search: **10 per user per hour and 15 per household per day.**
+- Saved-pro details: **60 per user per day and 20 per household per day.**
+- The household limits were lowered for the test-accounts phase (FP-3, orchestrator decision 2026-12-09), so one household can't use up the project-wide Google cap of 30 a day. Before real households, the global caps must be several times the per-household limits; the owner raises them knowingly (D31 item 3).
 - Behind both: the Google Cloud daily quotas in §6, which cap total spend.
 
 The client times out at 12 s. Each function makes at most one RPC and one Google call, well inside the 60 s limit.
@@ -142,7 +143,7 @@ id,displayName,rating,userRatingCount,nationalPhoneNumber,internationalPhoneNumb
 ```
 The SKU is **Place Details Enterprise**: 1,000 free a month, then $20 per 1,000. A Pro-only mask (name and link, 5,000 free, then $17) would hide the phone, which is the point of saving the business, so we don't split it.
 
-It is called **when a member opens the job's detail screen and a pro is saved**, once per screen visit, with the result held in memory for that visit. Board rows show only "Pro saved", with no name, so the board costs nothing. This is acceptable: a household opens a Needs-a-pro job a handful of times. At 100 households with 3 saved pros each and 3 views per job, that is about 900 calls a month, inside the free 1,000. The rate limits and §6 caps cover abuse.
+It is called **when a member opens the job's detail screen and a pro is saved**, once per screen visit, with the result held in memory for that visit. Board rows show only "Pro saved", with no name, so the board costs nothing. This is acceptable: a household opens a Needs-a-pro job a handful of times. At 100 households with 3 saved pros each and 3 views per job, that is about 900 calls a month, inside the free 1,000; the 30-a-day cap (§6) is the binding limit before that. The rate limits and §6 caps cover abuse.
 
 Offline, the saved pro shows "Pro saved. Connect to see their details."; the place ID may sit in the cached board because it may be stored.
 
@@ -152,7 +153,7 @@ Google advises refreshing place IDs older than 12 months. We will not run a refr
 
 One migration, `20261209110000_find_pros.sql`, additive, in ADR 0005's style: `security definer`, `search_path = ''`, `auth.uid()` required, membership checked in the body, execute revoked from `public` and `anon` and granted to `authenticated`, the fixed error vocabulary, and one allow and one deny test per RPC.
 
-**`households.zip`**: `text`, nullable, `check (zip ~ '^[0-9]{5}$')`. US five-digit only: no ZIP+4, no street, no coordinates. `my_household` gains `zip` as its last column (`create or replace view` may append a column). **`set_household_zip(p_household_id uuid, p_zip text)`**: **any member**, because v2 members are equal (ADR 0005 §1), and the ZIP is not a secret inside the household. `null` clears it. Anything else that fails the check is `bad_input`. No chore event. There is no table history, so the last writer wins. An owner-only rule is owner question 4.
+**`households.zip`**: `text`, nullable, `check (zip ~ '^[0-9]{5}$')`. US five-digit only: no ZIP+4, no street, no coordinates. `my_household` gains `zip` as its last column (`create or replace view` may append a column). **`set_household_zip(p_household_id uuid, p_zip text)`**: **any member**, because v2 members are equal (ADR 0005 §1), and the ZIP is not a secret inside the household. `null` clears it. Anything else that fails the check is `bad_input`. No chore event. There is no table history, so the last writer wins. The owner confirmed any member (D31 item 2).
 
 **`chore_pros`**, one saved pro per job:
 
@@ -190,7 +191,7 @@ RLS: select for `private.is_member(household_id)`; `select` grant only; no clien
 5. **Links**: `maps_url` as "View on Google Maps" (the reviews live there), `website`, `tel:` and `sms:`. All external links use `rel="noopener noreferrer"` and open outside the app.
 6. **Content integrity.** Never "vetted", "background-checked", "licensed", "insured", "verified", "trusted", "recommended" or "top-rated" for a business. Shown in Google's order, with no badges. One honest line: "Hearthlist hasn't checked these businesses." Safety categories (`gas`, `electrical_hazard`, `water_leak_active`) get an emergency line before the results, worded by Wren with a source link (open question W4).
 7. **No map, no geolocation.** `Permissions-Policy: geolocation=()` stays. The search runs on the household ZIP only.
-8. **Privacy.** The ZIP is household-private: members read it, Google receives it inside `textQuery` from our server (no user identity, no device location), and it is never logged or sent to analytics. `details` text goes to Google and is stored nowhere. Analytics, when they exist, may record `pro_search` and `pro_saved` events with ids only: never the trade, the ZIP, the query or which business. Hearthlist never learns whether anyone called. The Privacy Policy must say that searches go to Google Maps and link Google's Privacy Policy (owner question 3).
+8. **Privacy.** The ZIP is household-private: members read it, Google receives it inside `textQuery` from our server (no user identity, no device location), and it is never logged or sent to analytics. `details` text goes to Google and is stored nowhere. Analytics, when they exist, may record `pro_search` and `pro_saved` events with ids only: never the trade, the ZIP, the query or which business. Hearthlist never learns whether anyone called. The Privacy Policy must say that searches go to Google Maps and link Google's Privacy Policy (D31 item 4).
 9. **CSP unchanged.** The browser calls only `/api/pros/*` (same origin). The logo is self-hosted. External links are navigations, not fetches. `netlify.toml` needs no change. The service worker treats `/api/*` as network-only, as it does now.
 
 ### 6. What the owner creates
@@ -198,7 +199,7 @@ RLS: select for `private.is_member(household_id)`; `select` grant only; no clien
 1. A **Google Cloud project** for Hearthlist's server use only (Google advises separate client and server projects), with a **billing account**: Places needs billing even inside the free caps.
 2. Enable **Places API (New)** only. Leave the legacy Places API, Geocoding and Maps JavaScript disabled.
 3. Create one **API key** with **API restrictions: Places API (New) only**. **Application restrictions: none.** Netlify Functions have no fixed outbound IP, so an IP restriction would break the function, and HTTP-referrer restrictions don't apply to server calls. The protections are therefore: the API restriction, the key existing only in Netlify, the guard and our quotas, Google's daily caps, and rotation on any suspicion.
-4. **Daily quota caps** (Google Cloud console, Places API (New), Quotas) on the Text Search and the Place Details methods: **30 requests per day each** (30 × 31 = 930, under the 1,000 free), until the owner raises them (owner question 2). At the cap, Google answers 429 and the app shows "paused, try again tomorrow".
+4. **Daily quota caps** (Google Cloud console, Places API (New), Quotas) on the Text Search and the Place Details methods: **30 requests per day each** (30 × 31 = 930, under the 1,000 free), until the owner raises them (D31 item 3). **Every other Places API (New) method** (Nearby Search, Autocomplete, Place Photos and the rest) gets a daily quota of **0, or the lowest value the console accepts** (FP-1): the API restriction covers every method of the API, and each method has its own quota. Check the Quotas page shows it. **The owner creates the key only after this step.** Monthly check: only Text Search and Place Details show usage. At a cap, Google answers 429 and the app shows "paused".
 5. **Budget alerts** on the billing account at $1 and $10. They only notify; the caps in step 4 are what stop the spend.
 6. In Netlify, **main site only**: `GOOGLE_MAPS_API_KEY`, **secret, Production context only**, unset in Deploy Previews, Branch deploys and Local development. Then redeploy. Optionally `PROS_ENABLED=false` to ship dark. Never on the console site. No browser Maps key is created.
 
@@ -297,16 +298,21 @@ Order on `main` (D23): the owner runs the migration (dev, then production), then
 - **A browser Maps key and a Google Map.** Rejected: CSP and script-src changes for no user need. The owner ruled out a map.
 - **Geolocation instead of a ZIP.** Rejected by the owner: a permission prompt and more precise data than the search needs.
 
-## Owner decisions needed (recommendations first)
+## Owner decisions (answered 2026-12-09, D31)
 
-1. **Two endpoints, `/api/pros/search` and `/api/pros/saved`, instead of one.** Recommended: yes. Showing a saved pro must re-fetch from Google, because the terms forbid storing names and phones.
-2. **Google daily caps of 30 Text Search and 30 Place Details requests per day,** with budget alerts at $1 and $10. Recommended: yes until real households use it. Then raise them knowingly (each extra 1,000 searches costs about $35).
-3. **Public Terms of Use and a Privacy Policy that reference Google's terms** are a Google requirement. The landing page's Privacy and Terms links are placeholders today. Recommended: the feature may run for test accounts (D21) with `PROS_ENABLED` on, but no real household uses it until the owner publishes both pages. The owner supplies the legal text; agents don't write it.
-4. **Who may set the household ZIP.** Recommended: any member (v2 members are equal). The alternative is the household `owner` only.
-5. **The per-person limits** (10 searches an hour and 30 per household a day; 60 saved-pro views a day). Recommended: accept as is.
+1. **Two endpoints, `/api/pros/search` and `/api/pros/saved`:** accepted (D31 item 7).
+2. **Google daily caps:** 30 Text Search and 30 Place Details requests a day, budget alerts at $1 and $10 (D31 item 3). Every other Places API (New) method is capped at 0 or the lowest allowed (FP-1, §6).
+3. **Legal gate:** test accounts only until the owner publishes Terms of Use and a Privacy Policy that reference Google's terms. Agents don't write legal text (D31 item 4).
+4. **ZIP:** one 5-digit ZIP per household, set by any member; no street address, no location permission (D31 item 2).
+5. **Limits:** the per-person limits in §2 are accepted (D31 item 7). The household limits are 15 searches and 20 saved-pro views a day for the test-accounts phase (FP-3).
+6. **"Vetted" copy:** reworded now. The landing page, the chat helper's system prompt and the product document stop promising vetted, background-checked or licensed pros until vetting is real (D31 item 5).
+7. **Pros entered by hand:** later, not in v2.2 (D31 item 6).
+8. **Wren's open questions:** her defaults in `docs/design/flows/find-a-pro.md` §16 are accepted (D31 item 7); they answer W1 to W8 in §9.
+
+Status stays proposed until the owner accepts this ADR.
 
 ## Sources
 
-- [docs/decisions.md](../decisions.md) D2, D3, D5, D11, D15 row c, D21, D23, D26; [ADR 0002](0002-supabase-auth-and-roles.md) §9; [ADR 0003](0003-v1-scope-local-mocks.md) §2; [ADR 0005](0005-v2-job-board.md) §1, §2, §5, §11; [docs/api/data-job-board.md](../api/data-job-board.md); [docs/01-use-case-and-scoring.md](../01-use-case-and-scoring.md) §3.3, §3.4; `netlify.toml`; `netlify/functions/chat.mjs`; `netlify/lib/auth/`.
+- [docs/decisions.md](../decisions.md) D2, D3, D5, D11, D15 row c, D21, D23, D26, D31; [Vera's review](../security/v2.2-review-find-a-pro.md) FP-1 to FP-10; [ADR 0002](0002-supabase-auth-and-roles.md) §9; [ADR 0003](0003-v1-scope-local-mocks.md) §2; [ADR 0005](0005-v2-job-board.md) §1, §2, §5, §11; [docs/api/data-job-board.md](../api/data-job-board.md); [docs/01-use-case-and-scoring.md](../01-use-case-and-scoring.md) §3.3, §3.4; `netlify.toml`; `netlify/functions/chat.mjs`; `netlify/lib/auth/`.
 - Google (all checked 2026-12-09 via Firecrawl; "Last updated 2026-11-19 UTC" unless noted): [Text Search (New)](https://developers.google.com/maps/documentation/places/web-service/text-search), [Place Details (New)](https://developers.google.com/maps/documentation/places/web-service/place-details), [Core services pricing list](https://developers.google.com/maps/billing-and-pricing/pricing), [Places policies and attributions](https://developers.google.com/maps/documentation/places/web-service/policies), [Security guidance](https://developers.google.com/maps/api-security-best-practices) (2026-12-08).
-- Not verified here: the Table A type for each trade (Rafa), the place ID character set and the billed SKU in practice (§7 live check), and whether Google's 429 at a daily cap carries `RESOURCE_EXHAUSTED` (the mock assumes it; the live check confirms it).
+- Not verified here: the Table A type for each trade (Rafa), the place ID character set and the billed SKU in practice (§7 live check), and whether Google's 429 at a daily cap carries `RESOURCE_EXHAUSTED` (the function treats any 429 as `unavailable`, FP-7; the live check confirms the body), and whether the Quotas console accepts 0 per method (FP-1).

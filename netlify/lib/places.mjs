@@ -156,8 +156,10 @@ export async function getPlaceDetails({ apiKey, placeId, timeoutMs = TIMEOUT_MS,
 }
 
 // ---- mapping: only what the UI needs, every value checked ----
-// Place ID: stored indefinitely (allowed). The exact character set is unverified (ADR 0006 section 4), so this check is lenient: no whitespace or control characters.
-export const isPlaceId = (v) => typeof v === "string" && v.length >= 1 && v.length <= 512 && !/[\s\u0000-\u001f\u007f]/.test(v);
+// Place ID: stored indefinitely (allowed). Exactly the database rule (chore_pros check) and site/app/js/data/pros.mjs: ^[A-Za-z0-9_-]{1,512}$.
+// No dots or slashes, so a value like ".." can never reach the details URL. If the live check (ADR 0006 section 7) shows other characters,
+// widen all three together and never allow a value made only of dots.
+export const isPlaceId = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,512}$/.test(v);
 
 const str = (v, max) => (typeof v === "string" && v.trim() !== "" && v.length <= max ? v.trim() : undefined);
 

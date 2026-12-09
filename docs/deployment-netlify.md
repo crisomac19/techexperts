@@ -451,15 +451,17 @@ Card P8, written 2026-12-09. Nothing in this section is done yet. The owner does
 
 3. **Enable Places API (New) (owner).** Open the API library for the project, search for **Places API (New)**, and click Enable. Leave the legacy Places API, Geocoding API and Maps JavaScript API disabled.
 
-4. **Set the daily quota caps (owner).** Open Google Maps Platform, then Quotas ([console link](https://console.cloud.google.com/project/_/google/maps-apis/quotas)). Select **Places API (New)**. Quotas are per method, so there is one daily quota for Text Search and one for Place Details. For each one:
-   - tick its checkbox, click **Edit**, enter **30**, and click **Submit request**;
-   - confirm the Quotas page then shows 30 for that method.
+4. **Set the daily quota caps for every Places API (New) method (owner). This is a condition of step 5 (Vera, FP-1).** The key is restricted to the whole of Places API (New), and each method has its own quota. Capping only two methods leaves the others open to anyone who has the key. Open Google Maps Platform, then Quotas ([console link](https://console.cloud.google.com/project/_/google/maps-apis/quotas)), and select **Places API (New)**.
+   - **Text Search (New) requests per day: 30.** Tick it, click **Edit**, enter **30**, and click **Submit request**.
+   - **Place Details (New) requests per day: 30.** The same steps.
+   - **Every other Places API (New) method: 0, or the lowest value the console accepts.** Google's pages name these methods Nearby Search (New), Autocomplete (New) and Place Details Photos (the photo SKU), and the Quotas page may list more under Places API (New). For each row that is not Text Search or Place Details, set it to 0 (or the lowest accepted value) the same way. Check the list page by page until nothing is left at a default value.
+   - Confirm the Quotas page shows the new value on every row. Google describes a quota change as an adjustment request, so the Quotas page is the proof.
 
-   Google describes a quota change as an adjustment request, so the Quotas page is the proof. If it does not show 30 for both methods, stop here and tell Nico before step 5.
+   The quota row labels above are the names used in Google's documentation ([Places API Usage and Billing](https://developers.google.com/maps/documentation/places/web-service/usage-and-billing), read 2026-12-09; [Manage costs, Set quota limits](https://developers.google.com/maps/billing-and-pricing/manage-costs#set-caps)). **The exact labels on the console page may differ**, so match each row by its method. If the Text Search or Place Details rows do not show 30, or any other row does not show 0 or the lowest accepted value, stop here and tell Nico before step 5.
 
    What the cap does: once a method reaches 30 requests in a day, Google refuses further requests of that method until midnight Pacific. The app then shows "Finding pros is paused. Try again tomorrow." (ADR 0006 §2: 503 `unavailable`). ADR 0006 §7 expects Google to answer 429 `RESOURCE_EXHAUSTED` at the cap; the live check confirms this. Raising a cap is the owner's decision: each extra 1,000 searches costs about $35.
 
-5. **Create the API key (owner).** In Google Maps Platform, open Credentials, then Create credentials, then API key. Click **Edit** on the new key and name it `hearthlist-pros-server`.
+5. **Create the API key (owner). Only after step 4 is done and checked on the Quotas page (Vera, FP-1).** In Google Maps Platform, open Credentials, then Create credentials, then API key. Click **Edit** on the new key and name it `hearthlist-pros-server`.
    - **API restrictions:** select **Restrict key**, then choose **Places API (New)** only. Save.
    - **Application restrictions:** **None.** This is deliberate, and Google's guidance says otherwise for server keys, so Vera checks it (P9). Google recommends IP restrictions for server-side keys. Here they would break the function: Netlify says functions do not have a fixed outbound address, the addresses change as the platform scales, and static addresses come only from Private Connectivity, an add-on for Enterprise plans ([Netlify docs](https://docs.netlify.com/manage/security/private-connectivity/), checked 2026-12-09). A referrer restriction matches browser requests, and this call is made by the server, which sends no referrer.
    - The protections that remain: the API restriction; the key lives only in Netlify; the guard in `netlify/lib/auth/`; the daily caps in step 4; and rotation (below).
@@ -488,12 +490,14 @@ Card P8, written 2026-12-09. Nothing in this section is done yet. The owner does
    - **One live search (after Juno's Find a pro screens ship, card P7):** sign in on the main site with a test account in a test household that has a ZIP. Open a job marked Needs a pro, tap Find a pro, and search once. Expect a list of businesses. Then check the Quotas page shows one Text Search request. Use a test household only: until the owner publishes the Terms and Privacy Policy, no real household uses pros (ADR 0006, owner question 3). Quinn's live-check script (card P4) replaces this by hand when it exists.
 
 **Monthly check and rotation.**
-- Once a month, read the Places usage in the Google Cloud project. At **800** requests in a month for either method (80% of the 1,000 free), warn the orchestrator, as section 8 asks. The daily caps allow at most 930 a month per method.
+- Once a month, read the Places usage in the Google Cloud project. Only Text Search and Place Details should show usage. Any other Places API (New) method showing usage means a cap or the key restriction has failed: rotate the key now (below) and tell the orchestrator. At **800** requests in a month for either method (80% of the 1,000 free), warn the orchestrator, as section 8 asks. The daily caps allow at most 930 a month per method.
+- Once a month, re-read the Quotas page for Places API (New). Every row except Text Search and Place Details must still show 0 (or the lowest accepted value), and the two used rows must show 30. A row found back at its default means the cap was undone: set it again, then check the usage.
 - To rotate the key: create a new key with the same restrictions (step 5), update `GOOGLE_MAPS_API_KEY` (step 6), redeploy (step 7), then delete the old key in Credentials. Rotate at once on any suspicion, and check the usage for calls you did not make.
 - Record the key's name, creation date and restriction in your password manager. Not in the repo.
 
 **Not verified here:**
 - The quota names and the console labels in steps 2 to 5 come from Google's documentation pages, not from a live console. Check them as you go.
+- Whether the Quotas console accepts 0 for a method (step 4 says "or the lowest value accepted"), and the full list of Places API (New) methods the console shows. Vera's FP-1 and ADR 0006 §7 both list this as a live check.
 - The Netlify "Contains secret values" option on Free (section 3.1).
 - Google's response at the daily cap (429 `RESOURCE_EXHAUSTED`, ADR 0006 §7).
 

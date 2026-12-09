@@ -1,10 +1,9 @@
 // netlify/lib/places.mjs: masks, request shape, trade table, mapping filters, error mapping, timeout, no retry. No network (fetchImpl injected).
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { installDevNameShim, NAME } from "./helpers/dev-name-shim.mjs";
+import * as P from "../../netlify/lib/places.mjs";
 
-await installDevNameShim();
-const P = await import("../../netlify/lib/places.mjs");
+const NAME = "DEV_GOOGLE_PLACES_URL"; // must be in the real DEV_NAMES (the base-URL test below fails if it is dropped)
 
 const KEY = "AIza-test-DUMMY-key";
 const ok = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -70,8 +69,22 @@ test("place details: GET places/{id}, exact mask, id URL-encoded", async () => {
   assert.equal(r.calls[0].init.method, "GET");
   assert.equal(r.calls[0].init.headers["X-Goog-FieldMask"], P.DETAILS_FIELD_MASK);
   assert.equal(pro.place_id, "ChIJexample1");
-  await assert.rejects(P.getPlaceDetails({ apiKey: KEY, placeId: "a/../b c", fetchImpl: r.fetchImpl }), (e) => e.code === "server_error" && e.reason === "bad_place_id");
-  assert.equal(r.calls.length, 1, "a bad place id never reaches Google");
+  assert.equal(r.calls.length, 1);
+});
+
+test("FP-4: isPlaceId is exactly ^[A-Za-z0-9_-]{1,512}$; anything else is refused before any fetch", async () => {
+  for (const good of ["a", "ChIJ-_9zZ", "A".repeat(512), "-", "_"]) assert.equal(P.isPlaceId(good), true, good.slice(0, 20));
+  const bad = [".", "..", "...", "a.b", "a/b", "../x", "a?b", "a#b", "%2e%2e", "a%2fb", "a b", "a\nb", "a\u0000b", "", "A".repeat(513), "caf\u00e9", 5, null, undefined, {}];
+  for (const v of bad) assert.equal(P.isPlaceId(v), false, JSON.stringify(v)?.slice(0, 20));
+  const r = recorder(() => ok(place()));
+  for (const v of bad) {
+    await assert.rejects(P.getPlaceDetails({ apiKey: KEY, placeId: v, fetchImpl: r.fetchImpl }), (e) => e.code === "server_error" && e.reason === "bad_place_id");
+  }
+  assert.equal(r.calls.length, 0, "a bad place id never reaches Google");
+  const g = recorder(() => ok(place({ id: "ChIJ-_9zZ" })));
+  await P.getPlaceDetails({ apiKey: KEY, placeId: "ChIJ-_9zZ", fetchImpl: g.fetchImpl });
+  assert.equal(g.calls[0].url, "https://places.googleapis.com/v1/places/ChIJ-_9zZ");
+  assert.ok(!new URL(g.calls[0].url).pathname.includes(".."));
 });
 
 test("a missing key throws not_configured before any call", async () => {
