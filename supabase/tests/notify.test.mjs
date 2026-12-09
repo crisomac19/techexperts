@@ -3,7 +3,7 @@
 // (Postgres 17) on the shared Supabase emulation in tests/db/. Run: node --test supabase/tests/notify.test.mjs
 // Every deny test sits next to its allow test. True concurrency is in notify-concurrency.test.mjs (a real Postgres).
 // Not covered here: the hosted auth schema and PostgREST role switching.
-import { describe, test, before } from "node:test";
+import { describe, test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { world, rpc, choreIn, uuid, upload, A, B, C, D, E } from "../../tests/db/jobboard-lib.mjs";
 
@@ -50,6 +50,7 @@ async function seedSends(w, { actor, household, chore, n, ago, recipients = [GHO
 describe("hardening: grants, RLS, definer functions", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("RLS is on for notification_prefs and private.notify_sends", async () => {
     const { rows } = await w.db.adminQuery(`select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -112,6 +113,7 @@ describe("hardening: grants, RLS, definer functions", () => {
 describe("notification_prefs and set_notification_prefs", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("no row at first: a member reads nothing (the app treats that as both on)", async () => {
     assert.deepEqual((await w.B.query("select * from public.notification_prefs")).rows, []);
@@ -173,6 +175,7 @@ describe("notification_prefs and set_notification_prefs", () => {
 describe("notify_begin: who may ask, and for what", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("deny: anon cannot call it", async () => {
     const id = await createFor(w, w.A, B);
@@ -217,6 +220,7 @@ describe("notify_begin: who may ask, and for what", () => {
 describe("notify_begin: the event must be the caller's own, recent, and of the right kind", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("allow: creating a job with an assignee counts as assigned; so does assign_chore", async () => {
     const id1 = await createFor(w, w.A, B);
@@ -291,6 +295,7 @@ describe("notify_begin: the event must be the caller's own, recent, and of the r
 describe("notify_begin: recipients (ADR 0007 section 1, D33)", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("assigned: only the assignee; never the actor, never the rest of the household", async () => {
     const id = await createFor(w, w.A, B);
@@ -409,6 +414,7 @@ describe("notify_begin: recipients (ADR 0007 section 1, D33)", () => {
 describe("notify_begin: opt-outs (per account, per alert)", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("no prefs row means both alerts on", async () => {
     const id = await createFor(w, w.A, B);
@@ -483,6 +489,7 @@ describe("notify_begin: opt-outs (per account, per alert)", () => {
 describe("notify_begin: idempotency and the attempts cap", () => {
   let w;
   before(async () => { w = await world(); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("a repeat returns the same key and recipients; the third attempt is the last; the fourth is already_sent", async () => {
     const id = await createFor(w, w.A, B);
@@ -555,6 +562,7 @@ describe("notify_begin: idempotency and the attempts cap", () => {
 describe("notify_begin: limits (20 per person per hour, 60 per household per day)", () => {
   let w, chore;
   before(async () => { w = await world(); chore = await createFor(w, w.A, null); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("per person: the 20th alert in an hour is allowed, the 21st is rate_limited with retry_after_seconds, and nothing is claimed", async () => {
     await seedSends(w, { actor: A, household: w.H1, chore, n: 19, ago: "30 minutes" });
@@ -630,6 +638,7 @@ describe("notify_begin: limits (20 per person per hour, 60 per household per day
 describe("notify_begin: the extra caps (security review NT-SEC-4 c)", () => {
   let w, chore;
   before(async () => { w = await world(); chore = await createFor(w, w.A, null); });
+  after(async () => { await w.db.close(); w = null; });
 
   test("per person per day: 29 in the last day leaves room for the 30th; the 31st is rate_limited with a wait of about the oldest's remaining day", async () => {
     await seedSends(w, { actor: A, household: w.H1, chore, n: 29, ago: "5 hours" });
@@ -679,6 +688,7 @@ describe("notify_begin: no lock for a caller with no event, and the clock is the
     ]) assert.equal((await w.A.attempt(sql, [id, A].slice(0, sql.includes("$2") ? 2 : 1))).error.code, "42501");
     const { rows } = await w.db.adminQuery("select column_default from information_schema.columns where table_schema = 'public' and table_name = 'chore_events' and column_name = 'created_at'");
     assert.match(rows[0].column_default, /now\(\)/);
+    await w.db.close();
   });
 });
 
@@ -698,6 +708,7 @@ describe("migration: safe to run on production after pros, and to re-run", () =>
     assert.deepEqual((await w.B.query("select push_assigned, push_done from public.notification_prefs")).rows, [{ push_assigned: false, push_done: true }]);
     assert.equal((await begin(w.A, id, "assigned")).idempotency_key, k.idempotency_key);
     assert.equal((await w.db.adminQuery("select count(*)::int as n from pg_policies where tablename = 'notification_prefs'")).rows[0].n, 1);
+    await w.db.close();
   });
   test("it stops with a clear message when the job board is missing", async () => {
     const { createDb } = await import("../../tests/db/harness.mjs");
@@ -705,5 +716,6 @@ describe("migration: safe to run on production after pros, and to re-run", () =>
     const fs = await import("node:fs");
     const sql = fs.readFileSync(new URL("../migrations/20261211100000_notify.sql", import.meta.url), "utf8");
     await assert.rejects(db.admin(sql), /job board is missing/);
+    await db.close();
   });
 });

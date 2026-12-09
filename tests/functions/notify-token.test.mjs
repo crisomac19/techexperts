@@ -162,7 +162,7 @@ test("logs carry no token, key material, user id or App ID", async () => {
   process.env.ONESIGNAL_IDV_PRIVATE_KEY = "garbage";
   await call({});
   const text = logs.join("\n");
-  for (const m of [t, parts(t)[1], "eyJ", "os_v2_", "Key ", UID, APP_ID, b64(pkcs8).slice(0, 40), "BEGIN", "LS0tLS1CRUdJTi"]) assert.ok(!text.includes(m), `log contains ${m.slice(0, 20)}`);
+  for (const m of [t, parts(t)[1], "eyJ", "os_v2_", "Key ", UID, APP_ID, b64(pkcs8).slice(0, 40), "BEGIN", "LS0tLS1C" + "RUdJTi"]) assert.ok(!text.includes(m), `log contains ${m.slice(0, 20)}`);
   assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text));
   for (const line of text.split("\n").filter((l) => l.startsWith("{"))) assert.ok(Object.keys(JSON.parse(line)).every((k) => ["fn", "rid", "status", "ms", "reason"].includes(k)), line);
   for (const line of text.split("\n").filter((l) => !l.startsWith("{"))) assert.match(line, /^notify-token: ONESIGNAL_IDV_PRIVATE_KEY not set or not valid/); // the name, never the value

@@ -53,69 +53,69 @@
 [[headers]]
   for = "/app/login/"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/login/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/signup/"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/signup/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/forgot/"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/forgot/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/reset/"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/reset/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/auth/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/join/"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/join/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 # Sign-in start page (N9-1, Vera's review §10): the join view takes an invite code typed by hand, so it gets the same
 # sign-in policy as /app/join/ and never the OneSignal sources. Same pattern as the blocks above.
 [[headers]]
   for = "/app/start/"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 [[headers]]
   for = "/app/start/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js https://hearthlist.netlify.app/push/onesignal/OneSignalSDKWorker.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
 # The installable app's auth return pages get a code or token_hash in the URL: send no referrer.
 # Harmless until /app/auth/callback/ and /app/reset/ exist (security-expert review §18.3, R1).

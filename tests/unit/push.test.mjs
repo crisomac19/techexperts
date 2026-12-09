@@ -158,7 +158,7 @@ test("N9-7: an SDK that does not expose User.externalId is handled: fail-safe re
   assert.deepEqual(t.sdk.log.filter((x) => x === "logout" || x.startsWith("login")), ["logout", `login:${ME}:jwt-1`]);
   const ok = make({ perm: "granted", sdkOpts: { externalId: ME } }); ok.storage.setItem(LINKED_KEY, "1"); ok.storage.setItem(MARKER_KEY, ME);
   await ok.push.reconcile(ME); assert.equal(ok.push.externalIdSeen, true);
-  const none = make({ perm: "granted" }); none.sdk.User = undefined; none.storage.setItem(LINKED_KEY, "1"); none.storage.setItem(MARKER_KEY, ME);
+  const none = make({ perm: "granted" }); none.sdk.User = undefined; none.sdk.login = async (id) => { none.sdk.log.push(`login:${id}`); }; none.sdk.logout = async () => { none.sdk.log.push("logout"); }; none.storage.setItem(LINKED_KEY, "1"); none.storage.setItem(MARKER_KEY, ME);
   assert.equal(await none.push.reconcile(ME), "relinked"); // no User object at all: still no throw
 });
 test("N9-6: retireOneSignalWorker unregisters only the exact /push/onesignal/ scope, never /app/", async () => {
