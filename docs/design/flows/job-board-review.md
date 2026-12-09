@@ -208,3 +208,13 @@ Needs: qa-engineer → add a test for H1 (reopen, redo with a different image, n
 Needs: ui-designer-apple-liquid-glass → L8 field style for the Name sheet, L9 a visible dimmed state for the Add job pill
 Needs: orchestrator → owner decision on ADR 0005 §11.1 (who may remove a member); H2 stays hidden until it is made
 Risks / open questions: Knowledge file `knowledge/ux-designer-apple-hig/docs/01-hig-navigation-sheets-alerts.md` and example 1 still say Add is a tab and the after photo is optional with an Undo toast (conflict with the brief and ADR; agent-builder to update). The mock server was started in this session; a household with 9 jobs and a second member appeared on the seeded user while I worked, so another session may be using the same mock: I used my own users and jobs only.
+
+## 8. Re-review: Juno's two judgment calls (2026-12-09)
+
+Decided from the spec and the descriptions he gave; I did not run the build again (no server was started, so there is nothing to stop).
+
+**(a) Photo error linked on both inputs and also announced once: confirmed.** Spec 14 already asks for exactly this ("`role="alert"` once for the first, each linked by `aria-describedby`"). The link is what makes the error reachable when someone moves back to the field later; the single polite announcement covers the moment of refusal, when focus may not move at all (for example if focus was already on the input). A screen reader may say it twice on some pairs, which is a small cost against hearing nothing, the H3 bug. Two conditions: keep it **polite** (never assertive), and announce it only when the refusal happens, not on every focus. Quinn to check once with VoiceOver on the real device; if it reads badly there, drop the announcement and keep the link.
+
+**(b) Focus after Mark done: next card, then previous card, then `#caught-up`, then the h1: confirmed.** The previous-card step keeps a person's place in the list when the job they finished was the last one, instead of jumping to the top. Focus alone never activates anything, so landing on a neighbour's **Claim** is safe. I have added the previous-card step to spec 14.
+
+No change requested. Quinn's H3 and M1 tests should cover both orders.

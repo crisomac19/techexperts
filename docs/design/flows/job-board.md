@@ -938,7 +938,7 @@ What it doesn't do: no list of pros, no quotes, no Places data, no price, no pho
 |---|---|
 | Add job saved | **Add job** (toast announced) |
 | Claim on a card | The card's title link |
-| Mark done from a card | The next card's quick action, or the "All caught up" heading |
+| Mark done from a card | The next card's quick action; if none, the previous card's quick action; then the "All caught up" heading; then the h1 |
 | Any action on B4 | The status chip (`tabindex="-1"`) |
 | Filter change | Stays on the chip |
 | Invite cancelled | **Invite someone** |
