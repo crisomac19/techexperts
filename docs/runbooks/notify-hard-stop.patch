@@ -16,7 +16,7 @@
  
  # Sign-in, sign-up, reset and invite pages (ADR 0007 §5, NT-SEC-9 (d)): they take a password, a one-time code or an invite code,
  # so they must never load OneSignal. Each block below is the /app/* policy with the two OneSignal sources removed. Each block comes
-@@ -133,13 +132,12 @@
+@@ -145,13 +144,12 @@
    [headers.values]
      Cache-Control = "public, max-age=31536000, immutable"
  

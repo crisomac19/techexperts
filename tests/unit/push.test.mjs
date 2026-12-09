@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createPush, WORKER_PATH, WORKER_SCOPE, MARKER_KEY, LINKED_KEY, SDK_URL } from "../../site/app/js/core/push.mjs";
+import { createPush, retireOneSignalWorker, WORKER_PATH, WORKER_SCOPE, MARKER_KEY, LINKED_KEY, SDK_URL } from "../../site/app/js/core/push.mjs";
 
 const APP = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ME = "11111111-1111-4111-8111-111111111111", OTHER = "22222222-2222-4222-8222-222222222222";
 const mem = () => { const m = new Map(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
@@ -40,7 +40,7 @@ test("kill switch (no app ID): the SDK loader is never called", async () => {
   assert.equal(await t.push.turnOn(ME), "link_failed"); assert.equal(t.loads(), 0);
 });
 test("never loads on the sign-in, sign-up, reset and join pages", async () => {
-  for (const p of ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/callback/", "/app/join/"]) {
+  for (const p of ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/callback/", "/app/join/", "/app/start/"]) {
     const t = make({ pathname: p }); await assert.rejects(t.push.ready(), /not_here/); assert.equal(t.loads(), 0, p);
   }
 });
@@ -130,4 +130,52 @@ test("no inline style in the new components", () => {
     const src = fs.readFileSync(path.join(root, "site/app/js", f), "utf8");
     assert.doesNotMatch(src, /\.style\b|"style"|style=|cssText/, f);
   }
+});
+
+test("N9-1 and N9-2: the no-SDK pages are refused with or without the trailing slash, in any case", async () => {
+  for (const p of ["/app/login", "/app/signup", "/app/forgot", "/app/reset", "/app/join", "/app/start", "/app/start/", "/app/LOGIN", "/app/auth"]) {
+    const t = make({ pathname: p }); assert.equal(t.push.onThisPath(), false, p);
+    await assert.rejects(t.push.ready(), /not_here/); assert.equal(t.loads(), 0, p);
+  }
+  for (const p of ["/app/account/", "/app/account", "/app/", "/app/jobs/abc", "/app/starting/"]) assert.equal(make({ pathname: p }).push.onThisPath(), true, p);
+});
+test("N9-5: the device marker is written BEFORE login(); a login that rejects still leaves it; a token failure does not", async () => {
+  const t = make(); await t.push.ready();
+  let seen = null; t.sdk.login = async () => { seen = t.storage.getItem(LINKED_KEY); throw new Error("login_failed"); };
+  assert.equal(await t.push.turnOn(ME), "link_failed");
+  assert.equal(seen, "1"); assert.equal(t.storage.getItem(LINKED_KEY), "1"); assert.equal(t.storage.getItem(MARKER_KEY), null);
+  // the next person's boot logs the device out
+  assert.equal(await t.push.reconcile(""), "logged_out"); assert.ok(t.sdk.log.includes("logout")); assert.equal(t.storage.getItem(LINKED_KEY), null);
+  const f = make({ token: async () => { throw new Error("token_503"); } }); await f.push.ready();
+  assert.equal(await f.push.turnOn(ME), "link_failed"); assert.equal(f.storage.getItem(LINKED_KEY), null);
+});
+test("N9-7: an SDK that does not expose User.externalId is handled: fail-safe relink, flagged for the device run", async () => {
+  const t = make({ perm: "granted" }); t.storage.setItem(LINKED_KEY, "1"); t.storage.setItem(MARKER_KEY, ME);
+  assert.equal(t.push.externalIdSeen, null);
+  delete t.sdk.User.externalId; // v16 build without the property
+  assert.equal(await t.push.reconcile(ME), "relinked");
+  assert.equal(t.push.externalIdSeen, false);
+  assert.deepEqual(t.sdk.log.filter((x) => x === "logout" || x.startsWith("login")), ["logout", `login:${ME}:jwt-1`]);
+  const ok = make({ perm: "granted", sdkOpts: { externalId: ME } }); ok.storage.setItem(LINKED_KEY, "1"); ok.storage.setItem(MARKER_KEY, ME);
+  await ok.push.reconcile(ME); assert.equal(ok.push.externalIdSeen, true);
+  const none = make({ perm: "granted" }); none.sdk.User = undefined; none.storage.setItem(LINKED_KEY, "1"); none.storage.setItem(MARKER_KEY, ME);
+  assert.equal(await none.push.reconcile(ME), "relinked"); // no User object at all: still no throw
+});
+test("N9-6: retireOneSignalWorker unregisters only the exact /push/onesignal/ scope, never /app/", async () => {
+  const O = "https://hearthlist.example";
+  const mk = (scope) => { const r = { scope, gone: false, unregister: async () => { r.gone = true; return true; } }; return r; };
+  const app = mk(`${O}/app/`), one = mk(`${O}/push/onesignal/`), other = mk(`${O}/push/`), sub = mk(`${O}/push/onesignal/x/`);
+  const serviceWorker = { getRegistrations: async () => [app, one, other, sub] };
+  assert.equal(await retireOneSignalWorker({ serviceWorker, origin: O }), 1);
+  assert.deepEqual([app.gone, one.gone, other.gone, sub.gone], [false, true, false, false]);
+  assert.equal(await retireOneSignalWorker({ serviceWorker: { getRegistrations: async () => [app] }, origin: O }), 0); // none to remove
+  assert.equal(await retireOneSignalWorker({ serviceWorker: { getRegistrations: async () => { throw new Error("x"); } }, origin: O }), 0); // never throws
+  assert.equal(await retireOneSignalWorker({ serviceWorker: undefined, origin: O }), 0);
+});
+test("N9-6: it is wired only to a successful answer with onesignalAppId null, and never loads the SDK", () => {
+  const cfg = fs.readFileSync("site/app/js/core/config.mjs", "utf8"), boot = fs.readFileSync("site/app/js/core/boot.mjs", "utf8");
+  assert.match(cfg, /serverSaysOff = json\.onesignalAppId === null/);
+  assert.match(boot, /if \(onesignalSwitchedOff\(\)\) retireOneSignalWorker\(\)/);
+  const push = fs.readFileSync("site/app/js/core/push.mjs", "utf8");
+  assert.ok(!/unregister\(\)[^]*sw\.js/.test(push.split("retireOneSignalWorker")[1].split("// ----")[0]));
 });

@@ -2,8 +2,8 @@
 // Returns the auth object, or null when N1 "can't start" has taken over the page.
 import { getAuth } from "../auth/index.js";
 import { registerServiceWorker } from "./register-sw.mjs";
-import { resolveConfig, getOnesignalAppId } from "./config.mjs";
-import { configurePush } from "./push.mjs";
+import { resolveConfig, getOnesignalAppId, onesignalSwitchedOff } from "./config.mjs";
+import { configurePush, retireOneSignalWorker } from "./push.mjs";
 import { configureNotifyApi } from "../lib/notify-api.mjs";
 import { showCantStart } from "./cant-start.mjs";
 import { initChrome } from "./chrome.mjs";
@@ -28,6 +28,7 @@ export async function boot() {
 // is already on (or still linked and needs its logout). Sign-out logs the device out of OneSignal through the auth module's own cleanup list.
 function startNotifications(auth) {
   const appId = getOnesignalAppId();
+  if (onesignalSwitchedOff()) retireOneSignalWorker().catch(() => {}); // N9-6: kill switch confirmed by the server: drop the /push/onesignal/ worker only
   const push = configurePush({ auth, appId });
   const api = configureNotifyApi({ auth, isLive: () => Boolean(appId) });
   auth.registerSignOutCleanup(() => push.signOutCleanup()); // runs on this tab's sign-out and when another tab signs out

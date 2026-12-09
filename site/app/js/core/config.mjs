@@ -7,9 +7,12 @@ const KEY = "hl.config";
 const PUSH_KEY = "hl.config.push"; // the OneSignal app ID, kept apart because the auth module's validateConfig accepts exactly two fields
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let appId = null;
+let serverSaysOff = false;
 
 /** The public OneSignal app ID, or null when job notifications are not live (feature off, not configured, or not known yet). */
 export const getOnesignalAppId = () => appId;
+/** True only when a successful /api/public-config answer in this page load had onesignalAppId exactly null (N9-6). Not true offline, not from the saved copy. */
+export const onesignalSwitchedOff = () => serverSaysOff;
 const cleanAppId = (v) => (typeof v === "string" && UUID.test(v) ? v.toLowerCase() : null);
 // Splits /api/public-config into what the auth module validates (unchanged) and the app ID (ADR 0007 section 5: a UUID or null).
 function splitConfig(json) {
@@ -37,6 +40,7 @@ async function fetchConfig() {
   let cfg;
   try { cfg = validateConfig(base, location.hostname); } catch { throw new StartError("bad_answer", res.status); }
   appId = id;
+  serverSaysOff = json.onesignalAppId === null;
   try { if (id) localStorage.setItem(PUSH_KEY, id); else localStorage.removeItem(PUSH_KEY); } catch { /* blocked */ }
   return cfg;
 }

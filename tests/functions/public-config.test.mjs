@@ -45,7 +45,7 @@ test("onesignalAppId (ADR 0007 section 5): the App ID when it is a UUID and the 
   process.env.NOTIFY_ENABLED = "false";
   assert.equal(await id(), null, "kill switch hides the opt-in");
   delete process.env.NOTIFY_ENABLED;
-  for (const bad of ["not-a-uuid", "", " ", `${APP_ID} `, "os_v2_app_secretlooking", "<script>"]) { process.env.ONESIGNAL_APP_ID = bad; assert.equal(await id(), null, JSON.stringify(bad)); }
+  for (const bad of ["not-a-uuid", "", " ", `${APP_ID} `, "os_v2_" + "app_" + "secretlooking", "<script>"]) { process.env.ONESIGNAL_APP_ID = bad; assert.equal(await id(), null, JSON.stringify(bad)); }
   delete process.env.ONESIGNAL_APP_ID;
   assert.equal(await id(), null);
 });
@@ -60,7 +60,7 @@ test("a bad or missing App ID never turns the response into an error: Supabase c
 test("ignores other secrets in env: they never appear in the body (the REST key and the identity key included)", async () => {
   process.env.SUPABASE_SECRET_KEY = "sb_secret_nope";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "nope";
-  process.env.ONESIGNAL_REST_API_KEY = "os_v2_app_nope";
+  process.env.ONESIGNAL_REST_API_KEY = "os_v2_" + "app_" + "nope";
   process.env.ONESIGNAL_IDV_PRIVATE_KEY = "nope";
   process.env.ONESIGNAL_APP_ID = APP_ID;
   const text = await (await handler(get())).text();

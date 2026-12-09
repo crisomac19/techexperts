@@ -5,7 +5,7 @@
 //   - init: Custom Code, worker /push/onesignal/OneSignalSDKWorker.js with scope /push/onesignal/, no auto prompt, no bell, no welcome message.
 //   - The permission is asked ONLY from a tap: turnOn() calls OneSignal.Notifications.requestPermission() before any other await.
 //   - Identity: OneSignal.login(<user uuid>, <Identity Verification JWT from /api/notify/token>). The token lives in memory only (NT-SEC-6 g).
-//   - Logout (NT-SEC-7): the device marker hl.push.linked="1" (no user id, outside hl.data.) is set after login() resolves and cleared after logout() resolves.
+//   - Logout (NT-SEC-7 a, as amended by N9-5): the device marker hl.push.linked="1" (no user id, outside hl.data.) is set BEFORE login() is called and cleared only after logout() resolves.
 //   - No email, phone or name ever goes to OneSignal. The device's "on" marker holds only the opaque user id, in localStorage.
 // Everything the browser provides is injected, so tests run in Node with a fake SDK.
 export const SDK_URL = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
@@ -13,7 +13,7 @@ export const WORKER_PATH = "push/onesignal/OneSignalSDKWorker.js"; // relative t
 export const WORKER_SCOPE = "/push/onesignal/";
 export const MARKER_KEY = "hl.push.on";      // this person's opt-in on this device: their opaque user id. Cleared at sign-out.
 export const LINKED_KEY = "hl.push.linked";  // "1" while OneSignal may still be linked to someone on this device. No id. Cleared only after logout() resolves.
-const NO_SDK_PATHS = ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/", "/app/join/"]; // password and one-time-code pages: no third-party script
+const NO_SDK_PATHS = ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/", "/app/join/", "/app/start/"]; // password and one-time-code pages: no third-party script
 const SIGN_OUT_WAIT_MS = 4000;          // sign-out is never held up longer than this by the SDK
 
 /** The browser's own loader: a script element, then OneSignalDeferred. Resolves with the OneSignal object. */
@@ -57,7 +57,14 @@ export function createPush({
     permission: () => ("Notification" in win ? win.Notification.permission : "denied"), // "default" | "granted" | "denied"
     isLinked: (userId) => Boolean(userId) && read(MARKER_KEY) === userId && api.permission() === "granted",
     deviceLinked: () => read(LINKED_KEY) === "1",
-    onThisPath: () => !NO_SDK_PATHS.some((p) => (win.location?.pathname ?? "").startsWith(p)),
+    // N9-2: compare with a trailing slash added when missing, lower-cased, so /app/login (no slash) is refused like /app/login/.
+    onThisPath: () => {
+      let path = String(win.location?.pathname ?? "").toLowerCase();
+      if (!path.endsWith("/")) path += "/";
+      return !NO_SDK_PATHS.some((p) => path.startsWith(p));
+    },
+    /** N9-7: after reconcile reads the SDK, true if OneSignal.User.externalId was a string, false if the SDK did not expose it, null if not read yet. For the device run (NT-SEC-9 b). */
+    externalIdSeen: null,
 
     /** Loads and initialises the SDK once. Call it only where push is offered or on. Rejects when it can't (offline, blocked, not live). */
     ready() {
@@ -92,9 +99,9 @@ export function createPush({
       currentUser = userId;
       const token = await fetchToken();
       if (typeof token !== "string" || !token) throw new Error("no_token");
+      write(LINKED_KEY, "1"); // N9-5: BEFORE login(): if login() rejects after the SDK stored the External ID, the next boot still logs it out
       await OneSignal.login(userId, token); // the token goes to the SDK and nowhere else: not stored, not logged
       loggedInFor = userId;
-      write(LINKED_KEY, "1"); // only after login() resolved
       try { await OneSignal.User?.PushSubscription?.optIn?.(); } catch { /* permission is already granted; a failure here is not a failure to link */ }
       write(MARKER_KEY, userId);
     },
@@ -154,7 +161,9 @@ export function createPush({
         if (api.deviceLinked() && !optedIn) { await api.unlink(); return "logged_out"; }
         if (!optedIn) return "idle";
         const OneSignal = await api.ready();
-        const sdkId = OneSignal.User?.externalId ?? "";
+        const rawId = OneSignal.User?.externalId;
+        api.externalIdSeen = typeof rawId === "string"; // N9-7: false means this SDK build does not expose it; we then cannot tell who is linked
+        const sdkId = api.externalIdSeen ? rawId : "";   // unknown is treated as "not them": fail-safe logout then login, one token call per page load
         if (sdkId !== userId) { try { await OneSignal.logout(); } catch { /* login below replaces it */ } await api.link(userId); return "relinked"; }
         loggedInFor = userId; // already linked to them: a SIGNED_IN on this page needs no second login
         return "ok";
@@ -170,6 +179,23 @@ export function createPush({
     },
   };
   return api;
+}
+
+/**
+ * N9-6, dormant: only when /api/public-config answered and said onesignalAppId is null (the kill switch is on), unregister the
+ * /push/onesignal/ registration if there is one. Never touches /app/sw.js or any other scope, never loads the SDK, never throws.
+ * Leaves hl.push.linked alone: the pending logout still runs when the switch is back on. Returns the number of registrations removed.
+ */
+export async function retireOneSignalWorker({ serviceWorker = globalThis.navigator?.serviceWorker, origin = globalThis.location?.origin } = {}) {
+  if (!serviceWorker?.getRegistrations || !origin) return 0;
+  let removed = 0;
+  try {
+    for (const reg of await serviceWorker.getRegistrations()) {
+      if (reg?.scope !== `${origin}${WORKER_SCOPE}`) continue; // exact match: never /app/, never a parent scope
+      try { if (await reg.unregister()) removed += 1; } catch { /* try again at the next boot */ }
+    }
+  } catch { /* nothing to do */ }
+  return removed;
 }
 
 // ---- the page's one instance, set up by core/boot.mjs.
