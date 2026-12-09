@@ -140,10 +140,11 @@ async function waitFor(url, ms) {
 }
 
 // ---------- main ----------
-let mocks, child, started = false;
+let mocks, child, started = false, dbHandle = null;
 async function cleanup() {
   if (child && child.exitCode === null) { try { process.kill(-child.pid, "SIGTERM"); } catch { /* gone */ } await new Promise((r) => setTimeout(r, 800)); try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } }
   if (mocks) await mocks.close().catch(() => {});
+  if (dbHandle) await dbHandle.close().catch(() => {});
   if (started && !flag("--keep")) {
     fs.rmSync(COPY, { recursive: true, force: true });
     fs.rmSync(path.join(SCRATCH, `seed-${site}.json`), { force: true }); // holds the run's password (review P1-10)
@@ -158,7 +159,15 @@ async function main() {
     if (!(await portFree(port))) fail(`port ${port} (${name}) is already in use; stop the other process (one site at a time, ADR 0003 section 6)`);
   }
 
-  mocks = await startMocks({ fixedPorts: true, root: REPO });
+  // QA_DB=1 (default for the main site): Supabase mock backed by real Postgres (PGlite) with every file in supabase/migrations.
+  // QA_DB=0 forces the v1 in-memory approximation. The console site keeps the approximation unless QA_DB=1.
+  const useDb = process.env.QA_DB ? process.env.QA_DB === "1" : site === "main";
+  if (useDb) {
+    const { createDb } = await import("../db/harness.mjs");
+    dbHandle = await createDb();
+    console.log(`local: database-backed Supabase mock (PGlite, ${dbHandle.listMigrations().length} migrations)`);
+  }
+  mocks = await startMocks({ fixedPorts: true, root: REPO, supabase: dbHandle ? { db: dbHandle } : {} });
   const seed = mocks.supabase.seed;
   const dummy = (p) => `${p}-${crypto.randomBytes(12).toString("hex")}`;
   const env = {

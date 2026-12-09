@@ -5,6 +5,8 @@ Format: `ux-flows` skill. Builds on `docs/design/flows/auth.md` (log in, log out
 
 Sources checked 2026-12-08: Apple, "Bookmark a website in Safari on iPhone" (Add a website icon to your Home Screen): https://support.apple.com/guide/iphone/bookmark-favorite-webpages-iph42ab2f3a7/ios . OneSignal, "iOS web push setup": https://documentation.onesignal.com/docs/en/web-push-for-ios (on iOS 26 and later the add sheet has an **Open as Web App** switch that is on by default; if it is turned off, iOS saves a bookmark). Apple HIG: Tab bars, Launching, Onboarding, Writing, Privacy (`knowledge/ux-designer-apple-hig/docs/`).
 
+> **v2 update (2026-12-09).** The v2 job board changes this shell; the full spec is `docs/design/flows/job-board.md`. What changes here: (1) the tab bar is **Jobs, Household, Account** (section 2 option B still holds, with Home replaced by Jobs); (2) `/app/` is now the Jobs screen, so the **H1 Home** screen (section 5) is retired, with its "What's here today / Not here yet" text; (3) the install card (section 6) moves to the Jobs screen and shows after the household has a first job; (4) a person with no household sees first run (`/app/start/`) with no tab bar; (5) the offline banner on data screens uses the single line in job-board.md 12.1. N1, I2, Account (plus a Name row) and the tab-bar rules in section 8 are unchanged. Where this file and job-board.md disagree, job-board.md wins for v2.
+
 ## 1. Goal
 
 A person who has an account opens `/app/`, logs in, and lands on a calm screen that tells her the truth: she is in, and what exists today. She can add the app to her Home Screen without being nagged, and she can log out in one tap. When the app can't start, the screen says so plainly, says it isn't her fault, and gives her a next step.

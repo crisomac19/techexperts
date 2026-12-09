@@ -1,35 +1,36 @@
 # Flow spec: The household job board (v2, Phase 2a)
 
-Owner: Wren (UX). Status: draft for review, 2026-12-09. Design only: nothing here is built yet. Sable draws it, Juno builds it in `site/app/`, Quinn tests it.
-Format: `ux-flows` skill. Builds on `docs/design/flows/app-shell.md` (v1 shell, now updated), `docs/design/flows/auth.md` (log in, S8 session ended, first-run hook), `docs/01-use-case-and-scoring.md` §2.1 (job lifecycle) and §3.1 (urgency bands), and the v2 brief (`v2-brief.md`, 2026-12-09).
-HIG pages used: Tab bars, Sheets, Alerts, Writing, Privacy, Onboarding (`knowledge/ux-designer-apple-hig/docs/`, fetched 2026-12-07). No page was re-fetched for this spec.
+Owner: Wren (UX). Status: draft for review, 2026-12-09, aligned with `docs/adr/0005-v2-job-board.md` (Theo, status proposed). Design only: nothing here is built yet. Sable draws it, Juno builds it in `site/app/`, Quinn tests it.
+Format: `ux-flows` skill. Builds on `docs/design/flows/app-shell.md` (v1 shell, updated for v2), `docs/design/flows/auth.md` (log in, S8 session ended, §14 fairness), `docs/01-use-case-and-scoring.md` §2.1 and §3.1, and the v2 brief.
+HIG pages used: Tab bars, Sheets, Alerts, Writing, Privacy, Onboarding (`knowledge/ux-designer-apple-hig/docs/`, fetched 2026-12-07). No Apple page was re-fetched for this spec.
 
-**Marks.** `[T#]` means "this depends on what Theo decides in ADR 0005"; the numbered list is in section 16. I wrote each such place with a default I recommend, so Juno can start. If Theo chooses differently, only the marked lines change.
+**Marks.** "ADR §n" means the rule comes from ADR 0005. `[Q#]` is an open question (section 17). If the ADR changes, the lines that cite it change.
 
 ## 1. Goal
 
 Jessica opens the app at 11 p.m. with one hand free. She wants the list out of her head, and she wants her partner to see it without her having to say it. So:
 
-- A new person sets up or joins a household in one screen and about 20 seconds.
+- A new person sets up or joins a household on one screen in about 20 seconds.
 - Adding a job takes a title and one tap: under 10 seconds.
 - Nobody has to ask "did you do it?", because finishing a job shows a photo.
 - The board says what is open, who has it and what is overdue, in plain words, and never keeps score or blames anyone.
 
-What is Jessica trying to get done right now? Usually one of three things: get a job out of her head (Add), see what is on her plate (Jobs, Mine), or show that something is finished (Mark done with a photo). Every decision below serves one of those.
+What is Jessica trying to get done right now? Usually one of three things: get a job out of her head (Add), see what is on her plate (Jobs, Mine), or show that something is finished (Mark done with a photo).
 
 ## 2. Decisions at a glance
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | **Three tabs: Jobs, Household, Account.** Home is retired as a tab; `/app/` becomes the Jobs screen. | Section 3 |
-| 2 | **Add is a labelled button above the tab bar, not a tab.** | HIG: tab bars are for navigation, not actions. Add opens a sheet. |
-| 3 | First run is its own screen with no tab bar, but with **Log out** in the top bar. | Setup is a task; a wrong account must be escapable. |
-| 4 | Status words: Open, In progress, Done, Checked, Reopened, Needs a pro. Assignee is shown separately from status. | Works whether Theo keeps `assigned` and `claimed` as statuses or derives them `[T1]` |
-| 5 | Any member can do everything except grade their own work: **the person who marked a job done cannot check it** (unless they are alone in the household). | Fairness between partners, and no stall when one is away `[T2]` |
-| 6 | Offline: the board is **readable from cache; changes are refused with a plain message**, nothing typed is lost. No outbox in v2. | Section 11 |
-| 7 | Mark done needs an after-photo, always. No toast undo; the person who did it can use **Not done yet** until someone checks it. | Brief; one clear rule |
+| 1 | **Three tabs: Jobs, Household, Account.** Home is retired as a tab; `/app/` is the Jobs screen. | Section 3 |
+| 2 | **Add is a labelled button above the tab bar, not a tab.** | HIG: tab bars are for navigation, not actions. Add opens a sheet |
+| 3 | First run is its own screen with no tab bar, with **Log out** in the top bar. | Setup is a task; a wrong account must be escapable |
+| 4 | Status words: Open, In progress, Done, Checked, Reopened, Needs a pro. The assignee is shown separately. `open` and `assigned` both read "Open". | ADR §2 |
+| 5 | **Only the person who added a job checks it** (or any member if they have left). A creator who finishes their own job has it checked at once. | ADR §2. Fairness concern in Q1 |
+| 6 | Offline: the board reads from cache, every change button is dimmed with one plain line, nothing is queued. | ADR §7, section 11 |
+| 7 | Mark done always needs an after photo. There is no undo: Done only moves forward, or back through **Reopen** by the person who added the job. | ADR §2 has no "undo done" |
 | 8 | Fair share is counts only, in a fixed order that is never ranked. | Section 9.4 |
-| 9 | No promise of reminders, notifications or pros anywhere. | `content-integrity`; none exists in v2 |
+| 9 | Jobs are removed ("cancelled"), never deleted. | ADR §1 |
+| 10 | No promise of reminders, notifications or pros anywhere. | `content-integrity`; none exists in v2 |
 
 ## 3. Navigation
 
@@ -37,77 +38,74 @@ What is Jessica trying to get done right now? Usually one of three things: get a
 
 | Option | For | Against |
 |---|---|---|
-| A. Stay at two tabs (Home, Account) and put the board on Home | No change | Household has no home. Members, invite and leave would hide inside Account, and Account is for the login, not the group |
-| B. **Jobs, Household, Account** (chosen) | Three real destinations, each a different question: "what is on the list?", "who is in this and how do we invite?", "who am I?". Matches the final bar's first tab. No tab for something that doesn't exist | Household is not in the final five-tab bar (see 3.2) |
-| C. Board, Add, Household, Account (Add as a tab) | One tap to Add | HIG: a tab bar is not for actions. The Add tab would open a sheet, not a place, and the selected state would be wrong afterwards |
+| A. Stay at two tabs (Home, Account), board on Home | No change | Household has no home: members, invite and leave would hide inside Account, which is about the login |
+| B. **Jobs, Household, Account** (chosen) | Three real destinations, three questions: "what is on the list?", "who is in this?", "who am I?". Matches the final bar's first tab. No tab for something that doesn't exist | Household isn't in the final five-tab bar (3.2) |
+| C. Board, Add, Household, Account | One tap to Add | HIG: a tab bar is not for actions. Add opens a sheet, not a place, so the selected state would be wrong afterwards |
 
-Tab bar:
-
-| Tab | Label | Icon | Notes |
+| Tab | Label | Icon | Route |
 |---|---|---|---|
-| 1 | Jobs | checklist | Large title "Jobs". Route `/app/`. The "board" is this screen |
-| 2 | Household | two people | Route `/app/household/` |
-| 3 | Account | person in a circle | Route `/app/account/`, unchanged from v1 |
+| 1 | Jobs | checklist | `/app/` (large title "Jobs"; "the board" means this screen) |
+| 2 | Household | two people | `/app/household/` |
+| 3 | Account | person in a circle | `/app/account/` (unchanged) |
 
-Rules (same as `app-shell.md` §8): 49 px plus the bottom safe area, 44 px minimum targets, labels always visible, selected cue not by colour alone (filled icon, bold label, bar above), `<nav aria-label="Main">` of real links with `aria-current="page"`, never hidden or disabled. The tab bar shows on Jobs, Job detail, Household and Account. It does **not** show on first run (F1 to F3), the invite landing page (F4), auth screens or N1. Sheets and alerts sit over it.
+Rules as `app-shell.md` §8: 49 px plus the safe area, 44 px targets, labels always visible, selected cue not by colour alone, `<nav aria-label="Main">` of real links with `aria-current="page"`, never hidden or disabled. It shows on Jobs, Job detail, Household and Account. It does **not** show on first run, the invite landing, auth screens or N1. Sheets and alerts sit over it. UI copy says "job", never "task" or "chore".
 
-The label is **Jobs**, not "Board": the product document and the final bar both say Jobs, and UI copy never says "task" or "chore" (`knowledge/.../examples/03`). In this spec "the board" means the Jobs screen.
+### 3.2 Later
 
-### 3.2 What this means later
-
-When Pros arrive, the final bar in `auth.md` §3 was Home, Jobs, Add, Pros, Profile. Two recommendations for the owner (Q1, Q2): keep **Add** as the button, not a fifth tab (same HIG reason), and fold **Household** into Profile, or keep it as a tab if the bar still has room. Account becomes Profile as `app-shell.md` Q2 already says. None of this is needed now.
+The final bar in `auth.md` §3 is Home, Jobs, Add, Pros, Profile. Recommendations for the owner (Q2, Q3): keep **Add** a button, not a fifth tab; fold **Household** into Profile or keep it as a tab if room allows; Account becomes Profile (`app-shell.md` Q2). Nothing here is needed now.
 
 ### 3.3 Routes
 
 | Route | Screen | Tab bar | Signed out |
 |---|---|---|---|
-| `/app/` | B1 Jobs (or F1 if the person has no household) | yes | `/app/login/?next=/app/` |
-| `/app/job/?id=<uuid>` | B4 Job detail (query string, so no build step or redirect is needed; a later notification link `/app/jobs/<id>` needs a redirect, Nico) | yes | log in, then back |
+| `/app/` | B1 Jobs (or F1 if she has no household) | yes | `/app/login/?next=/app/` |
+| `/app/job/?id=<uuid>` | B4 Job detail (query string: no build step or redirect needed; a later notification link `/app/jobs/<id>` needs a redirect, Nico) | yes | log in, then back |
 | `/app/household/` | G1 Household | yes | log in, then back |
 | `/app/account/` | A1 Account | yes | log in, then back |
-| `/app/start/` | F1, F2, F3 (first run, one page with three views) | no | log in, then back |
-| `/app/join/?code=<code>` | F4 invite landing (signed out) or F3 prefilled (signed in) | no | works signed out, see 5.3 |
+| `/app/start/` | F1, F2, F3 (first run: one page, three views) | no | log in, then back |
+| `/app/join/#code=XXXXX-XXXXX` | F4 invite landing (signed out) or F3 prefilled (signed in). Network-only (ADR §5, §7) | no | works signed out |
 
-Every route ends with a slash or a query, inside the `/app/` scope. Any signed-in page with no household sends the person to `/app/start/`, except `/app/account/` (she can always reach Log out).
+Any signed-in page with no household sends her to `/app/start/`, except `/app/account/` (Log out must always be reachable).
 
 ## 4. Screen inventory and states
 
-Every screen lists its states, as the `ux-flows` skill requires. "Permission denied" means "the server says no" (session ended, left the household, not allowed) as well as the camera. Copy for every cell is in section 12 under the same screen id.
+"Permission denied" means the server says no (session ended, left the household, not allowed) as well as a blocked camera. "Updating" is the state in 12.12 when the API reports a missing function or table (ADR §9); every screen that reads or writes data has it and shows the same card (U1). Copy for every cell is in section 12 under the screen's id.
 
 | Id | Screen | Empty | Loading | Error | Offline | Permission denied | Success |
 |---|---|---|---|---|---|---|---|
-| F1 | Set up household (choice) | n/a: it is the first screen | Skeleton for 1 s while the app checks for a household | "Couldn't check your household" with Try again | Needs a connection; banner, nothing to do offline | Session ended: S8 | Choose one: F2 or F3 |
-| F2 | Start a household | Name prefilled "Our home" | Button busy "Creating…" | Name missing; couldn't create; limit reached | Refuse with message, fields kept | S8 | B1 empty, toast "Household created." |
-| F3 | Join a household | Empty code field (or prefilled from a link) | Button busy "Joining…" | Code not found, expired, used, too many tries, already in a household | Refuse, fields kept | S8 | B1, toast "You're in." |
-| F4 | Invite landing (signed out) | n/a | n/a | Code missing from the link: points to F3 | Shows fine from cache or fails with the offline banner | n/a | Log in or Create account |
-| B1 | Jobs board | Four empty variants (6.5) | Skeleton cards | "Couldn't load the board" | Cached board with banner and "Last updated" | Left the household: E1 | List |
-| B2 | Add job (sheet) | Empty form, title focused | Save busy | Title missing; due date needed for repeat; couldn't save; photo didn't upload | Save refused, draft kept | S8 | Sheet closes, toast "Added", focus on Add job |
-| B3 | Photo picker (inside B2 and B5) | No photo yet | "Preparing photo…" | Can't prepare; camera blocked | Works (it is on the device); upload waits for Save | Camera blocked copy | Preview with Replace and Remove |
-| B4 | Job detail | n/a: a job always has a title | Skeleton header and photo boxes | "Couldn't load this job" | Cached text; photos say "Photos need a connection"; actions refuse | E1 or "This job was removed" | Updated status |
-| B5 | Mark done (sheet) | After photo missing | Save busy "Uploading photo…" | Photo missing; upload failed; job changed meanwhile | Refuse, photo and note kept | S8 | Sheet closes, toast "done" |
-| B6 | Reopen (sheet) | Reason empty | Busy | Reason missing; job changed | Refuse, reason kept | S8 | Sheet closes, toast "Reopened" |
-| B7 | Assign (sheet) | n/a: always has "Me" | Busy on the tapped row | Couldn't assign; job changed | Refuse | S8 | Sheet closes, toast |
-| B8 | Needs a pro (sheet) | n/a | Busy | Couldn't save | Refuse | S8 | Closes, status changes |
-| B9 | Remove job (alert) | n/a | Busy | Couldn't remove | Refuse | S8 | Back to B1, toast |
-| B10 | Photo viewer (dialog) | n/a | Skeleton | "Couldn't load this photo" with Try again | "Photos need a connection" | Link expired: reloads once, then error | Full photo |
-| G1 | Household | "It's just you for now" | Skeleton rows | "Couldn't load your household" | Members and fair share from cache; Invite and Leave refuse | Not a member: E1 | Lists |
-| G2 | Invite someone (sheet) | n/a | "Making your invite…" | Couldn't make; too many waiting; copy failed; share unavailable | Refuse | S8 | Link and code shown |
-| G3 | Leave (alert, two variants) | n/a | Busy | Couldn't leave | Refuse | S8 | F1, toast "You left the household." |
-| G4 | Fair share (section of G1) | "Nothing finished in the last 30 days yet" | Skeleton | Part of G1's error | Cached, with "Last updated" | n/a | Counts |
-| A1 | Account | Unchanged from v1, plus a Name row (10) | as v1 | as v1 | as v1 | S8 | as v1 |
+| F1 | Set up household (choice) | n/a | Skeleton for 1 s while the app checks | "Couldn't check your household" with Try again | Needs a connection; one line, nothing to do offline | S8 | F2 or F3 |
+| F2 | Start a household | Name prefilled "Our home" | Button busy "Creating…" | Name missing; couldn't create; `already_in_household` | Button dimmed with the offline line, fields kept | S8 | B1 empty, toast "Household created." |
+| F3 | Join a household | Empty code field, or prefilled from a link | Button busy "Joining…" | `invalid_code`, `too_many_attempts`, `already_in_household`, `household_full`, `bad_input` | As F2 | S8 | B1, toast "You're in." |
+| F4 | Invite landing (signed out) | n/a | n/a | Fragment missing: points to F3 | Network-only: shows the offline line | n/a | Log in or Create account |
+| B1 | Jobs board | Four variants (6.5) | Skeleton cards | "Couldn't load the board" | Cached board, change buttons dimmed, "Last updated" | Not a member: E1 | List |
+| B2 | Add job (sheet) | Empty form, title focused | Save busy | Title missing; repeat needs a date; couldn't save; photo didn't upload; `limit_reached` | Save dimmed with the offline line, draft kept | S8 | Sheet closes, toast "Added", focus on Add job |
+| B3 | Photo picker (inside B2, B5, B4) | No photo yet | "Preparing photo…" | Can't prepare; camera blocked | Works (on the device); upload waits for Save | Camera blocked copy | Preview with Replace and Remove |
+| B4 | Job detail | n/a | Skeleton header and photo boxes | "Couldn't load this job" | Cached text; photos "Photos need a connection"; actions dimmed | E1; "This job was removed" | Updated status |
+| B5 | Mark done (sheet) | After photo missing | Save busy "Uploading photo…" | Photo missing; upload failed; `photo_missing`; `bad_state` | Dimmed, photo and note kept | S8 | Sheet closes, toast "done" |
+| B6 | Reopen (sheet) | Reason empty | Busy | Reason missing; `bad_state`; `not_allowed` | Dimmed, reason kept | S8 | Sheet closes, toast "Reopened" |
+| B7 | Assign (sheet) | n/a | Busy on the tapped row | Couldn't assign; `bad_state`; `not_allowed` | Rows dimmed | S8 | Sheet closes, toast |
+| B8 | Needs a pro (sheet) | n/a | Busy | Couldn't save | Button dimmed | S8 | Closes, status changes |
+| B9 | Remove job (alert) | n/a | Busy | Couldn't remove; `not_allowed` | Button dimmed | S8 | Back to B1, toast |
+| B10 | Photo viewer (dialog) | n/a | Skeleton | "Couldn't load this photo" with Try again | "Photos need a connection" | n/a | Full photo |
+| G1 | Household | "It's just you for now" | Skeleton rows | "Couldn't load your household" | Members and fair share from cache; Invite, Cancel invite and Leave dimmed | Not a member: E1 | Lists |
+| G2 | Invite someone (sheet) | n/a | "Making your invite…" | Couldn't make; `limit_reached`; `household_full`; copy failed | Dimmed | S8 | Link and code shown |
+| G3 | Leave (alert, three variants) | n/a | Busy | Couldn't leave; `not_allowed` | Dimmed | S8 | F1, toast "You left the household." |
+| G4 | Fair share (section of G1) | "Nothing finished in the last 30 days yet" | Skeleton | Part of G1's error | Cached, "Last updated" | n/a | Counts |
+| A1 | Account | As v1, plus a Name row (10) | As v1 | As v1 | As v1 | S8 | As v1 |
 | E1 | "You're not in a household" | n/a | n/a | n/a | n/a | It is the denied state | F1 |
+| U1 | "Hearthlist is being updated" | n/a | n/a | It is the error | n/a | n/a | Try again works |
 
 ## 5. First run
 
-### 5.1 Entry and rules
+### 5.1 Rules
 
-After any successful sign-in (email, Google, email confirmation callback) the app asks the server for the person's household. If she has none, she goes to `/app/start/` (F1). Her `next` destination is kept, so a job link from a partner still opens that job after setup (it then shows E1 if she is not in that household, which is correct).
+After any successful sign-in the app asks whether she belongs to a household. If not, she goes to `/app/start/` (F1), keeping her `next` (a job link from a partner opens E1 if she isn't in that household, which is correct).
 
 - One screen to choose, one short form to finish. No carousel, no tour, no permission asks (HIG Launching, Onboarding, Privacy).
-- Both paths ask "What should we call you?" **once** (WCAG 3.3.7), only if the profile has no display name. A Google sign-in prefills the first name if the provider gives one `[T3]`; she can edit it.
-- The invitee and the person who starts the household see equivalent screens. Neither is called "owner" or "admin" anywhere.
-- No tab bar. The top bar has **Log out** at the trailing edge, so someone who signed in with the wrong account can leave (`app-shell.md` 7.2 for what it does).
-- No alert at launch. No reminders prompt. The install card does not show on first run (it waits for the first job, 6.7).
+- The **display name** is asked once, in the same form as the household name or the code, so there is no extra screen: "What should we call you?" It is stored per household (`household_members.display_name`, 1 to 40, ADR §1). I folded it into the form instead of a separate step: it is one submit, nothing is asked twice (WCAG 3.3.7), and `create_household` and `redeem_invite` both take it as a parameter. If Juno finds a reason for a separate step, only the layout changes. Google sign-in may prefill the first name from the account's provider data; she can edit it.
+- The person who starts a household and the person who joins see equivalent screens. Neither is called "owner" or "admin" anywhere (ADR gives the first member an internal `owner` role; it never shows).
+- No tab bar. The top bar has **Log out** at the trailing edge, for someone who signed in with the wrong account.
+- No alert at launch, no reminder prompt, and the install card waits for the first job (6.7).
 
 ### 5.2 Wireframes
 
@@ -117,9 +115,9 @@ F1                                    F2                                  F3
 | Hearthlist            Log out|      | < Back                       |    | < Back                       |
 |                              |      |                              |    |                              |
 | Let's set up your home  (h1) |      | Start a household       (h1) |    | Join a household        (h1) |
-| One shared list for the      |      |                              |    |                              |
+| One shared job list for the  |      |                              |    |                              |
 | people who live there.       |      | Household name               |    | Invite link or code          |
-|                              |      | [Our home                 ]  |    | [                         ]  |
+|                              |      | [Our home                 ]  |    | [XXXXX-XXXXX              ]  |
 | +--------------------------+ |      | What should we call you?     |    | Paste the link, or type the  |
 | | Start a household      > | |      | [                         ]  |    | code you were sent.          |
 | | Make a new job list. Just| |      |                              |    | What should we call you?     |
@@ -134,34 +132,34 @@ F1                                    F2                                  F3
 +------------------------------+
 ```
 
-The two choices are equal-weight cards (a real fork, so neither is the "primary"). Each is one `<button>` or link, 44 px or taller, with its explanation inside the accessible name.
+The two choices are equal-weight cards (a real fork). Each is one control, 44 px or taller, with its explanation inside its accessible name.
 
 ### 5.3 Steps
 
-| # | Screen | User action | System response | Notification |
-|---|---|---|---|---|
-| 1 | F1 | Taps **Start a household** | F2. Focus on the h1 | none |
-| 2 | F2 | Edits the name if she wants (prefilled "Our home", selected on focus), types her name, taps **Create household** | Busy "Creating…". On success: B1 empty state, toast "Household created.", focus on the h1 `[T3]` | none |
-| 3 | F2 | Leaves the name empty and taps Create | Inline error on the field, focus moves to it | none |
-| 4 | F1 | Taps **Join a household** | F3. Focus on the code field | none |
-| 5 | F3 | Pastes a link or types a code, adds her name, taps **Join household** | The app extracts the code from a pasted link (anything after `code=`, or the whole text trimmed, spaces and dashes ignored) and redeems it. On success: B1, toast "You're in. Welcome to {household}." `[T4]` | none (no email or push exists in v2) |
-| 6 | F3 | Code is bad | Inline error under the code field (section 12.3), focus on the field, the code text stays | none |
+| # | Screen | User action | System response |
+|---|---|---|---|
+| 1 | F1 | **Start a household** | F2, focus on the h1 |
+| 2 | F2 | Edits the household name (prefilled "Our home", selected on focus; 1 to 60 characters), types her name, taps **Create household** | Busy "Creating…". The browser's time zone is sent with it (it decides what "today" means for due dates; she never sees it). On success: B1 empty state, toast "Household created.", focus on the h1 |
+| 3 | F2 | Leaves a field empty | Inline error on the field, focus moves to it |
+| 4 | F1 | **Join a household** | F3, focus on the code field |
+| 5 | F3 | Pastes a link or types a code, adds her name, taps **Join household** | The app takes the code out of a pasted link (the text after `code=`, or the whole text), then upper-cases it, drops spaces and hyphens, and reads O as 0 and I or L as 1 (ADR §5; typing it by hand always works). On success: B1, toast "You're in. Welcome to {household}." The household's name comes with the success answer; nothing names it before she joins (ADR §5) |
+| 6 | F3 | Code is bad | Inline error under the code field (12.3), focus on it, the text stays |
 
-**Arriving by link.** A partner sends `/app/join/?code=…`.
+**One household each.** The helper under the code field says: "If you started an empty household by mistake, joining replaces it." (ADR §5: a household with only her in it and no jobs is removed when she joins another.) If her household has other people or any jobs, the answer is `already_in_household` and F3 shows a card: "You're already in a household with people or jobs in it. Leave it first if you'd like to join this one." with **Go to Household** and **Not now**. The code is kept for this session only.
+
+**Arriving by link.** The link is `/app/join/#code=XXXXX-XXXXX`. The page reads the fragment, removes it from the address bar at once, and keeps it in `sessionStorage` (`hl.carry.invite`, ADR §5), so it never reaches a server log or a `Referer`.
 
 | # | State | What happens |
 |---|---|---|
-| a | Signed in, no household | F3 with the code prefilled and focus on the name field (or on **Join household** if the name is already known). She taps Join. |
-| b | Signed in, already in a household (one per person in v2 `[T9]`) | A card: "You're already in a household. You can be in one at a time for now. Leave it first if you'd like to join this one." Buttons: **Go to Household** (to G1 where Leave is) and **Not now**. The code is kept for this session only. |
-| c | Signed out | F4: "You've been invited to join a household." Body: "Log in or create an account to accept. If you're asked to confirm your email, open this link again afterwards." Buttons: **Log in** and **Create account**, same weight. The code goes to `sessionStorage`, then `history.replaceState` removes it from the address bar. After auth, she lands on `/app/join/` and case (a) or (b) applies. If the confirm-email link opened in another browser, `sessionStorage` is empty: F3 opens empty with the helper text, and the original link works again. The page names no household and no inviter before she is logged in (`auth.md` §14). |
-
-Security notes for Vera: the code is a secret in a URL; the join page should send `Referrer-Policy: no-referrer`, load nothing third-party, and never log the query string. The code is never put into `next`.
+| a | Signed in, no household | F3 with the code prefilled, focus on the name field (or on **Join household** if the name is known) |
+| b | Signed in, already in a household | As "One household each" above |
+| c | Signed out | F4: "You've been invited to join a household." "Log in or create an account to accept. If you're asked to confirm your email, open this link again afterwards." **Log in** and **Create account**, same weight. After auth she lands on `/app/join/` and (a) or (b) applies. If the confirmation link opens in another browser, the carried code is gone: F3 opens empty with its helper, and the original link still works. F4 names no household and no inviter before she is logged in (`auth.md` §14) |
 
 ### 5.4 Accessibility of first run
 
-- Focus lands on each view's h1 (`tabindex="-1"`). F3 prefilled by a link: focus on the name field, with the h1 read first by the page title announcement.
-- Errors are linked with `aria-describedby`, have an icon and text, and a polite summary for the first error.
-- `autocomplete="name"` hint is wrong here (it is a nickname): use `autocomplete="nickname"` for "What should we call you?". The code field is `type="text"`, `autocapitalize="characters"`, `autocorrect="off"`, `spellcheck="false"`, `inputmode="text"`, paste allowed (same rules as the 6-digit code in `auth.md` §11.4, but not numeric).
+- Focus lands on each view's h1 (`tabindex="-1"`). F3 prefilled from a link: focus on the name field.
+- Errors have an icon and text, are linked with `aria-describedby`, and the first is announced once.
+- "What should we call you?" uses `autocomplete="nickname"`. The code field: `type="text"`, `autocapitalize="characters"`, `autocorrect="off"`, `spellcheck="false"`, paste allowed, never auto-submits.
 - `document.title`: "Set up – Hearthlist", "Start a household – Hearthlist", "Join a household – Hearthlist".
 
 ## 6. B1 The Jobs board
@@ -173,14 +171,14 @@ Security notes for Vera: the code is a secret in a URL; the join page should sen
 | Jobs                                 |  large title, h1
 +--------------------------------------+
 | [offline banner / update banner]     |
-| (All) (Mine) (Unassigned) (Done)     |  filter chips, one is selected
-| Updated 9:41 p.m.        [Refresh]   |  small text and a text button
+| (All) (Mine) (Unassigned) (Done)     |  filter chips, one selected
+| Updated 9:41 p.m.        [Refresh]   |
 |                                      |
 | [ invite card / install card ]       |  only when they apply (6.7)
 |                                      |
-| Ready to check · 1              (h2) |
+| Ready to check · 1              (h2) |  only jobs I can check
 | +----------------------------------+ |
-| | Replace bathroom fan filter      | |  title, 2 lines max
+| | Replace bathroom fan filter      | |
 | | Bathroom · Done Dec 8 by Sam     | |
 | | [Done]                           | |
 | +----------------------------------+ |
@@ -189,12 +187,10 @@ Security notes for Vera: the code is a secret in a URL; the join page should sen
 | | Drip under kitchen sink          | |
 | | Kitchen · Overdue · Dec 2        | |
 | | [Urgent] [Open]    (o) Nobody yet| |
-| | [ Claim ]                        | |  quick action, 44 px
+| | [ Claim ]                        | |
 | +----------------------------------+ |
 | Soon · 2                        (h2) |
-| ...                                  |
 | Everything else · 4             (h2) |
-| ...                                  |
 |                       [ + Add job ]  |  labelled button above the tab bar
 +--------------------------------------+
 | [ Jobs ]  [ Household ]  [ Account ] |
@@ -203,77 +199,75 @@ Security notes for Vera: the code is a secret in a URL; the join page should sen
 
 ### 6.2 Grouping and sorting
 
-Groups, in this order, each an `h2` with a real count:
+The band comes from the database: the `chore_board` view returns `urgency_band` (`urgent`, `soon` or none), `urgency_rank` and `is_overdue`, and never the score (ADR §3). The browser shows the word, never a number. Groups, in order, each an `h2` with a real count:
 
-1. **Ready to check**: jobs in status Done that nobody has checked (shows in All; hidden if empty). Sorted by done time, oldest first, so the oldest waiting gets looked at first.
-2. **Urgent**: band Urgent.
-3. **Soon**: band Soon.
-4. **Everything else**: no band.
+1. **Ready to check**: Done jobs the viewer may check (she added them, or the person who did has left). Oldest first. Hidden if none.
+2. **Urgent**, 3. **Soon**, 4. **Everything else**: active jobs (Open, In progress, Reopened, Needs a pro) by `urgency_rank`, then due date (no date last), then created time. Same order as the ADR's board order.
 
-Inside Urgent, Soon and Everything else, active jobs only (Open, In progress, Reopened, Needs a pro), sorted by due date ascending, with jobs that have no due date last, then by created time, oldest first. The band is computed from the inputs that exist in v2 (`01` §3.1: safety category, damage-spreads category or severity, overdue, age; no reminder signal) `[T11]`. **The number is never shown, and the band word is never the only cue** (it comes with an icon). A job with no band shows no band chip.
+Done jobs that someone else must check are not on All; they live in the Done filter (so nobody sees a pile of jobs they can do nothing about). "Today" and "overdue" use the household's time zone (the view's `is_overdue`, and the same rule for "Due today" and "Due tomorrow"), not the phone's.
+
+A job with no band shows no band chip. A band is never the only cue (icon plus word).
 
 ### 6.3 Filters
-
-A single-select group of four chips. Default **All**, remembered for the session only (not across days, so she never wonders why a job is missing).
 
 | Filter | Shows |
 |---|---|
 | All | Ready to check, then every active job |
-| Mine | Active jobs where I am the assignee. A job I can check shows up in All, not here |
+| Mine | Active jobs where I am the assignee |
 | Unassigned | Active jobs with no assignee |
-| Done | Jobs in Done or Checked, finished in the last 30 days `[T8]`, newest first, with "Done by {Name}" and the date. No groups |
+| Done | Done and Checked jobs finished in the last 30 days, newest first, "Done by {Name}" and the date. No groups. Removed jobs never appear |
 
-Semantics: `role="radiogroup"` with `aria-label="Show"`, each chip a `role="radio"` button, arrow keys move within the group, 44 px high, wrapping onto two lines at 320 px or 200 % text. After a change, a polite status: "Showing 3 jobs." (or "Showing 1 job."). Focus stays on the chip. Cancelled jobs never appear in any filter.
+Default All, remembered for the session only. `role="radiogroup"` with `aria-label="Show"`, each chip `role="radio"`, arrow keys inside, 44 px high, wrapping at 320 px or 200 % text. After a change a polite "Showing 3 jobs." Focus stays on the chip.
 
 ### 6.4 The card
 
 | Part | Content |
 |---|---|
-| Title | The job's title, up to 2 lines then an ellipsis (the detail screen has all of it). It is the link to B4 and its hit area covers the card |
-| Meta line | Room (if any), a dot, then the due text. Due text: "Due today", "Due tomorrow", "Due Dec 12", "Overdue · Dec 2", or nothing if no date. Overdue has a warning icon and the word, not colour alone. Tabular numerals for dates |
-| Chips | Band chip (Urgent or Soon, with icon) if any, then the status chip (always shown, text plus icon): Open, In progress, Done, Checked, Reopened, Needs a pro |
-| Assignee | A circle with initials (decorative, `aria-hidden`) and the first name. Nobody: a dashed circle and "Nobody yet" |
-| Quick action | One button, only where it saves a trip: **Claim** on an Open job with nobody on it; **Mark done** on an active job that is mine. Nothing on other cards: tap the card |
-| Photo marker | A small "Photo" icon and word if the job has a before or after photo. No thumbnails on the list in v2 (they would need signed URLs for every row) |
+| Title | Up to 2 lines then an ellipsis (3 at large text); it is the link to B4 and its hit area covers the card |
+| Meta line | Room (if any), a dot, then the due text: "Due today", "Due tomorrow", "Due Dec 12", "Overdue · Dec 2", or nothing. Overdue has an icon and the word. Tabular numerals |
+| Chips | Band chip (Urgent or Soon, icon plus text) if any, then the status chip (always, icon plus text) |
+| Assignee | Initials circle (`aria-hidden`) and first name; or a dashed circle and "Nobody yet" |
+| Quick action | **Claim** on a job nobody has (any member); **Mark done** on an active job that is mine. Nothing else on the card: tap it |
+| Photo marker | "Photo" icon and word if the job has photos. No thumbnails on the list in v2 (photos load on the detail screen only, ADR §6) |
 
-Accessible name of the title link: "{title}, {room}, {due text}, {band}, {status}, {assignee}". Quick buttons are named "Claim: {title}" and "Mark done: {title}".
+Accessible name of the title link: "{title}, {room}, {due text}, {band}, {status}, {assignee}". Quick buttons: "Claim: {title}", "Mark done: {title}".
 
-**No swipe in v2.** The quick button and the detail screen cover every action. If Sable or Juno add swipe later (right: the quick action; left: nothing), it must only duplicate a visible button (WCAG 2.5.7, HIG).
+**No swipe in v2.** If it is added later, it only repeats a visible button (WCAG 2.5.7, HIG).
 
 ### 6.5 States
 
 | State | What she sees |
 |---|---|
-| Loading | Large title, filters, and three skeleton cards for up to 1 s. Polite "Loading jobs…" only after 1 s |
-| Empty, no jobs at all | Warm card (copy 12.4). Button **Add job**, plus three example chips that open B2 with the title filled: "Replace HVAC filter", "Test smoke alarms", "Clean gutters". Labelled "Ideas to start" (they are examples, not data) |
-| Empty, a filter has nothing | A short line under the chips (copy 12.4) and, for Mine and Unassigned, a pointer to the other filter. No Add button besides the standing one |
-| All caught up | If jobs exist but none are active: "All caught up." with the Done chip as a link |
-| Error | In the list's place, tab bar still showing: "Couldn't load the board. Check your connection and try again." **Try again** |
-| Offline | Banner: "You're offline. You can read the board, but changes need a connection." and "Last updated {time}" in place of "Updated". Quick buttons and **Add job** stay and explain on tap (11) |
-| Permission denied | Left the household or removed: E1. Session ended: S8 |
-| Success | The list. A newly added or changed card keeps its place in the sort; focus handling in 14 |
-| Update ready | Same slim banner as v1: "A new version is ready." **Reload** |
+| Loading | Large title, filters, three skeleton cards for up to 1 s. Polite "Loading jobs…" after 1 s |
+| Empty, no jobs | Warm card (12.4), **Add job**, and three idea chips that open B2 with the title filled: "Replace HVAC filter", "Test smoke alarms", "Clean gutters", under "Ideas to start" (examples, not data) |
+| Empty, a filter has nothing | A short line under the chips (12.4) |
+| All caught up | Jobs exist but none are active: "All caught up." with a link to the Done filter |
+| Error | In the list's place: "Couldn't load the board. Check your connection and try again." **Try again** |
+| Updating | U1 in the list's place |
+| Offline | Banner with the one line (11), "Last updated {time}", change buttons dimmed |
+| Permission denied | Not a member: E1. Session ended: S8 |
+| Update ready | v1 banner: "A new version is ready." **Reload** |
 
 ### 6.6 Freshness
 
-Two people use this board. On open, on return to the app (`visibilitychange`) after more than 30 seconds, and on coming back online, the board refetches quietly; a visible **Refresh** button does the same (pull-to-refresh, if Juno adds it, never replaces the button). A refresh that changes nothing says nothing. Live updates (Supabase Realtime) are optional `[T12]`; if used, they must not move the card under a finger: new items insert, but a card the person is pressing stays put until the pointer is released.
+No live updates in v2 (ADR §7). The board refetches on load, when the app returns to the foreground (`visibilitychange`), on coming back online, and after every action. A visible **Refresh** button does the same; pull-to-refresh, if added, never replaces it. A refresh that changes nothing says nothing. A card under a finger stays put until the pointer is released.
 
-### 6.7 Cards that can appear above the list
+### 6.7 Cards above the list
 
-One at a time, in this order, none on an empty first-run board:
+One at a time, none on the empty first-run board:
 
-1. **Invite card.** When the household has one member and at least one job exists: "Jobs are easier to share. Invite someone you live with." Button **Invite someone** (opens G2). Quiet **Not now** hides it for 30 days on this device (same rule as the install card). This is the in-context tip from the knowledge notes.
-2. **Install card.** Exactly as `app-shell.md` §6, moved here from Home. It shows only after the household has a job, never offline, never in the installed app.
+1. **Invite card.** When the household has one member and at least one job: "Jobs are easier to share. Invite someone you live with." **Invite someone** (opens G2) and a quiet **Not now** that hides it for 30 days on this device.
+2. **Install card.** As `app-shell.md` §6, moved here from Home, after the household has a job. Never offline, never in the installed app.
 
 ### 6.8 The Add job button
 
-A labelled pill, "+ Add job", at least 44 px tall, trailing edge, just above the tab bar and the safe area. It is the screen's one primary action. Not a floating icon-only button. In the DOM it follows the filter chips, so a keyboard user reaches it early. The list has `padding-bottom` for it and the tab bar, and `scroll-padding-bottom`, so a focused card is never covered (WCAG 2.4.11). At 200 % text the label may wrap to two lines.
+A labelled pill, "+ Add job", 44 px tall at least, trailing edge, above the tab bar and safe area. It is the screen's one primary action. In the DOM it follows the filter chips and comes before the list. The list has `padding-bottom` and `scroll-padding-bottom` for it and the tab bar, so a focused card is never covered (WCAG 2.4.11). At 200 % text the label may wrap.
 
 ## 7. B2 Add a job
 
-### 7.1 Sheet layout
+### 7.1 Sheet
 
-A bottom sheet over B1: grabber, **Cancel** (leading), title "Add a job", **Save** (trailing, prominent). Swipe down is the same as Cancel. Only one sheet at a time. Opens at a height that keeps the board visible; grows to full when "More details" opens.
+A bottom sheet over B1: grabber, **Cancel** (leading), title "Add a job", **Save** (trailing, prominent). Swipe down equals Cancel. Opens medium; grows when "More details" opens.
 
 ```
 +--------------------------------------+
@@ -287,75 +281,120 @@ A bottom sheet over B1: grabber, **Cancel** (leading), title "Add a job", **Save
 | Who's on it?                         |
 | (o) Open to anyone  ( ) Me  ( ) Sam  |
 |                                      |
-| > More details                       |  disclosure
-|   Room        [ Pick a room       v] |
-|   Category    [ Pick a category   v] |
+| > More details                       |
+|   Room        [ Kitchen            ] |
+|   Category    [ Other             v] |
+|   How serious [ Normal            v] |
 |   Due date    [ mm/dd/yyyy         ] |
 |   Repeat      [ Doesn't repeat    v] |
+|   Notes       [                    ] |
 +--------------------------------------+
 ```
 
-**The minimum is a title.** Open sheet, type, tap **Save**: three taps and a few words. Everything else has a default or is optional. That is the "under 10 seconds" promise.
+**The minimum is a title.** Open, type, **Save**: three taps and a few words, well under 10 seconds.
 
 ### 7.2 Fields
 
+Limits are from ADR §1.
+
 | Field | Control | Required | Default | Notes |
 |---|---|---|---|---|
-| Title | Text, label "What needs doing?" | Yes | empty, focused on open | Max length `[T10]`; placeholder "e.g. Fix the dripping faucet". Trim spaces. Enter submits when focus is in this field |
-| Photo (before) | Two buttons: **Take photo** (file input with `capture="environment"`) and **Choose photo** (file input without `capture`, so it opens the library) | No | none | Both inputs `accept="image/*"`. No permission pre-prompt (HIG Privacy). On pick: "Preparing photo…", then a thumbnail with **Replace** and **Remove**. The image is resized and re-encoded to WebP in the browser, which also drops EXIF `[brief 5]`. The preview uses a `blob:` URL |
-| Who's on it? | Radio group | No | **Open to anyone** | Options: Open to anyone, Me, then each other member by first name. Wraps at 320 px. In a household of one: Open to anyone, Me |
-| Room | Select | No | none ("Pick a room") | Kitchen, Bathroom, Bedroom, Living room, Laundry, Basement, Attic, Garage, Yard, Outside, Whole home, Other `[T6]` |
-| Category | Select | No | none ("Pick a category") | The list in 7.3 `[T6]` |
-| Due date | Native date input | No | none | Optional. A past date is allowed (it will show Overdue). Clear with the browser's clear control or a **Clear** text button |
-| Repeat | Select | No | Doesn't repeat | Doesn't repeat, Every week, Every 2 weeks, Every month, Every 3 months, Every 6 months, Every year `[T5]`. Needs a due date: if the date is empty at Save, the error in 12.5 appears and the disclosure opens |
+| Title | Text, "What needs doing?" | Yes | empty, focused | 1 to 120 characters; trimmed; Enter submits |
+| Photo (before) | **Take photo** (file input with `capture="environment"`) and **Choose photo** (file input without `capture`, so the library opens) | No | none | `accept="image/*"`. No permission pre-prompt (HIG Privacy). It is resized and re-encoded in the browser (EXIF dropped, ADR §6). Preview via a `blob:` URL with **Replace** and **Remove** |
+| Who's on it? | Radio group | No | **Open to anyone** | Open to anyone, Me, then each other member. When a member other than her is picked, a line: "It will show on {Name}'s list." |
+| Room | Text with suggestions (`<datalist>`) | No | empty | Free text up to 40 (ADR §1). Suggestions: Kitchen, Bathroom, Bedroom, Living room, Laundry, Basement, Attic, Garage, Yard, Outside, Whole home |
+| Category | Select, grouped | No | **Other** | 7.3 |
+| How serious is it? | Select | No | **Normal** | Minor, Normal, Serious (`low`, `normal`, `high`). Under Category |
+| Due date | Native date input | No | none | A past date is allowed; it shows Overdue. A **Clear** text button |
+| Repeat | Select | No | Doesn't repeat | 7.4. Needs a due date |
+| Notes | Multi-line | No | empty | Up to 1000 characters |
 
-Redundant entry (WCAG 3.3.7): nothing is asked twice. The sheet remembers the last Room and Category **only** within the open sheet (no stored defaults).
+Nothing is asked twice (WCAG 3.3.7). The sheet remembers nothing between openings.
 
-**Why Open is the default.** Claiming is one tap on the card, and an assigned job lands on someone's list. Defaulting to Open means nobody is handed a job by accident. If she picks **Me** or a member, the job lands there.
+**Open is the default** so nobody gets a job by accident; one tap on the card claims it. Only the person who added a job, or the person who has it, can later give it to someone else (ADR §2).
 
-### 7.3 Category list and safety notes
+### 7.3 Categories
 
-Plain names mapped to the urgency inputs in `01` §3.1 `[T6]`. The first group are the safety and damage categories the score needs; if Theo's enum differs, the labels stay plain and only the mapping changes.
+Keys from ADR §1; labels are mine. The select has three groups so the meaning of "safety" is visible. The first two groups are the ones the urgency score uses.
 
-| Label | Urgency input (01 §3.1) |
+| Group | Key | Label |
+|---|---|---|
+| Safety first | `gas` | Gas smell or leak |
+| | `electrical_hazard` | Electrical hazard |
+| | `water_leak_active` | Water leaking now |
+| | `smoke_co_detector` | Smoke or CO alarm |
+| | `broken_lock` | Lock that won't secure |
+| Can spread damage | `leak` | Slow leak or drip |
+| | `roof` | Roof |
+| | `gutter` | Gutters |
+| | `mold` | Mold |
+| Everyday | `plumbing` | Plumbing |
+| | `electrical` | Electrical |
+| | `appliance` | Appliance |
+| | `heating_cooling` | Heating and cooling |
+| | `walls_paint` | Walls and paint |
+| | `floors` | Floors |
+| | `doors_windows` | Doors and windows |
+| | `yard_garden` | Yard and garden |
+| | `cleaning` | Cleaning |
+| | `pests` | Pests |
+| | `other` (default) | Other |
+
+When a Safety first category is picked, a calm note appears under it (`role="note"`, not an alert): "If this is an emergency, call 911 or your gas or electric company first. The job can wait on the board." It sits next to **How serious is it?**, which is where a safety job becomes Urgent (7.5).
+
+### 7.4 Repeat
+
+| Label | Stored (`repeat_unit`, `repeat_every`) |
 |---|---|
-| Gas smell or leak | safety |
-| Electrical hazard | safety |
-| Water leak | safety (active leak) |
-| Smoke or CO alarm | safety |
-| Lock or door that won't secure | safety (broken lock) |
-| Roof or gutters | damage spreads |
-| Mold | damage spreads |
-| Plumbing · Electrical · Heating and cooling · Appliances · Doors and windows · Yard and outdoors · Cleaning and upkeep · Painting and walls · Other | none |
+| Doesn't repeat | none |
+| Every day | `day`, 1 |
+| Every week | `week`, 1 |
+| Every 2 weeks | `week`, 2 |
+| Every month | `month`, 1 |
+| Every 3 months | `month`, 3 |
+| Every 6 months | `month`, 6 |
+| Every year | `month`, 12 |
 
-When one of the first three or Smoke or CO alarm is picked, a calm note appears under the field, `role="note"`, not an alert: "If this is an emergency, call 911 or your gas or electric company first. The job can wait on the board." (copy 12.5). Nothing else changes; no red banner, no extra step.
+(Theo to confirm `month` with `repeat_every` above 1 is fine, Q6; the ADR's column check allows 1 to 365.) A repeat needs a due date; without one the error "Pick a due date so we know when to repeat it." opens the section.
 
-No severity question in v2 (`01` §3.1 mentions `severity = high`): it would add a step and a judgment that two partners may disagree on. `[T6]` Theo to say whether the band works without it.
+**Monthly drift.** Month steps use database date arithmetic, so a series that starts on the 31st falls on the 28th after February and stays there (ADR §1). When the repeat is in months and the due day is the 29th, 30th or 31st, a note shows under Repeat: "Short months move this earlier. A job due on the 31st lands on the 28th after February and stays there." (no fix is offered in v2).
 
-### 7.4 Steps
+**When the next one appears.** When a repeating job is marked done (not when it is checked), the next one is created, due after today in the household's time zone (a long-lapsed series skips dates already past), with the same assignee if still a member (ADR §4). Removing a job stops its repeats. The detail screen says so (8.5).
 
-| # | Screen | User action | System response | Notification |
-|---|---|---|---|---|
-| 1 | B1 | Taps **Add job** (or an idea chip) | B2 opens, title focused (title prefilled for an idea chip) | none |
-| 2 | B2 | Types a title, taps **Save** | Save shows busy; on success the sheet closes, toast "Added: {title}.", the card appears in its group, focus returns to **Add job** | none |
-| 3 | B2 | Adds a photo first | Preview; the photo uploads after the job exists (below) | none |
-| 4 | B2 | Taps **Cancel** with nothing entered | Closes | none |
-| 5 | B2 | Taps **Cancel** or swipes down with a title or photo entered | Action sheet: "Discard this job?" with **Discard job** (destructive) and **Keep editing** | none |
+### 7.5 Urgency floors (my answer to Theo)
 
-**Saving with a photo.** Order: prepare the image, create the job, upload the photo, attach it. If the job is created but the upload fails, the sheet still closes and the job exists: the toast says "Added: {title}. The photo didn't upload." with **Try again** (uses the photo still in memory); if she doesn't, the detail screen offers **Add a before photo** later. Nothing she typed is lost and nothing is added twice (double taps are guarded by a busy Save and an idempotency key `[T13]`).
+I agree with both floors in ADR §3: a safety category is at least **Soon**, and safety plus **Serious** is **Urgent**. Without them a new gas job would show no band, which would be wrong. Two consequences for the UI, both built into this spec:
 
-### 7.5 States
+- A new safety job shows **Soon** until it is overdue or marked Serious. So **How serious is it?** sits right under Category, always visible when More details is open, and the emergency note sits beside it.
+- The word "Soon" on a gas leak must not suggest it can wait: the note says to call first, and the band chip is only a sort order, not advice. Copy never explains the band.
+
+I keep the severity question optional and neutral ("Minor, Normal, Serious") so it doesn't become something two people argue about.
+
+### 7.6 Steps
+
+| # | Screen | User action | System response |
+|---|---|---|---|
+| 1 | B1 | **Add job** (or an idea chip) | B2 opens, title focused (prefilled for an idea chip) |
+| 2 | B2 | Types a title, **Save** | Busy; the sheet closes; toast "Added: {title}."; the card appears in its group; focus returns to **Add job** |
+| 3 | B2 | **Cancel** with nothing entered | Closes |
+| 4 | B2 | **Cancel** or swipe with a title, photo or other entry | Action sheet "Discard this job?" with **Discard job** (destructive) and **Keep editing** |
+
+**Saving with a photo** (ADR §6): prepare the image, create the job (the browser supplies the job's id, so a double tap can't add two), upload the photo, attach it. If the job exists but the upload fails, the sheet still closes and the toast says "Added: {title}. The photo didn't upload." with **Try again** (the photo is still in memory); otherwise the detail screen offers **Add a before photo**. Nothing she typed is lost.
+
+### 7.7 States
 
 | State | What she sees |
 |---|---|
-| Empty | The form above, title focused |
-| Loading | **Save** shows busy ("Saving…"); the fields stay, `aria-busy` on the form; no spinner over the form |
-| Error: no title | Inline under the field, focus on it, `aria-describedby`; sheet stays |
-| Error: repeat without a due date | Inline under Due date, the disclosure opens, focus there |
-| Error: couldn't save | Inline banner at the top of the sheet, draft kept: "Couldn't save. Check your connection and try again." |
-| Error: photo can't be prepared | Under the photo row: "That photo couldn't be prepared. Try a different one." |
-| Offline | Banner in the sheet. **Save** stays enabled; tapping it shows "You're offline. Connect, then try again. Nothing you typed is lost." The photo buttons still work |
-| Permission denied | Camera blocked: 12.5. Session ended: S8, and the draft is kept for after log in when possible |
+| Empty | The form, title focused |
+| Loading | **Save** busy "Saving…", `aria-busy` on the form |
+| Error: no title | Inline under the field, focus on it |
+| Error: repeat without a date | Inline under Due date, disclosure opens, focus there |
+| Error: couldn't save | Banner at the top of the sheet, draft kept |
+| Error: `limit_reached` | "This household has the most open jobs it can hold. Finish or remove some, then add more." |
+| Error: photo can't be prepared | Under the photo row |
+| Updating | U1 card in the sheet; draft kept |
+| Offline | **Save** dimmed (`aria-disabled`) with the one line (11). The photo buttons still work |
+| Permission denied | Camera blocked: 12.5. Session ended: S8, draft kept if possible |
 | Success | Sheet closes, toast, card in place |
 
 ## 8. B4 Job detail
@@ -364,27 +403,26 @@ No severity question in v2 (`01` §3.1 mentions `severity = high`): it would add
 
 ```
 +--------------------------------------+
-| < Jobs                          More |  nav bar; More = menu button
-| Drip under kitchen sink              |  h1 (the job's title)
+| < Jobs                          More |  More = action sheet, only if it has items
+| Drip under kitchen sink              |  h1
 +--------------------------------------+
 | [Urgent] [Open]                      |
-| Nobody has this yet.                 |  assignment line
+| Nobody has this yet.                 |
 |                                      |
-| [ Claim ]                            |  the one primary action
-| Assign to...   Mark done             |  secondary, text buttons, 44 px
+| [ Claim ]                            |  the one primary action, if any
+| Assign to...                         |  secondary, text buttons, 44 px
 |                                      |
 | Details                         (h2) |
 | Room        Kitchen                  |
-| Category    Water leak               |
+| Category    Water leaking now        |
 | Due         Overdue · Dec 2          |
 | Repeats     Every 3 months           |
 | Added by    Sam, Dec 1               |
+| Notes       ...                      |
 |                                      |
 | Photos                          (h2) |
-| Before                               |
-| [ photo, 4:3, tap to enlarge ]       |
-| After                                |
-| After photo appears when it's done.  |
+| Before   [ photo, tap to enlarge ]   |
+| After    appears when it's done      |
 |                                      |
 | History                         (h2) |
 | Sam added this job. Dec 1, 8:12 p.m. |
@@ -393,124 +431,114 @@ No severity question in v2 (`01` §3.1 mentions `severity = high`): it would add
 +--------------------------------------+
 ```
 
-The primary action sits near the top, in the content, not in a sticky bar, so it never fights the tab bar or the keyboard. The nav bar back button says "Jobs". **More** opens an action sheet (HIG) with only the actions the person may take now; if it would be empty, the button is absent (no dead button).
+The primary action sits in the content near the top, not in a sticky bar, so it never fights the tab bar or the keyboard. A person with no allowed action sees none and no placeholder button.
 
 ### 8.2 What each person can do, by status
 
-Actors: **A** the assignee, **C** the person who marked it done, **M** any other member. "Anyone" means any household member. All names are first names; nothing says owner or admin. `[T1, T2]` for every row.
+Actors: **Creator** (`created_by`; if the creator has left the household, any member counts as creator), **Assignee**, **Any member**. Rules are ADR §2, one RPC per action. First names only.
 
-| Status | Primary action | Other actions shown (text buttons) | In More |
+| Status | Primary | Other buttons | In More |
 |---|---|---|---|
-| **Open, nobody on it** | **Claim** (anyone): assigns it to me | **Assign to…** (anyone), **Mark done** (anyone, opens B5) | Edit (anyone), Needs a pro (anyone), Remove from board (anyone) |
-| **Open, assigned to me** | **Mark done** (B5) | **I'm on it** (starts it), **Hand back** (unassigns), **Assign to…** | Edit, Needs a pro, Remove from board |
-| **Open, assigned to someone else** | none | **Mark done** (anyone can help out), **Assign to…** (including to me) | Edit, Needs a pro, Remove from board |
-| **In progress, mine** | **Mark done** | **Hand back**, **Assign to…** | Edit, Needs a pro, Remove from board |
-| **In progress, someone else's** | none | **Mark done**, **Assign to…** | Edit, Needs a pro, Remove from board |
-| **Done** (not checked yet) | For anyone **except C**: **Looks good** (checks it off) | For anyone except C: **Reopen** (B6). For C: **Not done yet** (back to In progress). If C is the only member: C also gets **Looks good** and **Reopen** | none |
-| **Checked** | none (finished) | none | none |
-| **Reopened** | Same as Open or In progress above, by assignee. The reason is shown in a note at the top | same | same |
-| **Needs a pro** | none | **Handle it ourselves** (anyone; back to Open), **Mark done** (anyone, B5) | Remove from board |
-| **Removed** | The page says "This job was removed." with a **Back to jobs** link | | |
+| **Open, nobody on it** | **Claim** (any member) | **Mark done** (any member, B5; the person becomes the assignee). **Assign to…** (creator) | Edit (creator), Needs a pro (any member), Remove from board (creator) |
+| **Open or Reopened, assigned to me** | **Mark done** (B5) | **I'm on it** (starts it), **Hand back**, **Assign to…** (the assignee may assign) | Edit, Needs a pro; Remove if I am also the creator |
+| **In progress, mine** | **Mark done** | **Hand back**, **Assign to…** | As above |
+| **Assigned to someone else** | none | **Assign to…** if I am the creator | Needs a pro (any member); Edit and Remove if I am the creator |
+| **Done** (someone else did it) | For the creator: **Looks good** | For the creator: **Reopen** (B6). Everyone else sees "{Creator} can check this off." and no button | none |
+| **Checked** | none | none | none |
+| **Needs a pro** | none | **I'll handle it** (any member, if nobody has it: it takes the job on). **Assign to…** (creator or the assignee; "Nobody" puts it back to Open). **Mark done** (the assignee, or anyone if nobody has it) | Remove from board (creator) |
+| **Removed** | The page says "This job was removed." with **Back to jobs** | | |
 
-Rules behind the table:
+Consequences I designed around:
 
-- **Mark done is allowed from Open and In progress.** Starting is optional (**I'm on it** just tells the other person "I'm on this"). Requiring Start would add a tap with no value `[T1]`.
-- **Mark done needs an after photo, always.** No exceptions in v2 (B5).
-- **Credit goes to whoever tapped Mark done**, so a partner who helps out is counted for it (fair share, 9.4).
-- **Taking over someone's job is possible but not a big red button.** It lives in **Assign to…** (pick "Me"), and history says exactly what happened, neutrally. The assignee sees "Assigned to Sam" in History, not an accusation. **Hand back** is always available to the assignee with no reason asked.
-- **Nobody checks their own work** when someone else is there to do it. In a one-person household the doer can check, or the job would wait forever. `[T2]` Theo to confirm; the other candidate is "creator only", which stalls when the creator is travelling.
-- **Checked is final in v2.** A mis-tap on **Looks good** is real, so the button's label is plain and its result is shown in a toast; if Theo allows reopening a Checked job `[T1]`, add **Reopen** to its row.
-- **Repeat.** If the job repeats, when it is finished the next job is created with the next due date `[T5]`. The detail screen says so in the Details list ("Repeats: Every 3 months. The next one is added when this one is finished.") and, once created, links to it ("Next: Dec 19").
-- **Edit** (title, room, category, due date, repeat) reuses the B2 form with **Cancel** and **Save**, in a sheet titled "Edit job". It is recommended for v2 because a typo in a title is otherwise permanent. If schedule is tight it can be cut, but then the More menu must not show it. `[T2]` who may edit.
+- **Mark done goes from any active job** (ADR §2). **I'm on it** is optional and exists only for a job that is assigned or reopened.
+- **Only the assignee finishes an assigned job.** A partner who wants to help uses **Assign to…** (as creator) or asks for it to be handed back. This is stricter than I first drew it, and it is the ADR's rule; it also means credit in fair share always goes to the person who had the job.
+- **A creator who marks their own job done has it Checked at once** (nobody else to check it). The toast is the normal "done" toast; History shows both lines.
+- **Done only moves forward.** There is no "Not done yet". Because a mis-tap on **Mark done** can't be taken back by the person who tapped it, B5 needs a deliberate photo, which already makes it hard to do by accident. If the creator thinks it isn't finished, **Reopen** with a reason does it (B6).
+- **Checked and Removed are final in v2** (ADR §2). `[Q4]`
+- **Hand back** needs no reason. The assignee can always give a job back without explaining.
+- **Edit** (title, room, category, severity, due date, repeat, notes) is allowed to the creator and the assignee. It reuses B2 with **Cancel** and **Save**, titled "Edit job". It never changes status or people.
+- **Fairness note on checking.** Only the creator checks and reopens. In a couple, the person who adds most jobs would check most of the other's work. That is the ADR's rule; I've asked for the alternative in Q1 and kept the wording neutral ("can check this off", never "waiting for approval").
 
 ### 8.3 Photos
 
-- **Before** and **After** blocks, each a 4:3 box that is a button opening B10. Loading: a skeleton box. A signed URL that has expired is refetched once without any message, then the error state shows. Error: "Couldn't load this photo." with **Try again**. Offline: "Photos need a connection." They are not cached in v2. With no photo: Before says **Add a before photo** (buttons Take photo, Choose photo, any member, while the job is not Done or Checked); After says "The after photo appears when the job is done."
-- Alt text from context (`accessibility-wcag22`): "Before photo for: {title}, added by {Name}, Dec 1." and "After photo for: {title}, added by {Name}, Dec 8." A note, if given, is shown under the After photo and is the caption.
-- Photos are never shown to anyone outside the household. The line "Only people in your household can see these photos." may appear under the Photos heading **only after Vera confirms the storage rules** (`content-integrity`: claim only what is true).
-- Photos that are not part of a job are not stored. Nothing here has location, and EXIF is dropped when the photo is re-encoded.
+- **Before** and **After**, each a box that opens B10. Photos load only here, by downloading from the member's own session and showing a local object URL (ADR §6); no photo address ever appears on the page. Loading: skeleton. A failed load: "Couldn't load this photo." with **Try again**. Offline or not yet cached: "Photos need a connection." (not cached in v2).
+- With no before photo, any member can **Add a before photo** (Take photo or Choose photo) while the job is active (ADR §2, `add_chore_photo`). Photos can't be removed or replaced after upload in v2 (no delete or update, ADR §6); the picker's **Remove** only works before saving. A job can hold 10 photos at most (`limit_reached`).
+- After photo: "The after photo appears when the job is done." until then. The completion note, if any, is its caption.
+- Alt text from context (`accessibility-wcag22`): "Before photo for: {title}, added by {Name}, Dec 1." and "After photo for: {title}, by {Name}, Dec 8."
+- The line "Only people in your household can see these photos." may appear under the Photos heading **only after Vera confirms the storage policies** (`content-integrity`).
 
-### 8.4 History
+### 8.4 B5 Mark done (sheet)
 
-A list under "History", newest first, each line `{text}` and a date and time. Text patterns (`You` for the person looking; `[T7]`):
-
-| Event | Line |
-|---|---|
-| created | {Name} added this job. |
-| claimed | {Name} claimed it. |
-| assigned | {Name} assigned it to {Name2}. |
-| handed back | {Name} handed it back. |
-| started | {Name} started it. |
-| done | {Name} marked it done, with a photo. |
-| not done yet | {Name} moved it back to in progress. |
-| checked | {Name} checked it off. |
-| reopened | {Name} reopened it: "{reason}" |
-| needs a pro | {Name} marked it Needs a pro. |
-| back to the household | {Name} moved it back to the board. |
-| photo added | {Name} added a before photo. |
-| edited | {Name} edited the details. |
-| removed | {Name} removed it from the board. |
-
-A former member's name shows as "A former member". The reason in the reopened line is exactly what was typed, in quotes, and is plain text (never HTML).
-
-### 8.5 States
-
-| State | What she sees |
-|---|---|
-| Loading | Title from the card (if she tapped it), skeleton for the rest. Direct links: skeleton h1 |
-| Empty | n/a. Photos and History have their own empty lines |
-| Error | "Couldn't load this job. Check your connection and try again." **Try again** |
-| Offline | Text from cache with "Last updated {time}"; photos "Photos need a connection."; action buttons stay and explain on tap |
-| Permission denied | Not in the household: E1. Job removed: "This job was removed." Session ended: S8 |
-| Job changed meanwhile | After any action: "This job changed while you were looking. Here's the latest." The screen refreshes, focus on the status chip. No blame |
-| Success | Status chip and actions update; toast; History gets a line |
-
-### 8.6 B5 Mark done (sheet)
-
-Title "Mark done", job title shown under it. Buttons **Cancel** and **Mark done** (prominent).
+Title "Mark done", job title under it. **Cancel** and **Mark done** (prominent).
 
 ```
 +--------------------------------------+
 | Cancel          Mark done            |
 |--------------------------------------|
 | Drip under kitchen sink              |
-|                                      |
 | After photo (required)               |
 | A photo lets everyone see it's done, |
 | so nobody has to ask.                |
 | [ Take photo ] [ Choose photo ]      |
-|                                      |
 | Note (optional)                      |
 | [                                  ] |
-|                                      |
-|               [ Mark done ]          |  same action as the top button
+|               [ Mark done ]          |
 +--------------------------------------+
 ```
 
 | # | User action | System response |
 |---|---|---|
-| 1 | Taps **Mark done** with no photo | Inline error under the photo row (12.7), focus on **Take photo**. The job is unchanged |
-| 2 | Adds a photo, taps **Mark done** | Busy "Uploading photo…". Upload, then the status change. On success: sheet closes, toast "{title}: done. That's one less thing.", focus on the status chip on B4 or the next card on B1 |
-| 3 | Upload fails | Sheet stays, photo and note kept: "The photo didn't upload, so the job isn't marked done yet. Check your connection and try again." **Try again** (the button label becomes **Try again**) |
-| 4 | Upload works but the job changed meanwhile | "This job changed while you were looking. Here's the latest." Sheet closes, B4 refreshes. The uploaded photo is left unattached `[T13]` |
+| 1 | **Mark done** with no photo | Inline error under the photo row, focus on **Take photo**; the job is unchanged |
+| 2 | Adds a photo, **Mark done** | Busy "Uploading photo…"; upload, then the done step with the note (up to 500 characters). Success: sheet closes, toast "{title}: done. That's one less thing.", focus on the status chip (B4) or the next card (B1) |
+| 3 | Upload fails | Sheet stays, photo and note kept: "The photo didn't upload, so the job isn't marked done yet. Check your connection and try again." **Try again** |
+| 4 | `photo_missing` | "The photo didn't arrive. Add it again, then try once more." Same sheet |
+| 5 | `bad_state` | "This job changed while you were looking. Here's the latest." Sheet closes, B4 refreshes |
 
-The first **Mark done** a person ever taps also shows, once, the one-line tip in the sheet itself: "Tip: a clear photo of the finished job is all anyone needs." (context tip, HIG Onboarding; remembered per device).
+The first time a person opens this sheet, a tip shows once: "Tip: a clear photo of the finished job is all anyone needs." (remembered per device).
 
-### 8.7 B6 Reopen (sheet)
+### 8.5 Repeat, notes and History on the detail screen
 
-Reopening is where partners can feel blamed, so the form asks "what still needs doing?", not "what went wrong". Title "Reopen this job". Buttons **Cancel** and **Reopen** (prominent). Field "What still needs doing?" (required, multi-line, max length `[T10]`), with three fill-in chips above it: "Not finished yet", "Needs another look", "It came back". Tapping a chip puts its text in the field; she can edit. Helper: "A short note is plenty. It shows on the job." Empty reason: inline "Add a short note so the next person knows what's left." Result: status Reopened, banner on B4: "Reopened by {Name}: "{reason}"", toast "Reopened. The note is on the job." No text anywhere says "notified" or "told": there are no notifications in v2.
+- **Repeats** row: "Every 3 months. The next one is added when this one is marked done." After it is done and the next exists: "Next: {Dec 19}", a link to it.
+- **History** shows only what the job's own record keeps (the ADR has no event log): when it was added and by whom; when it was marked done and by whom; when it was checked and by whom; the latest reopening with its reason; and when it was removed. Newest first:
 
-### 8.8 B7 Assign (sheet)
+| Fact | Line |
+|---|---|
+| added | {Name} added this job. {date, time} |
+| done | {Name} marked it done, with a photo. |
+| checked | {Name} checked it off. |
+| reopened | {Name} reopened it: "{reason}" (only the latest; the person is the creator, the only one who can) |
+| removed | {Name} removed it from the board. (shown only on the removed page) |
 
-Title "Assign this job". A list of buttons, one per member ("Me" first, then others alphabetical), plus **Nobody (open to anyone)** when it currently has an assignee. Tapping one assigns at once (busy on that row, then the sheet closes). **Cancel** in the toolbar. Toast: for me "On your list: {title}."; for someone else "Assigned to {Name}."; for nobody "Handed back to the board."
+Who claimed, assigned or started it is not recorded, so History never shows it; the current assignee is in the header line. `[Q5]` Dates in the person's locale, `<time datetime>`. The reopen reason is plain text, never HTML. A member who left shows as "A former member".
 
-### 8.9 B9 Remove from board (alert)
+### 8.6 B6 Reopen (sheet)
 
-Rarely used and can't be undone in v2 `[T1]`, so an alert (HIG Alerts). Title **Remove this job?**; body "It leaves the board for everyone."; buttons **Remove job** (destructive) and **Keep job** (the default, focused). Result: back to B1, toast "Removed from the board." The words "Remove" and "board" are used instead of "Delete" or "Cancel" because the history is kept, and because **Cancel** would collide with the sheets' Cancel buttons.
+Only for the creator, from Done. Reopening is where partners can feel blamed, so it asks "What still needs doing?", not "what went wrong". Title "Reopen this job"; **Cancel** and **Reopen** (prominent); required multi-line reason, up to 300 characters; three fill-in chips (Not finished yet, Needs another look, It came back) that put their text in the field. Helper: "A short note is plenty. It shows on the job." Empty reason: "Add a short note so the next person knows what's left." Result: status Reopened, the assignee stays, the photos stay, a note at the top of B4: "Reopened by {Name}: "{reason}"", toast "Reopened. The note is on the job." Nothing says "notified" or "told": there are no notifications in v2. The assignee finds it on **Mine**.
 
-### 8.10 B10 Photo viewer
+### 8.7 B7 Assign (sheet)
 
-A `<dialog>` with the photo fit to the screen, a **Close** button (top, 44 px), Escape closes, focus returns to the photo button. The browser's own pinch zoom works. Caption (the note) and the alt text as above. Not a swipe gallery: **Before** and **After** are separate buttons.
+Title "Assign this job". A list of buttons, "Me" first, then others alphabetical, plus **Nobody (open to anyone)** if it has an assignee. Tapping one assigns at once (busy on that row, then closes). **Cancel** in the toolbar. Toasts: "On your list: {title}." (me), "Assigned to {Name}.", "Handed back to the board." Shown only to the creator or the assignee.
+
+### 8.8 B9 Remove from board (alert)
+
+Rare, and final in v2 (ADR §2), so an alert (HIG Alerts), for the creator only. Title **Remove this job?**; body "It leaves the board for everyone." plus, if it repeats, "It also stops the repeats."; buttons **Remove job** (destructive) and **Keep job** (focused). Then B1 and the toast "Removed from the board." Photos stay with the job as history (ADR §6). The words "Remove" and "board" avoid "Delete" (nothing is deleted) and **Cancel** (it would collide with the sheets' Cancel).
+
+### 8.9 B10 Photo viewer
+
+A `<dialog>` with the photo fit to the screen, a 44 px **Close** button, Escape closes, focus returns to the photo button. Pinch zoom is the browser's. The caption is the note. **Before** and **After** are separate buttons; no swipe gallery.
+
+### 8.10 States
+
+| State | What she sees |
+|---|---|
+| Loading | Title from the card if she tapped it, skeleton for the rest |
+| Error | "Couldn't load this job. Check your connection and try again." **Try again** |
+| Offline | Text from cache with "Last updated {time}"; photos "Photos need a connection."; buttons dimmed with the one line |
+| Permission denied | Not a member: E1. Job removed, or `not_found`: "This job was removed." Session ended: S8 |
+| Job changed meanwhile (`bad_state`) | "This job changed while you were looking. Here's the latest." The screen refreshes, focus on the status chip |
+| Not allowed (`not_allowed`) | "You can't do that on this job. {Name} added it, so {Name} can." (no name: first sentence only). The screen refreshes |
+| Updating | U1 |
+| Success | Status chip and buttons update, toast |
 
 ## 9. Household
 
@@ -520,218 +548,220 @@ A `<dialog>` with the photo fit to the screen, a **Close** button (top, 44 px), 
 +--------------------------------------+
 | Household                            |  h1
 +--------------------------------------+
-| [offline banner]                     |
-| Our home                         (h2)|  household name (read-only in v2)
-|                                      |
+| Our home                         (h2)|  household name, read-only in v2
 | Members                          (h2)|
 | (S) Sam (you)                        |
 | (R) Ryan                             |
-|                                      |
 | [ Invite someone ]                   |  one primary action
-|                                      |
-| Invites waiting                  (h2)|  only if any
+| Invite waiting                   (h2)|  only if one exists
 | Made Dec 9 · expires Dec 16          |
-|                    [ Cancel invite ] |
-|                                      |
+|    [ Make a new invite ] [ Cancel ] |
 | Finished in the last 30 days     (h2)|
 | Sam    5 jobs                        |
 | Ryan   3 jobs                        |
 | Counts jobs marked done. Jobs come   |
 | in all sizes, so this isn't a score. |
-|                                      |
-| [ Leave household ]                  |  plain row, text in the error colour
+| [ Leave household ]                  |  plain row, error-colour text and icon
 +--------------------------------------+
 ```
 
-There is no member-removal action in v2: nobody can remove another member (fairness; there is no owner). Rename household is not in v2 either `[Q4]`.
+There is no member removal in v2: nobody can remove another member. Renaming the household is not in v2 either (`[Q7]`).
 
-### 9.2 Member list
+### 9.2 Members
 
-Each row: initials circle (decorative), first name, "(you)" on the person's own row, and nothing else: no role, no "owner", no join date, no activity. Order: the person first, then others alphabetical. This is the same on every member's device except for "(you)".
+Each row: initials circle (decorative), first name, "(you)" on her own row. No role, no "owner", no join date. The person first, then others alphabetical. A household holds up to 8 people (ADR §1).
 
-### 9.3 Invite someone (G2) and joining
+### 9.3 Invite someone (G2)
 
-No email is sent in v2. The person who invites copies or shares a link and a code by any messenger.
+No email is sent in v2. The code and link are shared by any messenger.
 
 | # | User action | System response |
 |---|---|---|
-| 1 | Taps **Invite someone** (G1 or the invite card on B1) | A sheet opens at once showing "Making your invite…". The server creates one invite `[T4]` |
-| 2 | — | The sheet shows the link, the code, **Copy link**, **Copy code**, and **Share…** if `navigator.share` exists. It says how long it lasts |
-| 3 | Taps **Copy link** or **Copy code** | Clipboard write inside the tap. A polite status: "Link copied." / "Code copied." If the clipboard is blocked: "Couldn't copy. Press and hold the link to copy it." (the text is selectable) |
-| 4 | Taps **Share…** | `navigator.share({ title, text, url })` with the house text in 12.9. If she cancels (AbortError) nothing is shown. If sharing throws for another reason, the same message as a failed copy appears. Where `navigator.share` doesn't exist the button is not rendered (copy still works), so there is no dead button |
-| 5 | Taps **Close** | Sheet closes, focus returns to **Invite someone**. G1 now lists the pending invite |
+| 1 | **Invite someone** (G1, or the invite card) | The sheet opens at once with "Making your invite…" and one invite is created (ADR §5) |
+| 2 | — | The sheet shows the link, the code as `XXXXX-XXXXX`, **Copy link**, **Copy code**, and **Share…** if `navigator.share` exists |
+| 3 | **Copy link** or **Copy code** | The clipboard is written inside the tap. Polite status "Link copied." or "Code copied." If the clipboard is blocked: "Couldn't copy. Press and hold the link to copy it." (the text is selectable) |
+| 4 | **Share…** | `navigator.share({ title, text, url })` with the text in 12.9. If she cancels (AbortError) nothing shows. Where `navigator.share` doesn't exist the button isn't rendered, so there is no dead button |
+| 5 | **Close** | Focus returns to **Invite someone**; G1 shows the waiting invite |
 
-Rules:
-- **The code is shown once.** It is stored hashed `[T4]`, so the app can't show it again later. The sheet says so: "For safety, the code is only shown now. Need it again? Make a new invite." The pending row on G1 shows only dates and **Cancel invite**.
-- **Cancel invite** needs no alert (easily redone): the row goes, toast "Invite cancelled."
-- One invite works for one person for 7 days `[T4]`. Wording never says "your partner": "someone you live with".
-- Anyone with the link can join, so the sheet warns: "Anyone with this link or code can join. Send it only to the person you mean."
-- Capacity limits and a cap on waiting invites `[T4, T10]`: if reached, "You have a few invites waiting. Cancel one to make another."
-- What the invitee sees is in 5.3.
+Rules (ADR §5):
+- **One live invite at a time.** Making a new one revokes the old. The sheet says so: "Making a new invite stops the old one working."
+- **The code is shown once.** Only a hash is kept, so G1's waiting row shows dates, **Make a new invite** and **Cancel invite**, never the code. The sheet says: "For safety, the code is only shown now. Need it again? Make a new invite."
+- **Cancel invite** needs no alert (easy to redo): toast "Invite cancelled."
+- The code works for one person for 7 days. Up to 10 invites a day, and not when the household has 8 people: `limit_reached` and `household_full` have their own copy (12.9).
+- Wording is "someone you live with", never "your partner".
+- Anyone with the link or code can join, so the sheet says: "Anyone with this link or code can join. Send it only to the person you mean."
 
 ### 9.4 Fair share (G4)
 
-A neutral count of jobs finished by each member in the last 30 days. It exists so two people can see the load, not so anyone can be judged.
+A neutral count of jobs finished by each current member in the last 30 days (the `household_fair_share` view, ADR §3: status Done or Checked, completed by them, a reopened job stops counting). It lets two people see the load; it is not for judging anyone.
 
-- **Basis:** jobs whose status is Done or Checked, with the person who tapped Mark done as the completer, and the done time within 30 days. `[T8]` Theo to confirm the window is a rolling 30 days in the household's time zone.
-- **Presentation:** one row per member, "{Name}  {n} jobs" (or "1 job"), same type size and colour for everyone. **Order is fixed**: the person first, then others alphabetical. It is never sorted by count, never shows a rank, a percentage, "most" or "least", a bar, a trophy, a "behind" or "ahead", or a total goal.
-- **The honest line** under the list: "Counts jobs marked done. Jobs come in all sizes, so this isn't a score." (It is true: a filter swap and a gutter clean count the same.)
-- **Zero** is shown as "0 jobs" with no special styling and no message.
-- **Empty** (no one finished anything): "Nothing finished in the last 30 days yet. Finished jobs show up here." No alarm, no nudge.
-- **A member who left** is not listed, and their finished jobs are not re-assigned to anyone else's count `[T9]`.
-- Dates: the section's heading says "the last 30 days"; the screen reader reads the counts as "Sam, 5 jobs."
+- One row per member: "{Name}  {n} jobs" or "1 job", same size and colour for everyone. **The order is fixed**: her first, then others alphabetical. Never sorted by count; no rank, percentage, "most" or "least", bar, trophy, "ahead" or "behind", goal or total.
+- The honest line under it: "Counts jobs marked done. Jobs come in all sizes, so this isn't a score."
+- Zero is "0 jobs", no special styling and no message.
+- Empty (no one finished anything): "Nothing finished in the last 30 days yet. Finished jobs show up here."
+- A member who left isn't listed. Screen readers hear "Sam, 5 jobs."
 
 ### 9.5 Leave the household (G3)
 
-The row **Leave household** is a plain row at the bottom, with its text in the error colour and an icon (not colour alone), not a button in the middle of the screen. Uncommon and not undoable without a new invite, so an alert (HIG Alerts):
+The **Leave household** row is plain, at the bottom, error-colour text with an icon. Uncommon and not undoable without a new invite, so an alert (HIG Alerts). Three cases (ADR §5):
 
-| Variant | Title | Body | Buttons |
-|---|---|---|---|
-| Others remain | Leave this household? | You'll lose access to its jobs and photos. Jobs assigned to you go back to the board. To come back, you'll need a new invite. `[T9]` | **Leave household** (destructive), **Stay** (default focus) |
-| She is the only member | Delete this household? | You're the only member. Leaving deletes this household, its jobs and its photos for good. `[T9]` | **Delete household** (destructive), **Cancel** (default focus) |
+| Case | Alert |
+|---|---|
+| Others remain | **Leave this household?** "You'll lose access to its jobs and photos. Jobs assigned to you go back to the board. To come back, you'll need a new invite." **Leave household** (destructive), **Stay** (focused) |
+| She is the only member and there are no jobs at all | **Delete this household?** "You're the only member and there are no jobs yet. Leaving closes this household." **Delete household** (destructive), **Cancel** (focused) |
+| She is the only member and the household has jobs | An informational alert: **This household can't be closed yet** "You're the only member, and it still has jobs. Deleting a household isn't available yet." **Got it**. (ADR: `not_allowed`.) The client counts the household's jobs first, so it never sends a request that will fail |
 
-After confirming: busy; then F1 with the toast "You left the household." (or "Household deleted."), focus on the h1. A partner who is still in sees the member list shrink on their next refresh; the history of jobs shows "A former member".
+After confirming: busy, then F1 with the toast "You left the household." (or "Household deleted."), focus on the h1. A partner who stays sees her disappear on their next refresh; her jobs are back on the board.
 
 ### 9.6 States
 
 | State | What she sees |
 |---|---|
-| Empty (alone) | Members shows only her row. Under it: "It's just you for now. Invite someone you live with and the list is shared." The **Invite someone** button is right there |
-| Loading | Skeleton rows for members and the fair-share list |
+| Empty (alone) | Her row only, then "It's just you for now. Invite someone you live with and the list is shared." with **Invite someone** |
+| Loading | Skeleton rows |
 | Error | "Couldn't load your household. Check your connection and try again." **Try again** |
-| Offline | Banner. Members and fair share from cache with "Last updated {time}". **Invite someone**, **Cancel invite** and **Leave household** stay and explain on tap: "You're offline. Connect, then try again." |
-| Permission denied | Not a member any more: E1. Session ended: S8 |
+| Updating | U1 |
+| Offline | Banner with the one line; members and fair share from cache with "Last updated"; **Invite someone**, **Cancel invite** and **Leave household** dimmed |
+| Permission denied | Not a member: E1. Session ended: S8 |
 | Success | The lists |
 
 ## 10. A1 Account (changes from v1)
 
-Unchanged: Email row, This device (Install), Learn more, **Log out**, help line, placeholders. Added: a **Name** row in "You", showing the display name with an **Edit** button that opens a small sheet ("Your name", field "What should we call you?", **Cancel** and **Save**). It exists because first run asks for a name once, and a typo must be fixable `[T3]`. Nothing else is added. No link to the console, no role. The "Not here yet" text of the v1 Home screen is gone with Home.
+Unchanged: Email row, This device (Install), Learn more, **Log out**, help line, placeholders. Added, when she is in a household: a **Name** row in "You" showing the display name with an **Edit** button, which opens a small sheet ("Your name", field "What should we call you?", **Cancel** and **Save**). It calls `set_display_name` (ADR §5), so a typo is fixable. Nothing else: no link to the console, no role. The v1 Home text "What's here today / Not here yet" goes with Home.
 
-## 11. Offline: read from cache, refuse changes plainly
+## 11. Offline: read from cache, writes disabled
 
-Recommendation for Juno and Theo (the brief asks them to decide): **v2 does not queue changes.** Reasons: two people edit the same job, so a replayed "claim" or "mark done" can hit a job that changed; Mark done needs a photo upload that may be large; and an honest "saved" message is impossible until a change really reaches the server. A refused change with nothing lost is simpler and tells the truth.
+ADR §7: no outbox in v2. The one plain line, shown wherever a change is blocked:
+
+**"You're offline. You can look, but changes need a connection."**
 
 | Part | Behaviour |
 |---|---|
-| Reading | B1, B4 (text), G1 and A1 open from cache with the offline banner and "Last updated {time}". The cache is the last successful response for this person. A fresh install has nothing to show: F1 and N1 say they need a connection |
-| Photos | Not cached in v2. Their boxes say "Photos need a connection." |
-| Buttons | Every change button stays visible and enabled. Tapping one shows a polite status "You're offline. Connect, then try again." and changes nothing. Sheets keep what she typed (and a chosen photo) while open, and say so |
-| Coming back | "You're back online." once (v1 behaviour); the board refetches quietly; a draft still open in a sheet can be saved now |
+| Reading | B1, B4 (text), G1 and A1 open from the last good copy (stored in `localStorage` under the user's id, no photos) with the banner and "Last updated {time}". A fresh install with nothing saved shows F1 or N1's offline wording |
+| Photos | Boxes say "Photos need a connection." |
+| Change buttons | Dimmed and marked `aria-disabled="true"`, **not** removed and not the `disabled` attribute, so keyboard and screen-reader users can still reach them. They are described by the banner line (`aria-describedby`), and activating one does nothing but announce the line politely. This keeps the design rule that nothing is silently dead and nothing looks tappable and fails |
+| In a sheet | The sheet stays open, keeps what she typed and any photo she picked, and shows the line at the top. **Save** is dimmed the same way |
+| A write fails mid-flight | The form keeps its content; the error says what failed with **Try again** |
+| Coming back | "You're back online." once; the board refetches; dimmed buttons come back |
 | Never | A "Saved" or "Added" message for something that has not reached the server. No hidden queue. No "will sync later" text |
 
-If Juno and Theo choose an outbox anyway (Mode B), the honest minimum is: queue only **Add job without a photo** and **Claim**; show queued cards with a "Waiting to send" chip and a "Not sent yet" note (never "Added"); never queue Mark done, photos, Reopen or Leave; show a persistent count of unsent items; on replay conflict, say "This job changed while you were offline. Here's the latest." and drop the queued change with its content shown so nothing is lost silently. Log out must warn if anything is unsent (`app-shell.md` §7.2 has the placeholder for it).
+### 11.1 Answers to Sable's open items (settled 2026-12-09)
+
+**a. Reason lines (`span.btn__why`) under dimmed write controls.** Short, kind, one next step. Offline set:
+
+| Control | Reason line |
+|---|---|
+| Add job | Back online to add jobs. |
+| Save (Add, Edit) | Back online to save. |
+| Claim · I'll handle it | Back online to claim this. |
+| Mark done | Back online to mark this done. |
+| I'm on it · Hand back · Assign to… | Back online to change who has this. |
+| Looks good | Back online to check this off. |
+| Reopen | Back online to reopen this. |
+| Needs a pro · Keep on the board | Back online to change this job. |
+| Edit job | Back online to edit this. |
+| Add a before photo | Back online to add a photo. |
+| Remove job | Back online to remove this. |
+| Invite someone · Make a new invite | Back online to make an invite. |
+| Cancel invite | Back online to cancel this invite. |
+| Leave household | Back online to leave. |
+| Create household · Join household | Back online to set this up. |
+| Edit name | Back online to change your name. |
+
+Copy link and Copy code are not writes and stay enabled offline. The reason is also in the control's `aria-describedby`, and activating a dimmed control announces it politely. "Being updated" set: every write control uses one line, "Not ready yet. Try again in a little while."
+
+**b. "Being updated".** Banner (when the screen still has content to show): "This part is being updated. Try again in a little while." (Sable's wording; I adopt it). When there is nothing to show, the U1 card in 12.12 replaces the screen; its body now reads "This part is being updated. Nothing you did caused it. Try again in a little while."
+
+**c. Add is a sheet**, not a full screen (HIG: a brief, occasional focused task; Cancel and Save; it keeps the board visible and the title field one tap from open). It grows to full height only when More details is open. A full screen would hide the board and add a back step.
+
+**d. The invite code is never shown again.** Only its hash is kept (ADR §5). The waiting-invite row on Household shows dates and two buttons: **Make a new invite** (revokes the old one and shows the new code once, same sheet) and **Cancel invite**. The sheet says "For safety, the code is only shown now. Need it again? Make a new invite."
+
+**e. "2 changes waiting" is dropped.** There is no outbox (ADR §7), so nothing waits. The offline banner body is the one line in 12.1; its meta line (`p.banner__meta`) shows "Last updated {time}". Also remove two tags from `.tag`'s examples: **Waiting to sync** (nothing syncs later) and **Owner** (no role is shown, 15).
+
+**f. Fair share has no bars.** A bar next to a count invites comparison between people. Rows are name and count only (9.4). If Sable wants a visual, it is the same size for everyone and carries no scale; my recommendation is none.
 
 ## 12. Copy deck (every string)
 
-Sentence case. "Job", never "task" or "chore". "Household" for the tab and the thing; "your household" only in sentences. First names only. Straight apostrophes. `{…}` are values. No exclamation marks, no "Oops", no "Error". Nothing says notified, reminded, vetted or booked, because none of that exists in v2.
+Sentence case. "Job", never "task" or "chore". "Household" for the tab and the thing; "your household" only in sentences. First names only. Straight apostrophes. No exclamation marks, no "Oops", no "Error". Nothing says notified, reminded, vetted or booked, because none of that exists in v2.
 
-Where a string is shown by a screen reader only, it is marked (sr).
-
-### 12.1 Tab bar and common
+### 12.1 Common
 
 | Where | Text |
 |---|---|
 | Tabs | Jobs · Household · Account |
-| Nav back on detail | Jobs |
-| Common buttons | Cancel · Save · Close · Try again · Refresh · Not now · Reload |
-| Offline banner (all screens) | You're offline. You can read what's here, but changes need a connection. |
-| Offline banner on B1 | You're offline. You can read the board, but changes need a connection. |
+| Buttons | Cancel · Save · Close · Try again · Refresh · Not now · Reload · Got it (information alerts only) |
+| **Offline line** (banner, dimmed buttons, sheets) | You're offline. You can look, but changes need a connection. |
 | Back online (status) | You're back online. |
-| Last updated | Updated {time} · Last updated {time} (when offline) |
+| Updated | Updated {time} · Last updated {time} (offline) |
 | Update banner | A new version is ready. · Reload |
-| Refusal when offline (status) | You're offline. Connect, then try again. |
-| Refusal in a sheet | You're offline. Connect, then try again. Nothing you typed is lost. |
-| Job changed meanwhile | This job changed while you were looking. Here's the latest. |
 | Session ended | S8 as in `auth.md` §9 |
 | Generic can't save | Couldn't save. Check your connection and try again. |
 | Generic can't load | Couldn't load this. Check your connection and try again. |
-| Name fallback when a name is missing | Someone |
+| Missing name | Someone |
 | Former member | A former member |
 
-### 12.2 First run (F1 to F4)
+### 12.2 First run (F1 to F4, E1)
 
 | Element | Text |
 |---|---|
-| F1 h1 | Let's set up your home |
-| F1 lede | One shared job list for the people who live there. |
-| F1 card 1 | **Start a household** / Make a new job list. Just give it a name. |
-| F1 card 2 | **Join a household** / Use an invite link or code from someone you live with. |
+| F1 h1 / lede | Let's set up your home · One shared job list for the people who live there. |
+| F1 cards | **Start a household** / Make a new job list. Just give it a name. · **Join a household** / Use an invite link or code from someone you live with. |
 | F1 top button | Log out |
 | F1 loading (sr) | Checking your household… |
 | F1 error | Couldn't check your household. Check your connection and try again. · Try again |
 | F2 h1 | Start a household |
-| F2 label 1 | Household name |
-| F2 default value | Our home |
-| F2 label 2 | What should we call you? |
-| F2 hint 2 | Your first name is fine. Everyone in the household sees it. |
-| F2 button | Create household |
-| F2 busy | Creating… |
-| F2 name error | Add a name for your household. |
-| F2 your-name error | Add the name we should show to the others. |
+| F2 labels | Household name · What should we call you? |
+| F2 default / hint | Our home · Your first name is fine. Everyone in the household sees it. |
+| F2 button / busy | Create household · Creating… |
+| F2 errors | Add a name for your household. · Add the name we should show to the others. |
 | F2 can't create | Couldn't create your household. Check your connection and try again. |
-| F2 success toast | Household created. |
+| F2 toast | Household created. |
 | F3 h1 | Join a household |
-| F3 label | Invite link or code |
-| F3 hint | Paste the link, or type the code you were sent. |
-| F3 label 2 | What should we call you? |
+| F3 label / hint | Invite link or code · Paste the link, or type the code you were sent. |
+| F3 replace note | If you started an empty household by mistake, joining replaces it. |
 | F3 button / busy | Join household · Joining… |
 | F3 empty error | Paste the link or type the code. |
-| F3 success toast | You're in. Welcome to {household}. (Without the name if it isn't available: You're in.) |
-| F3 already in one (card title) | You're already in a household |
-| F3 already in one (body) | You can be in one at a time for now. Leave it first if you'd like to join this one. |
-| F3 already in one (buttons) | Go to Household · Not now |
-| F4 h1 | You've been invited to join a household |
-| F4 body | Log in or create an account to accept. If you're asked to confirm your email, open this link again afterwards. |
+| F3 toast | You're in. Welcome to {household}. |
+| F3 already-in card | You're already in a household with people or jobs in it. Leave it first if you'd like to join this one. · Go to Household · Not now |
+| F4 h1 / body | You've been invited to join a household · Log in or create an account to accept. If you're asked to confirm your email, open this link again afterwards. |
 | F4 buttons | Log in · Create account |
 | F4 no code | This link is missing its code. Use Join a household and type the code instead. · Go to Join a household |
-| E1 title | You're not in a household |
-| E1 body | You may have left it, or this link is for a different one. You can start a new household or join one with an invite. |
-| E1 button | Set up a household |
+| E1 | You're not in a household · You may have left it, or this link is for a different one. You can start a new household or join one with an invite. · Set up a household |
 
-### 12.3 Invite errors (F3, shown under the code field, `role="alert"` once, focus on the field)
+### 12.3 Invite errors (under the code field; `role="alert"` once; focus on the field)
 
-| Case | Text |
+ADR §5 gives one `invalid_code` answer for no match, expired, used or revoked, so there is one message and it reveals nothing about the household or inviter. This closes Q5.
+
+| Code | Text |
 |---|---|
-| Expired (more than 7 days) | This invite has expired. Invites work for 7 days. Ask for a new one. |
-| Already used | This invite has already been used. Ask for a new one. |
-| Not found or mistyped | We couldn't find that code. Check it and try again, or ask for a new invite. |
-| Cancelled by the person who made it | This invite was cancelled. Ask for a new one. (Same as not found if Vera prefers one message.) |
-| Too many tries | Too many tries. Wait a few minutes, then try again. |
-| Already in a household | See F3 above |
+| `invalid_code` | That code didn't work. It may have expired or been used already. Check it, or ask for a new invite. |
+| `too_many_attempts` | Too many tries. Wait about 15 minutes, then try again. |
+| `already_in_household` | See the card in 12.2 |
+| `household_full` | This household is full, so it can't take anyone else yet. |
+| `bad_input` (name) | Add the name we should show to the others. |
 | Couldn't check | Couldn't check that invite. Check your connection and try again. |
-
-**One message or several?** Telling expired from used helps the invitee know what to ask for; saying less is safer. Vera decides (Q5). If she picks one message, use: "This invite can't be used. It may have expired or already been used. Ask for a new one." Either way, no message reveals who made the invite, the household's name, or how many people are in it.
 
 ### 12.4 Jobs board (B1)
 
 | Element | Text |
 |---|---|
-| Large title | Jobs |
-| Filter group label (sr) | Show |
+| Title / filter label (sr) | Jobs · Show |
 | Filters | All · Mine · Unassigned · Done |
-| Filter result (status) | Showing {n} jobs. · Showing 1 job. |
-| Section headings | Ready to check · Urgent · Soon · Everything else (each with " · {n}") |
-| Empty (no jobs) h2 | Nothing on the list yet. |
-| Empty body | Every home has a list. Add the first thing on your mind. It only needs a name. |
-| Empty button | Add job |
-| Ideas heading and chips | Ideas to start · Replace HVAC filter · Test smoke alarms · Clean gutters |
+| Filter result | Showing {n} jobs. · Showing 1 job. |
+| Headings | Ready to check · Urgent · Soon · Everything else (each with " · {n}") |
+| Empty | Nothing on the list yet. · Every home has a list. Add the first thing on your mind. It only needs a name. · Add job |
+| Ideas | Ideas to start · Replace HVAC filter · Test smoke alarms · Clean gutters |
 | Empty, Mine | Nothing on your list. Take one from Unassigned, or enjoy the quiet. |
 | Empty, Unassigned | Every job has someone on it. |
 | Empty, Done | Nothing finished yet. Finished jobs show up here for 30 days. |
 | All caught up | All caught up. Nothing is waiting. |
-| Floating button | Add job (accessible name: Add job) |
-| Card: assignee | {Name} · Nobody yet |
-| Card: due | Due today · Due tomorrow · Due {Dec 12} · Overdue · {Dec 2} |
-| Card: done line | Done {Dec 8} by {Name} · Checked {Dec 9} |
-| Card: photo | Photo |
+| Card | {Name} · Nobody yet · Due today · Due tomorrow · Due {Dec 12} · Overdue · {Dec 2} · Done {Dec 8} by {Name} · Checked {Dec 9} · Photo |
 | Quick actions | Claim · Mark done |
-| Band chips | Urgent · Soon |
-| Status chips | Open · In progress · Done · Checked · Reopened · Needs a pro |
+| Chips | Urgent · Soon · Open · In progress · Done · Checked · Reopened · Needs a pro |
 | Invite card | Jobs are easier to share. Invite someone you live with. · Invite someone · Not now |
-| Loading (sr) | Loading jobs… |
-| Error | Couldn't load the board. Check your connection and try again. · Try again |
+| Loading (sr) / error | Loading jobs… · Couldn't load the board. Check your connection and try again. · Try again |
 
-Toasts:
+Toasts
 
 | Event | Text |
 |---|---|
@@ -742,42 +772,35 @@ Toasts:
 | Handed back | Handed back to the board. |
 | Started | Marked as in progress. |
 | Done | {title}: done. That's one less thing. |
-| Not done yet | Moved back to in progress. |
 | Checked | {title} is checked off. |
 | Reopened | Reopened. The note is on the job. |
 | Needs a pro | Marked as Needs a pro. |
-| Handle it ourselves | Back on the board. |
+| Handled | On your list: {title}. |
 | Removed | Removed from the board. |
 
 ### 12.5 Add and edit a job (B2, B3)
 
 | Element | Text |
 |---|---|
-| Sheet title | Add a job · Edit job (edit) |
-| Buttons | Cancel · Save · (busy) Saving… |
-| Title label / placeholder | What needs doing? · e.g. Fix the dripping faucet |
-| Title error | Add a name for this job. |
-| Photo row label | Photo (optional) |
-| Photo buttons | Take photo · Choose photo |
-| After picking | Replace · Remove · (sr) Photo ready |
-| Preparing | Preparing photo… |
-| Can't prepare | That photo couldn't be prepared. Try a different one. |
-| Assign label | Who's on it? |
-| Assign options | Open to anyone · Me · {Name} |
-| More details | More details |
-| Room label / placeholder | Room · Pick a room |
-| Category label / placeholder | Category · Pick a category |
-| Due label | Due date (optional) · Clear |
-| Repeat label | Repeat |
-| Repeat options | Doesn't repeat · Every week · Every 2 weeks · Every month · Every 3 months · Every 6 months · Every year |
-| Repeat needs a date | Pick a due date so we know when to repeat it. |
+| Titles / buttons | Add a job · Edit job · Cancel · Save · Saving… |
+| Title label / placeholder / error | What needs doing? · e.g. Fix the dripping faucet · Add a name for this job. |
+| Photo | Photo (optional) · Take photo · Choose photo · Replace · Remove · Preparing photo… |
+| Photo can't prepare | That photo couldn't be prepared. Try a different one. |
+| Assign | Who's on it? · Open to anyone · Me · {Name} · It will show on {Name}'s list. |
+| Disclosure | More details |
+| Room | Room · e.g. Kitchen |
+| Category | Category · groups: Safety first · Can spread damage · Everyday · labels in 7.3 |
+| Severity | How serious is it? · Minor · Normal · Serious |
+| Due | Due date (optional) · Clear |
+| Repeat | Repeat · options in 7.4 · Pick a due date so we know when to repeat it. |
+| Month drift note | Short months move this earlier. A job due on the 31st lands on the 28th after February and stays there. |
+| Notes | Notes (optional) |
 | Safety note | If this is an emergency, call 911 or your gas or electric company first. The job can wait on the board. |
-| Discard action sheet | Discard this job? · Discard job · Keep editing |
-| Couldn't save | Couldn't save. Check your connection and try again. |
+| Discard | Discard this job? · Discard job · Keep editing |
 | Camera blocked | Hearthlist can't use the camera. Choose a photo from your library instead, or allow the camera for this site in your phone's settings. |
-| Photo upload failed (add) | Job saved. The photo didn't upload. Try again, or add it later from the job. |
+| Photo upload failed | Job saved. The photo didn't upload. Try again, or add it later from the job. |
 
-The camera copy is used when the browser tells us the camera is blocked (Permissions API `camera: denied`, or `NotAllowedError` if a custom capture is built). A plain `<input capture>` handles the system's own prompt and fallback, so no message is needed there. The exact settings path on an installed iPhone web app is **not verified** (Q7, Quinn's real-device list); the copy therefore says "your phone's settings" and names no menu.
+The camera copy shows when the browser reports the camera as blocked (Permissions API `camera: denied`, or `NotAllowedError` if a custom capture is built). A plain `<input capture>` falls back by itself. The exact path in an installed iPhone web app is **not verified** (Q8, Quinn's real-device list), so the copy names no menu.
 
 ### 12.6 Job detail (B4)
 
@@ -785,233 +808,234 @@ The camera copy is used when the browser tells us the camera is blocked (Permiss
 |---|---|
 | Nav | Jobs · More |
 | Assignment line | Nobody has this yet. · {Name} has this. · You have this. |
-| Actions | Claim · Assign to… · Mark done · I'm on it · Hand back · Looks good · Reopen · Not done yet · Handle it ourselves |
-| More menu items | Edit job · Needs a pro · Remove from board · Cancel (sheet cancel) |
-| Details labels | Room · Category · Due · Repeats · Added by |
-| Repeat line | {Every 3 months}. The next one is added when this one is finished. · Next: {Dec 19} |
+| Buttons | Claim · I'll handle it · Assign to… · Mark done · I'm on it · Hand back · Looks good · Reopen |
+| Done, others | {Name} can check this off. |
+| More | Edit job · Needs a pro · Remove from board · Cancel |
+| Details labels | Room · Category · Severity · Due · Repeats · Added by · Notes |
+| Repeat line | {Every 3 months}. The next one is added when this one is marked done. · Next: {Dec 19} |
 | Reopened note | Reopened by {Name}: "{reason}" |
-| Photos headings | Before · After |
-| Photo empty (before) | No before photo yet. · Add a before photo |
-| Photo empty (after) | The after photo appears when the job is done. |
-| Photo error / offline | Couldn't load this photo. · Photos need a connection. |
-| Photo alt | Before photo for: {title}, added by {Name}, {Dec 1}. · After photo for: {title}, added by {Name}, {Dec 8}. |
-| History heading | History |
-| History lines | See 8.4 |
+| Photos | Before · After · No before photo yet. · Add a before photo · The after photo appears when the job is done. · Couldn't load this photo. · Photos need a connection. |
+| Alt text | Before photo for: {title}, added by {Name}, {Dec 1}. · After photo for: {title}, by {Name}, {Dec 8}. |
+| History | History · lines in 8.5 |
 | Removed page | This job was removed. · Back to jobs |
 | Error | Couldn't load this job. Check your connection and try again. · Try again |
 
-### 12.7 Mark done, Reopen, Assign, Remove (B5 to B9)
+### 12.7 Mark done, Reopen, Assign, Remove
 
 | Element | Text |
 |---|---|
-| B5 title / buttons | Mark done · Cancel · Mark done · (busy) Uploading photo… |
-| B5 photo label | After photo (required) |
-| B5 why | A photo lets everyone see it's done, so nobody has to ask. |
-| B5 note label | Note (optional) |
-| B5 photo missing | Add an after photo to finish this job. |
-| B5 upload failed | The photo didn't upload, so the job isn't marked done yet. Check your connection and try again. · Try again |
-| B5 first-time tip | Tip: a clear photo of the finished job is all anyone needs. |
-| B6 title / buttons | Reopen this job · Cancel · Reopen |
-| B6 label | What still needs doing? |
-| B6 chips | Not finished yet · Needs another look · It came back |
-| B6 helper | A short note is plenty. It shows on the job. |
-| B6 error | Add a short note so the next person knows what's left. |
-| B7 title | Assign this job |
-| B7 rows | Me · {Name} · Nobody (open to anyone) |
-| B8 | Section 10 |
-| B9 title / body / buttons | Remove this job? · It leaves the board for everyone. · Remove job · Keep job |
+| B5 | Mark done · Cancel · Mark done · Uploading photo… · After photo (required) · A photo lets everyone see it's done, so nobody has to ask. · Note (optional) |
+| B5 errors | Add an after photo to finish this job. · The photo didn't upload, so the job isn't marked done yet. Check your connection and try again. · Try again |
+| B5 tip | Tip: a clear photo of the finished job is all anyone needs. |
+| B6 | Reopen this job · Cancel · Reopen · What still needs doing? · Not finished yet · Needs another look · It came back · A short note is plenty. It shows on the job. · Add a short note so the next person knows what's left. |
+| B7 | Assign this job · Me · {Name} · Nobody (open to anyone) |
+| B9 | Remove this job? · It leaves the board for everyone. · It also stops the repeats. · Remove job · Keep job |
 
-### 12.8 Needs a pro (B8), see section 13 for the screen
+### 12.8 Needs a pro (B8)
 
 | Element | Text |
 |---|---|
 | Sheet title | Needs a pro |
-| Body line 1 | Pro Match isn't available yet. |
-| Body line 2 | It's the part of Hearthlist that will help you find a local pro. For now, Hearthlist can't find or book one for you. |
-| Body line 3 | You can keep this job on the board, marked Needs a pro, so it isn't forgotten. |
-| Primary button | Keep on the board |
-| Toolbar | Close |
-| Card on the detail screen (title) | Waiting for a pro |
-| Card body | Pro Match isn't available yet. This job stays on the board until someone takes it back or marks it done. |
-| Card buttons | Handle it ourselves · Mark done |
+| Body | Pro Match isn't available yet. · It's the part of Hearthlist that will help you find a local pro. For now, Hearthlist can't find or book one for you. · You can keep this job on the board, marked Needs a pro, so it isn't forgotten. |
+| Button / toolbar | Keep on the board · Close |
+| Card on the detail screen | Waiting for a pro · Pro Match isn't available yet. This job stays on the board until someone takes it on or marks it done. |
 
 ### 12.9 Household (G1 to G3) and sharing
 
 | Element | Text |
 |---|---|
-| Large title | Household |
-| Section headings | Members · Invites waiting · Finished in the last 30 days |
+| Title / headings | Household · Members · Invite waiting · Finished in the last 30 days |
 | Own row | {Name} (you) |
 | Empty alone | It's just you for now. Invite someone you live with and the list is shared. |
-| Primary button | Invite someone |
-| Pending row | Made {Dec 9} · expires {Dec 16} · Cancel invite |
-| Fair share rows | {Name}  {n} jobs · {Name}  1 job |
-| Fair share note | Counts jobs marked done. Jobs come in all sizes, so this isn't a score. |
-| Fair share empty | Nothing finished in the last 30 days yet. Finished jobs show up here. |
-| Leave row | Leave household |
-| Leave alert (others) | Leave this household? · You'll lose access to its jobs and photos. Jobs assigned to you go back to the board. To come back, you'll need a new invite. · Leave household · Stay |
-| Leave alert (alone) | Delete this household? · You're the only member. Leaving deletes this household, its jobs and its photos for good. · Delete household · Cancel |
-| After leaving | You left the household. · Household deleted. |
-| Invite sheet title | Invite someone |
-| Making | Making your invite… |
-| Invite body | Send this link, or share the code. It works for 7 days and for one person. |
-| Link / code labels | Link · Code |
-| Buttons | Copy link · Copy code · Share… |
-| Copied (status) | Link copied. · Code copied. |
-| Copy failed | Couldn't copy. Press and hold the link to copy it. |
-| Share text | Join our household on Hearthlist. Open the link, or use this code: {code} |
-| Share title | Join on Hearthlist |
-| Show-once note | For safety, the code is only shown now. Need it again? Make a new invite. |
-| Safety note | Anyone with this link or code can join. Send it only to the person you mean. |
-| No email note | Hearthlist doesn't send email for you. Share it any way you like: text, chat or in person. |
-| Invite cancelled | Invite cancelled. |
-| Too many invites | You have a few invites waiting. Cancel one to make another. |
-| Couldn't make invite | Couldn't make an invite. Check your connection and try again. |
-| Couldn't leave | Couldn't leave the household. Check your connection and try again. |
-| Error (page) | Couldn't load your household. Check your connection and try again. · Try again |
+| Button | Invite someone |
+| Waiting row | Made {Dec 9} · expires {Dec 16} · Make a new invite · Cancel invite |
+| Fair share | {Name}  {n} jobs · {Name}  1 job · Counts jobs marked done. Jobs come in all sizes, so this isn't a score. · Nothing finished in the last 30 days yet. Finished jobs show up here. |
+| Leave | Leave household · three alerts in 9.5 · You left the household. · Household deleted. |
+| Invite sheet | Invite someone · Making your invite… · Send this link, or share the code. It works for 7 days and for one person. · Link · Code · Copy link · Copy code · Share… |
+| Statuses | Link copied. · Code copied. · Couldn't copy. Press and hold the link to copy it. |
+| Notes | Making a new invite stops the old one working. · For safety, the code is only shown now. Need it again? Make a new invite. · Anyone with this link or code can join. Send it only to the person you mean. · Hearthlist doesn't send email for you. Share it any way you like: text, chat or in person. |
+| Share | Title: Join on Hearthlist · Text: Join our household on Hearthlist. Open the link, or use this code: {code} |
+| After cancel | Invite cancelled. |
+| Errors | Couldn't make an invite. Check your connection and try again. · Couldn't leave the household. Check your connection and try again. · Couldn't load your household. Check your connection and try again. |
+| `limit_reached` (invites) | You've made a lot of invites today. Try again tomorrow. |
+| `household_full` | This household is full, so it can't take anyone else yet. |
 
-The share text must not include the household's name, an address or the inviter's email.
+The share text carries no household name, address or email.
 
 ### 12.10 Account additions (A1)
 
+Name · {Name} · Edit · Your name · What should we call you? · Cancel · Save · Add the name we should show to the others.
+
+### 12.11 Server error codes (ADR §2, §5): one meaning each, no blame
+
+The client maps each code to words; the raw code is never shown. Always paired with the screen's **Try again** or a next step.
+
+| Code | Where | Text |
+|---|---|---|
+| `not_found` | A job | This job was removed. (the page, with **Back to jobs**) |
+| `not_found` | Anything else (the ADR also uses it for "not your household") | We can't find that. It may have been removed. |
+| `not_allowed` | An action on a job | You can't do that on this job. {Name} added it, so {Name} can. (Without the name: You can't do that on this job.) |
+| `not_allowed` | Leave (last member, jobs left) | The "can't be closed yet" alert (9.5) |
+| `bad_state` | Any job action | This job changed while you were looking. Here's the latest. |
+| `bad_input` | A form (usually caught first on the device) | Something didn't look right. Check what you entered and try again. |
+| `photo_missing` | Mark done, add photo | The photo didn't arrive. Add it again, then try once more. |
+| `limit_reached` | Adding a job | This household has the most open jobs it can hold. Finish or remove some, then add more. |
+| `limit_reached` | Adding a photo | This job has the most photos it can hold. |
+| `limit_reached` | Invites | You've made a lot of invites today. Try again tomorrow. |
+| `invalid_code`, `too_many_attempts`, `already_in_household`, `household_full` | Join | 12.3 and 12.2 |
+| Unknown or network | Anywhere | Couldn't save. Check your connection and try again. (or "Couldn't load this.") |
+
+### 12.12 "Being updated" (U1)
+
+Shown when the API says a function or table is missing (PostgREST `PGRST202` or Postgres `42P01`, ADR §9): the owner has not run the migrations yet, or is part way through. It is a card in place of the screen's content, with the tab bar still showing and no technical words.
+
 | Element | Text |
 |---|---|
-| Row | Name · {Name} · Edit |
-| Sheet title / field / buttons | Your name · What should we call you? · Cancel · Save |
-| Error | Add the name we should show to the others. |
+| Title | Hearthlist is being updated |
+| Body | This part is being updated. Nothing you did caused it. Try again in a little while. |
+| Button | Try again |
+| Details (closed disclosure) | The shared job list isn't ready yet. (no codes, no names of functions or tables) |
+
+`role="alert"` on the title once. In a sheet, the card replaces the form's content and keeps the draft. It does not show on first run's checking step as an error: F1 shows U1 instead of the two choices.
 
 ## 13. "Needs a pro": an honest placeholder
 
-Pro Match, quotes and pros are not built in v2 (brief, out of scope). The only thing this status does is keep a job visible and labelled.
+Pro Match, quotes and pros are not built in v2. This status only keeps a job visible and labelled.
 
 | # | Screen | User action | System response |
 |---|---|---|---|
-| 1 | B4 | Opens **More**, taps **Needs a pro** (Open, In progress or Reopened jobs; anyone) | B8 sheet opens: title, three lines of text (12.8), **Keep on the board**, **Close** in the toolbar. One primary button, as HIG Privacy asks of pre-prompt screens |
-| 2 | B8 | Taps **Keep on the board** | Status becomes Needs a pro. Sheet closes, toast "Marked as Needs a pro.", the card shows the status chip and **Waiting for a pro** card on B4 |
-| 3 | B8 | Taps **Close** | Nothing changes |
-| 4 | B4 (Needs a pro) | **Handle it ourselves** | Status goes back to Open, assignee kept. Toast "Back on the board." |
-| 5 | B4 (Needs a pro) | **Mark done** | B5 as usual (after photo required) |
+| 1 | B4 | **More**, **Needs a pro** (on any active job except one already marked; any member) | B8 opens: title, three lines (12.8), **Keep on the board**, **Close** in the toolbar. One primary button, per HIG Privacy for pre-prompt screens |
+| 2 | B8 | **Keep on the board** | Status becomes Needs a pro. Sheet closes, toast "Marked as Needs a pro.", chip and "Waiting for a pro" card on B4 |
+| 3 | B8 | **Close** | Nothing changes |
+| 4 | B4 | **I'll handle it** (any member, if nobody has it), or **Assign to…** (creator or assignee; Nobody puts it back to Open) | The job is Open or assigned again |
+| 5 | B4 | **Mark done** | B5 as usual |
 
-What this screen does not do: no list of pros, no "get quotes", no Places data, no price range, no phone number, no "vetted", no date or "soon". The sentence "will help you find a local pro" is the only forward-looking line, and the brief permits it ("Pro Match is coming"). If the owner prefers none, delete line 2's second sentence. If Theo's status machine has no `needs_pro` in v2, remove **Needs a pro** from More entirely; the spec doesn't ship a button that does nothing.
+What it doesn't do: no list of pros, no quotes, no Places data, no price, no phone number, no "vetted", no date or "soon". The one forward-looking sentence ("will help you find a local pro") is allowed by the brief ("Pro Match is coming"); the owner can delete it if they prefer silence.
 
 ## 14. Accessibility notes (WCAG 2.2 AA)
 
-**Focus order per screen**
+**Focus order**
+- B1: skip link, h1, banner, filter group (one tab stop, arrows inside), Refresh, cards in order (title link, then its quick button), tab bar; **Add job** follows the filters in the DOM (a labelled region "Add a job"), so a keyboard user reaches it early. Same order in every state.
+- B4: skip link, back link, h1, status and assignment, primary action, other buttons, More, details, photo buttons, History, tab bar.
+- G1: skip link, h1, members, **Invite someone**, waiting invite (**Cancel invite**), fair share, **Leave household**, tab bar.
 
-- B1: skip link, h1, banner (if any), filter group (one tab stop, arrows inside), Refresh, cards in order (title link, then its quick button), **Add job**, tab bar. The cards come before the Add button in reading order so a screen reader user meets the list first; the Add button is reachable by keyboard from the start through a landmark: put it in a `role="region"` labelled "Add a job" placed after the filters in the DOM. (Sable and Juno: either DOM order works; pick one and keep it the same on every Jobs state.)
-- B4: skip link, back link, h1, status and assignment line, primary action, secondary actions, More, details, photo buttons, History, tab bar.
-- G1: skip link, h1, member list, **Invite someone**, pending invites (each with **Cancel invite**), fair-share list, **Leave household**, tab bar.
+**Sheets and alerts**: `<dialog>` or equivalent, focus moves in (title field for B2, sheet title for others), is trapped, Escape means Cancel or Close, focus returns to the opener. Alerts focus the safe choice. One sheet at a time; the page behind is inert.
 
-**Sheets and alerts**: `<dialog>` (or equivalent) with focus moving in (the title field for B2, the sheet title for others), focus trapped, Escape means Cancel or Close, and focus returns to the control that opened it. Alerts focus the safe choice (Keep job, Stay, Cancel). Only one sheet at a time. The page behind is inert.
-
-**After each action, where focus goes**
-
-| Action | Focus afterwards |
+| After this action | Focus goes to |
 |---|---|
-| Add job saved | The **Add job** button, with the toast announced |
-| Claim on a card | The card's title link (the Claim button is gone) |
+| Add job saved | **Add job** (toast announced) |
+| Claim on a card | The card's title link |
 | Mark done from a card | The next card's quick action, or the "All caught up" heading |
-| Any action on B4 | The status chip (`tabindex="-1"`) so the new state is read |
+| Any action on B4 | The status chip (`tabindex="-1"`) |
 | Filter change | Stays on the chip |
-| Invite cancelled | The **Invite someone** button |
+| Invite cancelled | **Invite someone** |
 | Leave | The h1 of F1 |
 
-**Announcements**: toasts are `role="status"` (polite), stay 6 s, pause on hover or focus (WCAG 2.2.1). Offline and online use the shared banner (polite). Errors in a form use `role="alert"` once, for the first error, and each field's message is linked with `aria-describedby`. Upload progress is a polite status ("Uploading photo…"), not a repeating percentage. "Showing 3 jobs." is polite.
+**Announcements**: toasts are `role="status"`, 6 s, pause on hover or focus (WCAG 2.2.1). Offline and online use the shared polite banner. Form errors: `role="alert"` once for the first, each linked by `aria-describedby`. Uploads: a polite "Uploading photo…", not a repeating percentage. A dimmed (`aria-disabled`) button announces the offline line when activated.
 
-**Non-drag alternatives (WCAG 2.5.7)**: there are no drag or swipe actions in v2. Sheets close with **Cancel** or **Close** as well as a swipe. Any future swipe on a card only repeats a visible button.
+**Non-drag**: no drag or swipe in v2; sheets close with **Cancel** or **Close** as well as a swipe.
 
-**Targets and text**: all controls 44 by 44 px minimum, chips included; layouts reflow at 320 px and 200 % text; card titles wrap to two lines (three at large text) with no horizontal scroll; the filter chips wrap; the tab bar and the **Add job** button never cover a focused control (`scroll-padding-bottom`, WCAG 2.4.11).
+**Targets and text**: 44 by 44 px minimum for everything including chips; reflow at 320 px and 200 % text; the Add job button and tab bar never cover a focused control.
 
-**Status without colour**: every chip has an icon and text (Urgent, Soon, Overdue, each status). The destructive Leave and Remove actions use an icon and wording as well as the error colour.
+**Status without colour**: chips, overdue, and the destructive Leave and Remove actions all have an icon and words.
 
-**Dates**: use a `<time datetime>` for each date, written in the person's locale. Tabular numerals.
+**Dates**: `<time datetime>` in the locale, tabular numerals; "today" uses the household's time zone.
 
-**Photos**: alt text from context (8.3). Decorative initials circles are `aria-hidden`. The photo viewer is a labelled dialog.
+**Photos**: context alt text (8.3); initials circles are `aria-hidden`; the viewer is a labelled dialog.
 
-**Reduced motion**: row insertion and sheet movement become a short cross-fade; the check-off flourish is off.
+**Reduced motion**: row insertion and sheets use a short cross-fade; the check-off flourish is off.
 
-**Titles**: `document.title` "{Screen} – Hearthlist": "Jobs", "{job title}", "Household", "Account", "Set up", "Join a household". Focus moves to the h1 on every screen change.
+**Titles**: "{Screen} – Hearthlist"; focus moves to the h1 on every screen change.
 
 ## 15. Fairness, privacy, integrity
 
-**Fairness (my standing duty)**
-- Same screens and the same rights for every member. No "owner", "admin" or "head of household" word, no role badge, no permission that only the person who started the household has. The only asymmetry is the one that protects fairness: you can't check your own work.
-- Assignment is never silent: History says who assigned what. **Hand back** needs no reason and no explanation.
+**Fairness**
+- The same screens for every member. No "owner", "admin" or role badge anywhere (the first member's `owner` role in the ADR never shows).
+- The one asymmetry is the ADR's: only the person who added a job checks, reopens or removes it, and only the assignee (or creator) reassigns it. Copy says "can check this off", never "waiting for approval". I have raised Q1 because in a couple this favours whoever adds more jobs.
+- Nothing can be handed to someone with a reason demanded: **Hand back** needs none. A job given to someone shows on their **Mine** with "Added by {Name}".
 - Reopen asks "what still needs doing?", not "what went wrong".
-- Fair share shows counts in a fixed order, with no ranking, and says plainly it isn't a score.
-- Empty-state and invite copy say "someone you live with", not "your partner", so households of any shape feel included.
+- Fair share shows counts in a fixed order, unranked, and says it isn't a score.
+- Invite and empty-state copy says "someone you live with".
 
-**Privacy** (`privacy` skill)
-- Photos stay in the private bucket and show through signed URLs; the picked photo is re-encoded in the browser to WebP with EXIF dropped before upload; nothing about a photo goes in a URL, a toast or a log.
-- Invite codes are secrets: not in `next`, not in logs, removed from the address bar, shown once, `no-referrer` on the join page `[Vera]`.
-- The invite share text has no household name, address or email.
-- No notification, email or SMS exists in v2. The copy never says anyone "will be told".
-- No analytics events are specified here. If PostHog is added later, IDs and event names only, never job titles or notes.
+**Privacy** (`privacy` skill, ADR §5, §6)
+- Photos are private; the member's own session downloads them and shows a local object URL; no photo address appears in a page; they are re-encoded in the browser (EXIF dropped).
+- The invite code travels in a URL fragment, is removed from the address bar, is kept only in `sessionStorage`, is shown once, and isn't put in `next` or logs.
+- The share text has no household name, address or email.
+- No notification, email or SMS exists; copy never says anyone "will be told".
+- No analytics events are specified here. If added, IDs and event names only, never titles or notes.
 
 **Content integrity**
-- No counts of users, no testimonials, no "trusted by". The only numbers on screen are the household's own (jobs, dates, fair share), and they are real.
-- "Ideas to start" chips are examples, labelled as ideas, not data.
-- No "vetted", "verified pro", "book", "quote", "reminder" or "notification" promise anywhere. Pro Match is called "isn't available yet".
-- "Photos are only visible to people in your household" appears only after Vera confirms the storage policy.
+- No user counts, testimonials or "trusted by". The numbers on screen are the household's own.
+- "Ideas to start" chips are labelled as ideas.
+- No "vetted", "verified pro", "book", "quote", "reminder" or "notification" promise. Pro Match is called "isn't available yet".
+- The photo-privacy line waits for Vera.
 
-## 16. What I need from Theo (ADR 0005), and the default I used
+## 16. How this follows ADR 0005, and what I still need from Theo
 
-| Id | Question | Default in this spec |
-|---|---|---|
-| T1 | Status names and allowed transitions | Open, In progress, Done, Checked (final), Reopened, Needs a pro, Removed (final). Mark done allowed from Open and In progress. Done to In progress allowed ("Not done yet"). Needs a pro to Open allowed. If `assigned` and `claimed` stay as statuses, the UI shows both as "Open" plus the assignee |
-| T2 | Who may assign, claim, take over, edit, remove, check and reopen | Anyone in the household for all of them, except the person who marked it done can't check or reopen it unless alone |
-| T3 | Where the display name lives (`profiles` or `household_members`) and whether Google prefill is allowed | One name per person, asked once, editable on Account. Needs to be readable by household members only |
-| T4 | Invite: code format and length, link shape, one or many waiting invites, cancel, show-once (hashed), the redeem RPC's errors (expired, used, not found, rate limit), and whether a preview of the household name is available before joining | Link `/app/join/?code=…`; code of about 8 characters in groups; many waiting invites with a small cap; cancel allowed; the name returned on success only |
-| T5 | Repeat rule storage, and when the next job is created (on Done or on Checked) | Interval choices in 7.2; next job created when this one is finished. Copy says "finished" so it holds either way |
-| T6 | Room and category enums; severity | Lists in 7.2 and 7.3; no severity input in v2 |
-| T7 | History source (an events table) and the wording for former members | Lines in 8.4 |
-| T8 | Fair-share query: counted statuses, "completed by" and "done at" fields, rolling 30 days, time zone | As 9.4 |
-| T9 | Leave: what happens to assigned jobs, the last member, and rejoining; the "one household per person" error | As the 9.5 copy: assigned jobs go back to unassigned; last member deletes the household |
-| T10 | Limits: title, note and reason lengths, member cap, waiting-invite cap, photo size | Not shown in UI except where an error says so |
-| T11 | Where the band is computed, and the due date type (date only vs timestamp, household time zone) | The UI gets the band word and a date; the number never reaches the browser if avoidable |
-| T12 | Live updates (Realtime) or refetch only | Refetch, as 6.6 |
-| T13 | Conflict and duplicate handling: stale status error shape, idempotency key on create and invite | A distinct "job changed" error the UI can show; a repeated create doesn't add two jobs |
+| ADR | In this spec |
+|---|---|
+| §1 data model, limits, 8 members, 500 active jobs, 10 photos | Field limits in 7.2; `limit_reached` and `household_full` copy |
+| §1 categories | 7.3 labels for every key |
+| §1 repeat rule, monthly drift | 7.4, with a note under Repeat |
+| §2 transitions and who | 8.2 (stricter than my first draft: only the assignee finishes an assigned job; only the creator checks, reopens, removes; no "Not done yet") |
+| §2 creator's own completion goes straight to Checked | 8.2 |
+| §2 error vocabulary | 12.11 |
+| §3 band, floors, fair share | 6.2, 7.5, 9.4. I agree with both floors |
+| §4 repeat on done | 7.4, 8.5 |
+| §5 invite code, fragment link, one live invite, no preview, auto-removal of an empty household, leave rules | 5.3, 9.3, 9.5, 12.3 |
+| §6 photos | 7.2, 8.3, 8.4 |
+| §7 offline | 11 |
+| §9 "being updated" | U1, 12.12 |
+
+Asks for Theo (none blocks Juno):
+1. **Q1, who checks.** Creator-only check and reopen. Would "any member except the person who did it" be acceptable? It also fixes a travelling creator, and the ADR already lets any member act if the creator left. Repeats and fair share don't wait for checking either way (§3, §4).
+2. **Q5, history.** With no event log, History shows only five facts. If assignment history matters for fairness, an `events` table would restore it; I can live without it in v2.
+3. **Q6, repeat units.** Confirm `month` with `repeat_every` 3, 6 and 12 is allowed.
+4. **Q4, Checked.** Final in v2, so a mis-tap on **Looks good** can't be fixed. Fine for now; say if you'd allow Reopen from Checked.
+5. `get my household` needs: member count and whether the household has any job (for the leave alert), the household name, and whether she may check each Done job (or the creator's id).
 
 ## 17. Open questions
 
 | # | Question | Who |
 |---|---|---|
-| Q1 | Keep **Add** as a button when the five-tab bar arrives, instead of a tab? Recommended yes (HIG) | Owner, later |
-| Q2 | Where does Household live in the final bar (tab, or inside Profile)? | Owner, later |
-| Q3 | Should anyone be able to remove a job, or only the person who added it? Default: anyone, with history | Theo, owner |
-| Q4 | Rename household in v2? Left out to keep scope small | Owner |
-| Q5 | One invite error message, or the three? (12.3) | Vera |
-| Q6 | Is Edit job in v2? Recommended yes | Maren, Juno |
-| Q7 | Camera blocked on an installed iPhone web app: the real recovery path | Quinn (real device), Juno |
-| Q8 | Is a Checked job reopenable? Default no | Theo |
+| Q1 | Creator-only check and reopen: acceptable fairness, or any member except the doer? | Theo, owner |
+| Q2 | Keep **Add** a button in the final five-tab bar? Recommended yes | Owner, later |
+| Q3 | Where does Household live in the final bar? | Owner, later |
+| Q4 | Is Checked reopenable? Default no | Theo |
+| Q5 | Do we want an event log so History can show claims and assignments? | Theo, owner |
+| Q6 | `month` with `repeat_every` above 1 | Theo |
+| Q7 | Rename household in v2? Left out | Owner |
+| Q8 | Camera blocked on an installed iPhone web app: the real recovery path | Quinn (real device), Juno |
+| Q9 | Is Edit job in v2? It costs one existing form and an existing RPC (`update_chore`); recommended yes | Maren, Juno |
 
 ## 18. What each agent gets from this
 
-**Sable (visual)**: draw every id in section 4 in light and dark, and with the states listed. Specifically: tab bar with three tabs; the labelled **Add job** pill above it; filter chips (radio semantics, wrap); the job card with band chip, status chip, assignee circle (and the "Nobody yet" dashed one), due text with overdue icon; section headings with counts; the empty-state card with idea chips; the four sheets (Add, Mark done, Reopen, Assign) with grabber and Cancel/Save; the two alert styles; the photo box, preview, skeleton and error; the invite sheet (large grouped code, Copy buttons, Share); the Household rows; the fair-share rows with **no** bars, ranking or colour difference between members; the install and invite cards; first-run choice cards. Status chips need icon plus text; Urgent and Soon must not rely on Honey, Coral or Terracotta alone (`app.md` §1).
+**Sable (visual)**: every id in section 4, light and dark, with the listed states. Specifically: three-tab bar; the labelled **Add job** pill; filter chips (radio semantics, wrap); the job card (band chip, status chip, initials circle and the dashed "Nobody yet" one, due text with overdue icon); headings with counts; the empty card with idea chips; the four sheets (Add, Mark done, Reopen, Assign) with grabber and Cancel/Save; the alert styles, including an information-only alert with **Got it**; **dimmed (`aria-disabled`) buttons** that still pass contrast for their text; photo box, preview, skeleton and error; the invite sheet (grouped code, Copy buttons, Share); the Household rows; fair-share rows with no bars, ranking or colour difference between members; the install and invite cards; first-run choice cards; the U1 card. Chips need icon plus text; Urgent and Soon can't rely on Honey, Coral or Terracotta alone (`app.md` §1).
 
-**Juno (build)**: routes in 3.3; the screens and states above; the copy in section 12 verbatim; the focus and announcement rules in 14; the offline mode in 11 (read-only, refuse changes); photos processed in the browser; one file input for Take photo (`capture`) and one for Choose photo (no `capture`); `navigator.share` only when present; no dead buttons. The old Home page's "What's here today" content is removed. UI words: "job", never "chore" (the table may be `chores`).
+**Juno (build)**: routes 3.3; the screens and states above; the copy in section 12 verbatim; the permission table 8.2 (the RPC refuses anything else, so the buttons are a courtesy, not the lock); focus and announcements in 14; offline per 11; the invite link in a fragment per 5.3; photos processed in the browser; two file inputs (`capture` and none); `navigator.share` only when present; no dead buttons; error codes mapped per 12.11; U1 on `PGRST202` and `42P01`. The table is `chores`; the UI says "job".
 
-**Quinn (test)**: section 19 lists scenarios; every id in section 4 and each of its states needs an axe pass and a keyboard pass, phone viewport and 200 % text. Two real-device checks: camera blocked on the installed iPhone app, and `navigator.share` on iPhone and Android.
+**Quinn (test)**: section 19; each id and state needs an axe pass and a keyboard pass at phone width and 200 % text. Real-device checks: camera blocked on the installed iPhone app, and `navigator.share` on iPhone and Android.
 
 ## 19. Scenarios for Quinn
 
-1. First run: sign in with no household; F1; Log out works; create with the default name; create with an empty name (error); Google sign-in prefilled name edited.
-2. Join: paste a full link; paste only a code; code with spaces and dashes; expired; used; cancelled; wrong; too many tries; already in a household; arriving signed out, log in, then join; email confirmation in another browser (code lost, link reused).
-3. Add: title only, under 10 seconds; with photo (camera and library); photo prepare failure; repeat without a due date; discard confirmation; offline save refused with the draft kept; double tap Save adds one job.
-4. Board: grouping and sort (Urgent, Soon, Everything else, due date, no date last); Ready to check group; each filter and its empty state; offline cache with "Last updated"; error and retry; two devices see each other's change after Refresh.
-5. Actions: every row of the 8.2 table, for each actor (assignee, other member, completer, alone); Mark done without a photo is refused; upload failure keeps the photo; "job changed meanwhile" when two people act at once; Reopen needs a reason; Not done yet; Checked has no actions; Remove confirm and Keep job.
-6. Needs a pro: Keep on the board; Close; Handle it ourselves; no wording promises pros, quotes or dates.
-7. Household: member list on both devices; Invite sheet: Copy link, Copy code, Share (where available), clipboard blocked, show-once, Cancel invite; Leave with others and as the last member; the other member's list updates; fair-share counts match what was done, 30-day cutoff, zero shown plainly, order is never by count.
-8. Accessibility: tab and arrow keys through filters; focus return from every sheet; reduced motion; 320 px and 200 % text; screen-reader names on cards and quick buttons; alt text on photos.
-9. Content: grep the shipped screens for "notified", "reminder", "vetted", "chore", "task", exclamation marks, "Oops".
+1. First run: sign in with no household; Log out works; create with the default name; empty name error; Google prefill edited; U1 when migrations are missing.
+2. Join: paste a full link; paste only a code; spaces, hyphens and lower case; O/0 and I/1 typos; wrong code; expired or used (same message); 5 failures then `too_many_attempts`; household full; already in a household with people (card); her own empty household replaced on joining; signed-out link then log in; confirmation in another browser (code lost, link reused); the fragment is gone from the address bar after reading.
+3. Add: title only under 10 seconds; with camera and library photos; prepare failure; repeat without a date; monthly note on the 31st; safety category shows the note; discard confirmation; offline: **Save** dimmed with the line and the draft kept; double tap adds one job; 500-job limit.
+4. Board: grouping and sort (Urgent, Soon, Everything else; due date; no date last; a new gas job shows Soon; gas plus Serious shows Urgent); Ready to check only for the person who can check; every filter and empty state; offline cache with "Last updated"; two devices after Refresh.
+5. Actions: every row of 8.2 for each actor (creator, assignee, other member); Mark done without a photo refused; upload failure keeps the photo; `bad_state` when two people tap Claim at once; `not_allowed` message with the creator's name; creator finishing their own job goes straight to Checked; Reopen needs a reason and the assignee keeps the job; Checked has no buttons; Remove confirm, Keep job, repeat stops.
+6. Repeats: marking a repeating job done creates the next with the right date, once; a long-lapsed series skips past dates.
+7. Needs a pro: Keep on the board; Close; I'll handle it; no wording promises pros, quotes or dates.
+8. Household: members on both devices; Copy link, Copy code, Share (where available), clipboard blocked, code shown once, new invite stops the old, Cancel invite; Leave with others; alone with no jobs (delete); alone with jobs (information alert); fair-share counts, 30-day cutoff, reopened job stops counting, order never by count.
+9. Accessibility: arrows through filters; focus return from every sheet; dimmed buttons reachable and announcing the line; reduced motion; 320 px and 200 % text; names on cards and quick buttons; photo alt text.
+10. Content: search shipped screens for "notified", "reminder", "vetted", "chore", "task", "Oops", exclamation marks, raw error codes.
 
 ## Handoff
-Status: done (design complete, depends on ADR 0005 where marked `[T#]`)
-Changed: `docs/design/flows/job-board.md` (new); `docs/design/flows/app-shell.md` (v2 update note, tabs, Home retired)
-Verified: read against the v2 brief, `01` §2.1 and §3.1, `app-shell.md`, `auth.md` §2 and §14, the product document's voice section and my HIG notes. Not built, so nothing was run. No Apple pages re-fetched.
-Needs: ui-designer-apple-liquid-glass → visuals for every screen id in section 4 (see section 18)
-Needs: mobile-pwa-expert → build per sections 3, 5 to 11, 14 and the copy deck in 12; read-only offline (section 11)
+Status: done (aligned with ADR 0005, which is still "proposed")
+Changed: `docs/design/flows/job-board.md` (new); `docs/design/flows/app-shell.md` (v2 update)
+Verified: read against the v2 brief, `01` §2.1 and §3.1, `app-shell.md`, `auth.md`, the product document's voice section, my HIG notes and ADR 0005 (all 162 lines). Not built, so nothing was run.
+Needs: ui-designer-apple-liquid-glass → visuals for every id in section 4 (see 18)
+Needs: mobile-pwa-expert → build per 3, 5 to 11, 14 and the copy in 12
 Needs: qa-engineer → scenarios in section 19 and the two real-device checks
-Needs: software-architect → answers to T1 to T13 in section 16 (esp. T1 statuses, T2 who may check, T4 invite details, T9 leave rules)
-Needs: security-expert → Q5 (one invite error message or three), `no-referrer` and no-logging of the invite code on `/app/join/`, and a go-ahead for the "only people in your household can see these photos" line
-Risks / open questions: Q1 to Q8 above. The knowledge file `knowledge/ux-designer-apple-hig/docs/01-hig-navigation-sheets-alerts.md` still says v1 is Home and Account only and example 1 says the after photo is optional with a toast Undo; both conflict with this brief (agent-builder to update).
+Needs: software-architect → the five asks in section 16 (Q1 above all)
+Needs: security-expert → the photo-privacy line in 8.3, and that the join page keeps the fragment out of everything
+Risks / open questions: Q1 to Q9 above. Knowledge file `knowledge/ux-designer-apple-hig/docs/01-hig-navigation-sheets-alerts.md` still says Home and Account only and lists Add as a tab; example 1 says the after photo is optional and offers a toast Undo. Both conflict with this brief and the ADR (agent-builder to update).

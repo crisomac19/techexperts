@@ -51,6 +51,11 @@ export function createPostgrest(db) {
     }
     return colTypes.get(table);
   }
+  const pks = new Map();
+  async function pkOf(table) { // outside any transaction: PGlite queues, so querying from inside session.tx() would deadlock
+    if (!pks.has(table)) pks.set(table, (await db.adminQuery(`select a.attname from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = ('public.' || quote_ident($1))::regclass and i.indisprimary order by a.attnum`, [table])).rows.map((r) => r.attname));
+    return pks.get(table);
+  }
   async function foreignKeys() {
     if (!fks) {
       const r = await db.adminQuery(`select c.conname as name, f.relname as "from", t.relname as "to",
@@ -64,7 +69,7 @@ export function createPostgrest(db) {
     return fks;
   }
   /** Call after migrations change or the database is reset. */
-  function invalidate() { colTypes.clear(); fks = null; }
+  function invalidate() { colTypes.clear(); pks.clear(); fks = null; }
 
   // ---------- parsing ----------
   function splitTop(s, sep = ",") { // split on `sep` outside (), "" and []
@@ -319,7 +324,8 @@ export function createPostgrest(db) {
         // `t` is the target alias so filters written for the select path work here too.
         sql = `update public.${q(table)} t set ${cols.map((c) => `${q(c)} = _r.${q(c)}`).join(", ")} from jsonb_populate_record(null::public.${q(table)}, ${p}) _r${where}`;
       }
-      if (!insertSqls) insertSqls = [{ sql: `${sql} returning *`, params }];
+      if (!insertSqls) insertSqls = [{ sql: `${sql} returning t.*`, params }];
+      const pkCols = rep ? await pkOf(table) : [];
       const result = await session.tx(async (run) => {
         const written = [];
         for (const st of insertSqls) written.push(...(await run(`with w as (${st.sql}) select * from w`, st.params)).rows);
@@ -329,9 +335,8 @@ export function createPostgrest(db) {
         if (!(items.length === 1 && items[0].kind === "star")) {
           const alias = "t";
           const ex = await rowExpr(table, alias, items);
-          const pks = await db.adminQuery(`select a.attname from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey) where i.indrelid = ('public.' || quote_ident($1))::regclass and i.indisprimary`, [table]);
-          if (pks.rows.length === 1) {
-            const k = pks.rows[0].attname;
+          if (pkCols.length === 1) {
+            const k = pkCols[0];
             const ids = written.map((w) => w[k]);
             const rr = ids.length ? (await run(`select ${ex} as j, t.${q(k)} as k from public.${q(table)} t where t.${q(k)} = any($1::${types.get(k)}[])`, [ids])).rows : [];
             const byId = new Map(rr.map((r) => [String(r.k), r.j]));

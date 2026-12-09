@@ -289,7 +289,7 @@ begin
     raise exception 'limit_reached' using errcode = 'P0001';
   end if;
   begin
-    insert into public.chores (id, household_id, title, notes, room, category, severity, status, due_on,
+    insert into public.chores (id, household_id, title, notes, room, category, severity, due_on,
                                repeat_unit, repeat_every, created_by, assignee_id)
     values (coalesce(p_id, gen_random_uuid()), p_household_id, p_title, nullif(btrim(p_notes), ''), nullif(btrim(p_room), ''),
             coalesce(p_category, 'other'), coalesce(p_severity, 'normal'), p_due_on,
@@ -316,7 +316,7 @@ declare
   c public.chores;
 begin
   c := private.chore_for_update(p_id);
-  if not (private.acts_as_creator(c) or c.assignee_id = v_uid) then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if not (private.acts_as_creator(c) or coalesce(c.assignee_id = v_uid, false)) then raise exception 'not_allowed' using errcode = '42501'; end if;
   if not private.chore_is_active(c.status) then raise exception 'bad_state' using errcode = 'P0001'; end if;
   p_title := private.clean_text(p_title, 120);
   begin
@@ -352,7 +352,7 @@ declare
   c public.chores;
 begin
   c := private.chore_for_update(p_id);
-  if not (private.acts_as_creator(c) or c.assignee_id = v_uid) then raise exception 'not_allowed' using errcode = '42501'; end if;
+  if not (private.acts_as_creator(c) or coalesce(c.assignee_id = v_uid, false)) then raise exception 'not_allowed' using errcode = '42501'; end if;
   if not private.chore_is_active(c.status) then raise exception 'bad_state' using errcode = 'P0001'; end if;
   if p_assignee_id is not null and not exists (
        select 1 from public.household_members m where m.household_id = c.household_id and m.user_id = p_assignee_id) then
@@ -513,7 +513,7 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 -- Function privileges
 -- ---------------------------------------------------------------------------------------------
-revoke all on function private.photo_path_parts(text) from public, anon, authenticated;
+revoke all on function private.photo_path_parts(text) from public, anon;
 revoke all on function private.photo_path_household(text) from public, anon;
 revoke all on function private.photo_path_chore(text) from public, anon;
 revoke all on function private.photo_path_ok(text, uuid, uuid) from public, anon, authenticated;
@@ -526,6 +526,7 @@ revoke all on function private.next_due_on(date, text, int, date) from public, a
 revoke all on function private.urgency_score(text, text, date, timestamptz, date) from public, anon;
 revoke all on function private.urgency_band(text, text, text, date, timestamptz, date) from public, anon;
 -- used inside policies and views, which run as the reader:
+grant execute on function private.photo_path_parts(text) to authenticated;
 grant execute on function private.photo_path_household(text) to authenticated;
 grant execute on function private.photo_path_chore(text) to authenticated;
 grant execute on function private.chore_is_active_in(uuid, uuid) to authenticated;
