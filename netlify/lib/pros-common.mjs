@@ -42,7 +42,7 @@ export function validateSavedInput(body) {
   return chore_id ? { chore_id } : null;
 }
 
-async function readBody(req) {
+export async function readBody(req) {
   let raw;
   try { raw = await req.text(); } catch { return null; }
   if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) return null;
@@ -53,7 +53,7 @@ async function readBody(req) {
 }
 
 // ---- RPC failure mapping. The _begin RPCs RETURN { ok: false, error } so their attempt row commits; a raised error is mapped too. ----
-function retrySeconds(v) {
+export function retrySeconds(v) {
   const n = Math.ceil(Number(v));
   return Number.isFinite(n) ? Math.min(86400, Math.max(1, n)) : 60;
 }
@@ -77,7 +77,7 @@ function fromRpcResult(data) {
   return null;
 }
 
-function fromRpcError(error) {
+export function fromRpcError(error) {
   const status = RAISED[String(error?.message ?? "")];
   if (status === 401) return { status, body: { error: "unauthorized" }, reason: "rpc_raised" };
   if (status === 403) return { status, body: { error: "forbidden" }, reason: "rpc_raised" };
