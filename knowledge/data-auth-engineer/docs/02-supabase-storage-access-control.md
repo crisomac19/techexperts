@@ -24,6 +24,7 @@ Sources (fetched 2026-12-07, from the supabase/supabase docs source):
 
 - One **private** bucket, `chore-photos`. Path: `household/{household_id}/chore/{chore_id}/{uuid}.webp`, so `(storage.foldername(name))[2]` is the household id.
 - Policies (select, insert, delete) check `bucket_id = 'chore-photos'` and `private.is_household_member(((storage.foldername(name))[2])::uuid)`. No `update` policy: photos are replaced by uploading a new object, so `upsert` stays off.
-- Pros read a photo only through a signed URL that a Netlify Function makes after checking the `jobs` link. Keep expiry short (300 seconds for in-app display).
+- **Household members view photos with `download()` and `URL.createObjectURL`, never signed URLs** (ADR 0005 §6, review JB-11). The session travels in a header, so no token sits in a URL, and the main-site CSP `img-src` is `'self' data: blob:` with no Supabase host.
+- Pro photo access is **held** (ADR 0002 §9 row c). If it is built: pros read a photo only through a signed URL that a Netlify Function makes after checking the `jobs` link. Keep expiry short (300 seconds for in-app display).
 - Because signed URLs can't be revoked one by one, deleting a photo means deleting the object, and a leak of many URLs means rotating the signing key.
 - Strip EXIF on the device before upload (privacy skill).

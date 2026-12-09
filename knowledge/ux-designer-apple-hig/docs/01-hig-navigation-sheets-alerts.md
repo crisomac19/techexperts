@@ -14,7 +14,7 @@ Sources (fetched 2026-12-07):
 - **Don't disable or hide tab buttons**, even when their content is unavailable. Explain the empty state inside the tab instead.
 - Include labels. Use a badge only for critical information.
 
-**Hearthlist v1 (D24):** the app ships **Home and Account only**, so the tab bar has two tabs and no overflow. Don't add Jobs or Pros tabs, or placeholders for them, until those features exist; Home says plainly what exists today (`docs/design/flows/app-shell.md`).
+**Hearthlist v2 (Phase 2a, ADR 0005; `docs/design/flows/job-board.md` §3):** three tabs, **Jobs · Household · Account**, no overflow. Home is retired; `/app/` is the Jobs screen. Add is **not a tab**: "Add job" is a labelled button above the tab bar that opens a sheet (tab bars are for navigation, not actions). Still no Pros tab or placeholder until Pros exists. (v1, D24, shipped Home and Account only: `docs/design/flows/app-shell.md`.)
 
 **Sheets**
 - Show only one sheet at a time from the main interface. **Keep sheet interactions brief and occasional**: a sheet is a temporary interruption for an important task, not a way to navigate content.
@@ -35,7 +35,7 @@ Sources (fetched 2026-12-07):
 
 ## What this means for Hearthlist
 
-- Tabs (updated 2026-12-07 to match `docs/design/flows/auth.md` §3): **Home · Jobs · Add · Pros · Profile**. Five tabs; none is ever hidden or disabled. The Pros tab stays visible before Pros launches, with an empty state ("Pros are coming to your area. We'll tell you when.").
-- "Mark done" is undoable: show a toast with **Undo** for 6 s and no alert. Deleting a whole household is permanent: show an alert with the title "Delete this household?", buttons **Delete Household** (destructive) and **Cancel**.
+- Tabs (v2, 2026-12-09, `docs/design/flows/job-board.md` §3): **Jobs · Household · Account**. None is ever hidden or disabled. A later five-tab bar is the owner's open question (Q2 in that spec); don't build it now.
+- **Mark done** opens a sheet that needs an **after photo** (optional note) and has **no Undo**: Done only moves forward, and another member can **Reopen** it. A toast says what happened; no alert. Checked and Removed are final. (Earlier text here said the photo was optional with a 6 s Undo toast: that was v1 thinking and is wrong for v2.) Deleting a whole household is permanent: show an alert with the title "Delete this household?", buttons **Delete Household** (destructive) and **Cancel**; v2 doesn't offer it yet ("Deleting a household comes later").
 - Add or edit job is a sheet with **Cancel** and **Save** (prominent), a grabber, and swipe to dismiss. If there are unsaved changes, ask with an action sheet: "Discard changes?"
 - Booking a pro is a pushed screen, not a sheet: it's multi-step and not brief.

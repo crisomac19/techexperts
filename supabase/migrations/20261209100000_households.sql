@@ -103,7 +103,8 @@ end
 $$;
 
 -- 10 characters from a 32-letter alphabet (no I, L, O, U) = 50 bits, shown as XXXXX-XXXXX.
--- Source: gen_random_uuid() (a strong RNG in core Postgres, so no pgcrypto is needed). Bytes 6 and 8 of a v4 uuid
+-- Bits come only from the random positions of the uuid (ADR 0005 section 11.2): whole bytes 6 and 8 are skipped, so
+-- neither the version nor the variant bits are ever used. Source: gen_random_uuid() (a strong RNG in core Postgres, so no pgcrypto is needed). Bytes 6 and 8 of a v4 uuid
 -- hold fixed bits and are skipped. 256 mod 32 = 0, so there is no modulo bias.
 create or replace function private.new_invite_code() returns text
 language plpgsql volatile set search_path = '' as $$
@@ -152,6 +153,11 @@ begin
     insert into public.chore_events (chore_id, household_id, actor_id, event)
     select m.id, m.household_id, (select auth.uid()), 'unassigned' from moved m;
   end if;
+  -- JB-1: codes are shared inside a household, so a person who leaves or is removed may know the live one. Revoke every
+  -- live invite of the household, or they could walk back in with it. The remaining members make a new one.
+  update public.household_invites
+     set revoked_at = now()
+   where household_id = p_household and used_at is null and revoked_at is null;
   delete from public.household_members where household_id = p_household and user_id = p_user;
 end
 $$;
@@ -234,6 +240,9 @@ declare
 begin
   if v_uid is null then raise exception 'not_authenticated' using errcode = '28000'; end if;
   if not private.is_member(p_household_id) then raise exception 'not_found' using errcode = 'P0002'; end if;
+  -- JB-5a: serialise with other invite creations and redeems on this household (one live invite, member cap).
+  -- Lock order everywhere: households (by id), then invites.
+  perform 1 from public.households h where h.id = p_household_id for update;
   if (select count(*) from public.household_members m where m.household_id = p_household_id) >= 8 then
     raise exception 'household_full' using errcode = 'P0001';
   end if;
@@ -299,6 +308,15 @@ begin
   if char_length(v_norm) = 10 then
     v_hash := private.invite_hash(v_norm);
     select i.household_id into v_hid from public.household_invites i
+     where i.code_hash = v_hash and i.used_at is null and i.revoked_at is null and i.expires_at > now();
+  end if;
+  if v_hid is not null then
+    -- JB-5b: lock the household being joined and the caller's own one, in id order, then re-check the invite under the
+    -- lock. A join racing the auto-delete of an empty household now waits and finds the household gone or no longer empty.
+    select m.household_id into v_mine from public.household_members m where m.user_id = v_uid;
+    perform 1 from public.households h where h.id in (v_hid, v_mine) order by h.id for update;
+    v_hid := null;
+    select i.household_id into v_hid from public.household_invites i
      where i.code_hash = v_hash and i.used_at is null and i.revoked_at is null and i.expires_at > now()
        for update;
   end if;
@@ -324,7 +342,7 @@ begin
   insert into public.household_members (household_id, user_id, role, display_name) values (v_hid, v_uid, 'member', v_name);
   update public.household_invites set used_by = v_uid, used_at = now()
    where code_hash = v_hash and used_at is null;
-  delete from private.invite_attempts where user_id = v_uid;
+  -- JB-4: the failure counter is NOT cleared on success; rows age out after a day.
   select h.name into v_hname from public.households h where h.id = v_hid;
   return jsonb_build_object('ok', true, 'household_id', v_hid, 'household_name', v_hname);
 end
@@ -342,9 +360,11 @@ declare
 begin
   if v_uid is null then raise exception 'not_authenticated' using errcode = '28000'; end if;
   perform pg_advisory_xact_lock(hashtextextended(v_uid::text, 0));
+  -- JB-9: check membership BEFORE locking, so a stranger cannot lock a household they merely know the id of.
+  if not private.is_member(p_household_id) then raise exception 'not_found' using errcode = 'P0002'; end if;
   perform 1 from public.households h where h.id = p_household_id for update;
   select m.role into v_role from public.household_members m where m.household_id = p_household_id and m.user_id = v_uid;
-  if v_role is null then raise exception 'not_found' using errcode = 'P0002'; end if;
+  if v_role is null then raise exception 'not_found' using errcode = 'P0002'; end if;  -- removed while we waited for the lock
   select count(*) into v_others from public.household_members m where m.household_id = p_household_id and m.user_id <> v_uid;
 
   if v_others = 0 then
@@ -366,8 +386,10 @@ begin
 end
 $$;
 
--- ADDITION to ADR 0005 (flagged for Theo and the owner; drop this function to remove it): the OWNER can remove another
--- member, so a partner who has moved out stops seeing the home's jobs and photos.
+-- ===== remove_member: AWAITING OWNER ACCEPTANCE (ADR 0005 section 11.1). Isolated: to drop it, delete this function, its
+-- two revoke/grant lines below and the word "remove_member" in the final notice; nothing else depends on it. =====
+-- The OWNER can remove another member, so a partner who has moved out stops seeing the home's jobs and photos.
+-- Their active jobs return to the board with one 'unassigned' event each, and every live invite is revoked (JB-1).
 create or replace function public.remove_member(p_household_id uuid, p_user_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := (select auth.uid());
@@ -411,6 +433,15 @@ grant execute on function public.revoke_invite(uuid) to authenticated;
 grant execute on function public.redeem_invite(text, text) to authenticated;
 grant execute on function public.leave_household(uuid) to authenticated;
 grant execute on function public.remove_member(uuid, uuid) to authenticated;
+
+-- Hardening (Quinn F-2): the signup trigger function is not callable by clients. Guarded: the profiles migrations may be absent.
+do $hard$
+begin
+  if to_regprocedure('private.handle_new_user()') is not null then
+    revoke execute on function private.handle_new_user() from public, anon, authenticated;
+  end if;
+end
+$hard$;
 
 do $done$
 begin

@@ -1,5 +1,7 @@
 # Visual spec: the installable app (auth screens and signed-in shell)
 
+> **v2 pointer:** for the job board (Jobs, Household and Account tabs, the labelled "Add job" button, sheets and job cards), `docs/design/visual/job-board.md` supersedes the "Home and Account" shell and the "no floating Add button in v1" line below. This v1 text is kept unchanged as history.
+
 Owner: Sable. Files: `site/app/css/tokens.css`, `site/app/css/app.css`, `site/app/css/google-g.svg`. Inputs: `docs/design/flows/auth.md` §3 to §5 and §12 (Wren), the design system in `docs/hearthlist-product-document.md` Part 3. Wren's `docs/design/flows/app-shell.md` was not written yet: the shell below follows the agreed default (Home and Account only, no tab for features that don't exist). Reconcile when it lands.
 
 Load order in every app page: `<link href="/app/css/tokens.css">` then `<link href="/app/css/app.css">`. Viewport meta needs `viewport-fit=cover`. No third-party fonts or scripts: Inter and DM Serif Display come from `/assets/fonts/` (same files as the landing page). Icons: inline Heroicons with `class="icon"` (`currentColor`, 20 px).

@@ -101,6 +101,8 @@ create table if not exists public.chore_events (
   constraint chore_events_chore_fk foreign key (chore_id, household_id)
     references public.chores (id, household_id) on delete cascade
 );
+-- Hosted Supabase grants ALL on new sequences to anon and authenticated; the identity sequence must not be usable by clients.
+revoke all on sequence public.chore_events_id_seq from public, anon, authenticated;
 create index if not exists chore_events_chore_idx on public.chore_events (chore_id, created_at);
 create index if not exists chore_events_household_idx on public.chore_events (household_id);
 
@@ -149,12 +151,9 @@ begin
                         where o.bucket_id = 'chore-photos' and o.name = p_path and o.owner_id = p_uid::text)
       $b$ $f$;
   else
-    raise notice 'storage.objects.owner_id NOT found: photo_object_ok() checks that the object exists but not who uploaded it. Tell the developer.';
-    v_sql := $f$
-      create or replace function private.photo_object_ok(p_path text, p_uid uuid) returns boolean
-      language sql stable security definer set search_path = '' as $b$
-        select exists (select 1 from storage.objects o where o.bucket_id = 'chore-photos' and o.name = p_path)
-      $b$ $f$;
+    -- JB-6: fail closed. Without owner_id we cannot tell who uploaded an object, and a weaker function would let a member
+    -- attach another member's upload as their own. Stop here; the owner checks the Storage schema (API note section 1).
+    raise exception 'storage.objects.owner_id not found: cannot check who uploaded a photo. Stop and tell the developer; nothing was applied.';
   end if;
   execute v_sql;
 end
@@ -437,6 +436,7 @@ declare
   v_note text := nullif(btrim(coalesce(p_note, '')), '');
   v_self boolean;
   v_today date;
+  v_next uuid;
 begin
   c := private.chore_for_update(p_id);
   if c.assignee_id is not null and c.assignee_id <> v_uid then raise exception 'not_allowed' using errcode = '42501'; end if;
@@ -474,7 +474,10 @@ begin
             case when c.assignee_id is null then 'open'::public.chore_status else 'assigned'::public.chore_status end,
             private.next_due_on(c.due_on, c.repeat_unit, c.repeat_every, v_today),
             c.repeat_unit, c.repeat_every, c.id, c.created_by, c.assignee_id)
-    on conflict (repeat_of) do nothing;
+    on conflict (repeat_of) do nothing
+    returning id into v_next;
+    -- the new occurrence starts its history with 'created', actor = the person who completed the last one
+    if v_next is not null then perform private.log_event(v_next, c.household_id, 'created', c.assignee_id); end if;
   end if;
   return c;
 end

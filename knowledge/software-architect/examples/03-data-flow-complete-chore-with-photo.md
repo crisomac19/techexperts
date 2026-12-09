@@ -12,7 +12,7 @@ What good looks like: for one journey, say **which component does each step, wit
 | 6 | App calls `POST /api/notify` with the chore id (queued in the outbox if offline) | Browser → Netlify Function | Ana's access token (`requireUser` guard: verified with the publishable key, role read from `profiles`) | Push keys must stay server-side; the caller is a member, so her own token is the right credential |
 | 7 | Look up the other household members' user IDs and quiet-hours flag: RPC `notify_targets(chore_id, 'done')` | Netlify Function → Supabase | publishable key + Ana's JWT, no secret key | A `security definer` function checks Ana is a member and returns only the other members' user UUIDs plus a `quiet_now` flag, never emails or phones (ADR 0002 §8b). RLS-as-Ana can't read other members' preferences directly, so the RPC is the narrow door |
 | 8 | Send push "Ana finished Clean gutters" to those external IDs (no photo, no address in the payload) | Netlify Function → OneSignal REST API | `ONESIGNAL_REST_API_KEY` | Minimal payload (privacy skill); the app fetches details after the tap |
-| 9 | Jo taps the notification → `/app/chores/{cid}` → photo shown with a signed URL or an authorised download | Browser → Supabase | Jo's session | Same RLS as Ana; no public URLs |
+| 9 | Jo taps the notification → `/app/chores/{cid}` → photo shown with storage `download()` and an object URL (ADR 0005 §6; no signed URL for members) | Browser → Supabase | Jo's session | Same RLS as Ana; no public URLs; CSP `img-src` has no Supabase host |
 
 Failure handling:
 - Step 3 fails: keep the item in the outbox and show "Saved on this phone. Uploading when you're back online."

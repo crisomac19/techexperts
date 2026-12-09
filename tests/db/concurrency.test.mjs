@@ -74,4 +74,50 @@ describe("two connections at the same instant", () => {
     assert.equal(outs.filter((o) => /invalid_code/.test(o)).length, 1, outs.join(" | "));
     assert.equal(pg.psql("hl", `select count(*) from public.household_members where household_id = '${hid}' and user_id in ('${u1}', '${u2}')`).stdout.trim(), "1");
   });
+
+  // ---- JB-5 (docs/security/v2-review-job-board.md): found by reading the code, reproduced here with two real connections ----
+  const mkUser = (u) => pg.psql("hl", `insert into auth.users (id, aud, role, email) values ('${u}', 'authenticated', 'authenticated', '${u}@x.test')`);
+  const codeOf = (r) => r.out.split("\n").find((l) => /^[0-9A-Z]{5}-[0-9A-Z]{5}$/.test(l));
+  const household = async (u, name) => { await mkUser(u); const r = await pg.session("hl", asUser(u, `select public.create_household('${name}', 'UTC', '${name}');`)); assert.equal(r.code, 0, r.err); return pg.psql("hl", `select household_id from public.household_members where user_id = '${u}'`).stdout.trim(); };
+
+  test("JB-5a: two members creating an invite at the same instant leave exactly ONE live invite", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const X = "44444444-4444-4444-8444-444444444441", M = "44444444-4444-4444-8444-444444444442";
+    const hid = await household(X, "RaceInvite"); await mkUser(M);
+    const first = await pg.session("hl", asUser(X, `select code from public.create_invite('${hid}');`));
+    assert.equal((await pg.session("hl", asUser(M, `select public.redeem_invite('${codeOf(first)}', 'M');`))).code, 0);
+    const p1 = pg.session("hl", asUser(X, `select code from public.create_invite('${hid}'); select pg_sleep(1.5);`));
+    await sleep(500);
+    const p2 = pg.session("hl", asUser(M, `select code from public.create_invite('${hid}');`));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.code, 0, r1.err); assert.equal(r2.code, 0, r2.err);
+    const live = pg.psql("hl", `select count(*) from public.household_invites where household_id = '${hid}' and used_at is null and revoked_at is null and expires_at > now()`).stdout.trim();
+    assert.equal(live, "1", "two live invites: create_invite does not serialise on the household");
+    // and only the later code works
+    const codes = [codeOf(r1), codeOf(r2)]; const joiners = ["44444444-4444-4444-8444-4444444444a1", "44444444-4444-4444-8444-4444444444a2"];
+    for (const u of joiners) await mkUser(u);
+    const wins = [];
+    for (let i = 0; i < 2; i++) wins.push(/"ok": true/.test((await pg.session("hl", asUser(joiners[i], `select public.redeem_invite('${codes[i]}', 'J${i}');`))).out));
+    assert.equal(wins.filter(Boolean).length, 1, `exactly one of the two codes may work: ${wins}`);
+  });
+
+  test("JB-5b: someone joining a person's empty household while that person joins elsewhere is never silently removed", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    const HX = "55555555-5555-4555-8555-555555555551", J = "55555555-5555-4555-8555-555555555552", K = "55555555-5555-4555-8555-555555555553";
+    const hx = await household(HX, "Target"); const hj = await household(J, "JEmpty"); await mkUser(K);
+    const codeX = codeOf(await pg.session("hl", asUser(HX, `select code from public.create_invite('${hx}');`)));
+    const codeJ = codeOf(await pg.session("hl", asUser(J, `select code from public.create_invite('${hj}');`)));
+    // K joins J's household and holds the transaction open; J meanwhile joins the other household, which deletes J's "empty" household.
+    const pK = pg.session("hl", asUser(K, `select public.redeem_invite('${codeJ}', 'Kay'); select pg_sleep(1.5);`));
+    await sleep(500);
+    const pJ = pg.session("hl", asUser(J, `select public.redeem_invite('${codeX}', 'Jay');`));
+    const [rK, rJ] = await Promise.all([pK, pJ]);
+    const told = (r) => /"ok": true/.test(r.out);
+    const member = (u) => pg.psql("hl", `select household_id from public.household_members where user_id = '${u}'`).stdout.trim();
+    if (told(rK)) assert.ok(member(K), `K was told ok:true but is in no household (silently removed). J said: ${rJ.out}`);
+    if (told(rJ)) assert.equal(member(J), hx, "J was told ok:true so must be in the target household");
+    // Nobody ends up homeless after being told yes, and nobody is in two households.
+    for (const u of [J, K]) assert.ok(pg.psql("hl", `select count(*) from public.household_members where user_id = '${u}'`).stdout.trim() <= "1");
+    assert.ok(told(rK) || told(rJ), `at least one redeem must succeed: ${rK.out} | ${rJ.out}`);
+  });
 });
