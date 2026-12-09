@@ -445,6 +445,10 @@ begin
   if to_regprocedure('private.handle_new_user()') is not null then
     revoke execute on function private.handle_new_user() from public, anon, authenticated;
   end if;
+  -- Quinn F-3: same for the profiles role-lock trigger function.
+  if to_regprocedure('private.profiles_lock_columns()') is not null then
+    revoke execute on function private.profiles_lock_columns() from public, anon, authenticated;
+  end if;
 end
 $hard$;
 
