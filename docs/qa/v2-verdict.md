@@ -1,6 +1,8 @@
 # v2 job board: QA gate verdict (Quinn, 2026-12-09)
 
-**Verdict: G2 (v2, Phase 2a): FAIL, one blocking item (E1). Everything else that can be run here is green. Four items are owed and not run.**
+**Verdict: G2 (v2, Phase 2a): PASS on everything that can be run here. E1 is fixed and verified. One intermittent test (N1 call count) is open and not blocking. Four items are owed and not run, so the gate closes only when the owner has recorded them.**
+
+(Earlier today this file said FAIL on E1. Juno fixed E1 and I re-ran everything on the current build, sw.js 2.0.2.)
 
 A "not run" below is not a pass.
 
@@ -10,24 +12,25 @@ A "not run" below is not a pass.
 |---|---|---|
 | Database, unit, function, mock and static tests | `npm test` (runs `supabase/tests/` too) | 772 tests: **767 pass, 0 fail**, 5 skipped (the v1 skips), 0 cancelled |
 | Concurrency on real PG16 (unix socket) | inside `npm test`; `tests/db/concurrency.test.mjs` | 7 of 7: claim race, invite redeem race, JB-5a, JB-5b, JB-R1a, JB-R1b, JB-R2 |
-| e2e, main site, desktop and 390 px phone (v1 and v2 specs) | `SITE=main npx playwright test -c tests/playwright.config.mjs` | 324 run: **316 pass, 4 fail (E1), 4 skipped** (the two Remove member tests on each project) |
-| e2e, console site, both projects | `SITE=console ...` | 366 run: 359 pass, 6 fail, 1 skipped in the full run; the 6 were test-side (a hard-coded port in the console reset specs; a `.pytest_cache` folder counted as knowledge). Fixed, then re-run: console auth and agents specs 112 run, 110 pass, 2 fail (the Nico knowledge count); after the count fix Nico passes, 4 of 4. Net: **0 failing** |
+| e2e, main site, desktop and 390 px phone (v1 and v2 specs) | `SITE=main npx playwright test -c tests/playwright.config.mjs` | 324 run: **318 pass, 2 fail, 4 skipped** (14.0 min). The 2 fails are one test on both projects: N1 "Try again repeats the call once" (see below). The 4 skips are the two Remove member tests on each project. The 4 E1 tests now pass |
+| e2e, console site, both projects | `SITE=console ...` | 366 run: **364 pass, 1 fail, 1 skipped** (21.4 min). The 1 fail (agents A1 "Reload list on the Proposals page announces List updated", desktop) passed on its own re-run on both projects (2 of 2); the console code is unchanged by this fix, so I record it as an intermittent under a long sequence, not a regression |
 | axe (wcag2a/aa, 21a/aa, 22aa) on every v2 screen and state | inside the e2e runs | clean on both projects: first run (choice, create, join, invalid code, locked out), board (empty, with jobs, offline), job (detail, with photo, viewer, removed, offline, being updated), Mark done and Reopen sheets with their errors, invite sheet, household (counts, offline), leave, delete and information alerts, invite landing, account and Name sheet |
 | Mutation checks | 15 mutants on the migrations (JB-1, 3a/b/c, 4, 5a, 5b, 6, 8a, 8b, 9, R1, F-1, F-2) | all caught; the two JB-8a single-lookup mutants are equivalent (expiry is checked in two places) and the combined mutant is caught |
 | Static | `tests/security/v2-static.test.mjs` | `ENABLE_REMOVE_MEMBER` false, no HTML sinks or signed URLs or inline code in `site/app`, no `.netlify/` in the repo |
 
 Juno's `v2-fix-batch.spec.mjs` (8 tests including the M1 fallbacks I added: previous card's quick action, and `#caught-up`) and `tests/unit/session-redirect.test.mjs` (5 tests) were reviewed: both can fail (the H1 test reads the pixels of the photo shown), and both pass. The "You" to "you" edits in my specs match the new copy.
 
-## Blocking item
+## Blocking items
 
-**E1 (medium, owner Juno).** A person with no household never sees "Email confirmed." after confirming a sign-up link, nor "Password updated. You're logged in, and other devices are logged out." after a reset. Both flashes are handled only on the Jobs board (`pages/board.mjs`), but the person is sent on to `/app/start/` first, and `start.mjs` takes the flash and ignores it. The reset message is the only place that says other devices were signed out. Red tests (kept red, not bent): `auth.spec.mjs` "the confirmation link ... confirms in a fresh browser context" and "a too-short new password is refused, then a 12+ character one saves and logs in", on both projects. Fix: show those two flashes on `/app/start/` as well.
+None. **E1 is closed**: `board.mjs` re-sets the flash when there is no household and `start.mjs` shows "Email confirmed." and "Password updated..." on `/app/start/`. The four tests that were red for it (confirmation link in a fresh context, and the too-short then 12+ character password, on both projects) pass in the full run.
 
 ## Findings that are not blocking
 
 - Test-side, fixed here: the v1 auth specs assumed the v1 Home page (now first run for a person with no household; the three-tab bar appears once a household exists). Updated to v2 behaviour; two install-card and tab-bar tests were rewritten to use a household.
-- One timing flake under load: "Try again repeats the call once" (N1) saw 3 calls instead of 2 once, when two e2e runs shared the machine; it passes alone, 6 of 6.
+- **Open, intermittent: N1 "Try again repeats the call once"** (`auth.spec.mjs:137`) saw 3 calls to `/api/public-config` instead of 2. It failed on both projects in the full run, and on phone in a run of `auth.spec.mjs` alone (1 fail, 105 pass); in isolation it passes (8 of 8 runs). `core/config.mjs` and `core/cant-start.mjs` show no automatic retry, so the extra call has a source I have not found; the user-visible behaviour (page opens after Try again) passes. I did not loosen the assertion. Owner: Juno, to find the third call (or tell me it is expected so I change the test with a reason).
+- Console A1 "Reload list ... announces List updated" failed once in the 366-test run and passed alone on both projects.
 - The signup page still shows the content placeholders `[TERMS LINK]`, `[PRIVACY LINK]`, `[HELP EMAIL]`.
-- "Last updated" appears twice on the offline board (banner and freshness row). Several `role=status` elements exist; no spec needs exactly one.
+- The "Last updated twice" note is withdrawn: in the current build the offline banner says "Last updated {time}" and the board freshness row says "Updated" (`board.mjs` line 115). Several `role=status` elements exist; no spec needs exactly one.
 - The mock's image sniffing is stricter than hosted Storage (`tests/mocks/README.md`).
 
 ## Owed (not run, so not passed)
@@ -39,4 +42,4 @@ Juno's `v2-fix-batch.spec.mjs` (8 tests including the M1 fallbacks I added: prev
 
 ## To clear the gate
 
-E1 fixed and its four tests green; then the owed items run by the owner and recorded in this file.
+The N1 intermittent explained or accepted, and the four owed items run by the owner and recorded in this file.
