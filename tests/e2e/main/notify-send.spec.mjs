@@ -4,7 +4,7 @@
 import { test, expect } from "@playwright/test";
 import { resetMocks, onesignalRequests, onesignalDeliveries, scriptOnesignal, supabaseRequests } from "../helpers/mock.mjs";
 import { makeUser, logIn, createHousehold, makeInvite, joinWithCode, openJob, jpegFile, gpsJpeg } from "../helpers/v2.mjs";
-import { device, pair, createJobFor, assignTo, jobIdOf, waitForOneSignal, settle } from "../helpers/notify.mjs";
+import { device, pair, resetOnesignal, createJobFor, assignTo, jobIdOf, waitForOneSignal, settle } from "../helpers/notify.mjs";
 
 test.beforeEach(async () => { await resetMocks(); });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -76,7 +76,7 @@ test.describe("assigned and done alerts, from two people on two devices", () => 
     const title = "Fix the tap";
     const id = await createJobFor(t.a.page, title, "Alex");
     await waitForOneSignal(1);
-    await resetMocks(); // keep the mock; forget the assigned alert
+    await resetOnesignal(); // forget the assigned alert, keep the database
     await openJob(t.b.page, title);
     await finishWithPhoto(t.b.page);
     const reqs = await waitForOneSignal(1);

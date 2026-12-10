@@ -57,6 +57,7 @@ for (const name of NO_SDK) {
   const slash = get(`${main}/app/${name}/`); trackSw(`/app/${name}/`, slash);
   check(`T-NT-10 main /app/${name}/ answers 200 and no CSP value names OneSignal`, slash.status === 200 && csps(slash).length > 0 && !names(slash), `status ${slash.status} ${csps(slash).join(" ; ")}`);
   check(`T-NT-10 main /app/${name}/ keeps script-src 'self' only`, csps(slash).every((v) => /script-src 'self'(;|$)/.test(v)), csps(slash).join(" ; "));
+  check(`T-NT-10 main /app/${name}/ worker-src is /app/sw.js only (orchestrator ruling: these pages never register the push worker)`, csps(slash).every((v) => /worker-src https:\/\/[^ ;]+\/app\/sw\.js(;|$)/.test(v)), csps(slash).join(" ; "));
   const bare = get(`${main}/app/${name}`); trackSw(`/app/${name}`, bare);
   const redirected = [301, 302, 307, 308].includes(bare.status) && new URL(bare.h.location ?? "", `${main}/app/`).pathname === `/app/${name}/`;
   const safeBody = bare.status === 200 && csps(bare).length > 0 && !names(bare); // N9-2: a 200 without the slash must carry the stricter CSP

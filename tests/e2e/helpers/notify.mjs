@@ -78,7 +78,7 @@ const INIT_SCRIPT = ({ perm, standalone }) => `(() => {
 export const UA = {
   android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1",
-  desktop: null,
+  desktop: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
 };
 
 /**
@@ -131,7 +131,7 @@ export async function device(browser, o = {}) {
 
   dev.newPage = async () => { const p = hydrated(await ctx.newPage()); const errs = []; p.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); }); p.on("pageerror", (e) => errs.push(String(e))); p.consoleErrors = errs; dev.pages.push(p); return p; };
   dev.page = await dev.newPage();
-  dev.close = () => ctx.close();
+  dev.close = async () => { await ctx.unrouteAll({ behavior: "ignoreErrors" }).catch(() => {}); await ctx.close().catch(() => {}); };
   return dev;
 }
 
@@ -194,3 +194,17 @@ export async function waitForOneSignal(n, { timeout = 8000 } = {}) {
   return onesignalRequests();
 }
 export const settle = (page, ms = 400) => page.waitForTimeout(ms);
+
+/** Forget the OneSignal mock's requests only (resetMocks() would wipe the database too). */
+export const resetOnesignal = () => fetch(`${MOCK.onesignal}/__mock/reset`, { method: "POST" });
+
+/** One person with a household of one, on one device (platform, perm, standalone, live as for device()). */
+export async function solo(browser, o = {}) {
+  const user = await makeUser(o.label ?? "solo");
+  const d = await device(browser, o);
+  await logIn(d.page, user);
+  await createHousehold(d.page, { name: "Our home", me: "Sam" });
+  return { user, d };
+}
+/** Reload-proof wait until the Account Notifications section shows a status word. */
+export const statusOf = (page) => page.locator("#notify-status");

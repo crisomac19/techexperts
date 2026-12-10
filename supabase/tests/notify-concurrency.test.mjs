@@ -100,6 +100,44 @@ describe("two connections at the same instant", () => {
     assert.equal(sql(`select count(*) from private.notify_sends where household_id = '${H}' and cardinality(recipients) > 0 and claimed_at > now() - interval '1 day'`), "60");
   });
 
+  test("the per-person DAY limit is exact: 29 used earlier today, two new events at once: exactly one is allowed, the other is rate_limited", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    sql(`delete from private.notify_sends`);
+    const seedChore = await newChore("Seed day", null);
+    sql(`with ev as (insert into public.chore_events (chore_id, household_id, actor_id, event) select '${seedChore}', '${H}', '${A}', 'started' from generate_series(1, 29) returning id)
+         insert into private.notify_sends (event_id, household_id, actor_id, kind, recipients, claimed_at)
+         select id, '${H}', '${A}', 'assigned', '{f0f0f0f0-0000-4000-8000-0000000000f0}', now() - interval '3 hours' from ev`);
+    const c1 = await newChore("Day one", B), c2 = await newChore("Day two", D);
+    const p1 = asA(A, `select public.notify_begin('${c1}', 'assigned'); select pg_sleep(1.5);`);
+    await sleep(500);
+    const p2 = asA(A, `select public.notify_begin('${c2}', 'assigned');`);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    const outcomes = [json(r1), json(r2)];
+    assert.equal(outcomes.filter((o) => o.ok === true).length, 1, JSON.stringify(outcomes));
+    assert.equal(outcomes.filter((o) => o.error === "rate_limited").length, 1, JSON.stringify(outcomes));
+    assert.equal(sql(`select count(*) from private.notify_sends where actor_id = '${A}' and cardinality(recipients) > 0 and claimed_at > now() - interval '1 day'`), "30");
+  });
+
+  test("the per-recipient limit is exact and silent: 9 alerts to Ben in the last hour, two new events for Ben at once: exactly one carries him, the other is ok with no recipients and says nothing about why", async (t) => {
+    if (skip()) return t.skip(String(skip()));
+    sql(`delete from private.notify_sends`);
+    const seedChore = await newChore("Seed recipient", null);
+    sql(`with ev as (insert into public.chore_events (chore_id, household_id, actor_id, event) select '${seedChore}', '${H}', '${D}', 'started' from generate_series(1, 9) returning id)
+         insert into private.notify_sends (event_id, household_id, actor_id, kind, recipients, claimed_at)
+         select id, '${H}', '${D}', 'assigned', '{${B}}', now() - interval '10 minutes' from ev`);
+    const c1 = await newChore("Ben one", B), c2 = await newChore("Ben two", B);
+    const p1 = asA(A, `select public.notify_begin('${c1}', 'assigned'); select pg_sleep(1.5);`);
+    await sleep(500);
+    const p2 = asA(A, `select public.notify_begin('${c2}', 'assigned');`);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    const outcomes = [json(r1), json(r2)];
+    assert.ok(outcomes.every((o) => o.ok === true), `neither is an error, the cap is silent: ${JSON.stringify(outcomes)}`);
+    assert.equal(outcomes.filter((o) => o.recipients.includes(B)).length, 1, JSON.stringify(outcomes));
+    assert.equal(outcomes.filter((o) => o.recipients.length === 0).length, 1, JSON.stringify(outcomes));
+    for (const o of outcomes) assert.ok(!JSON.stringify(Object.keys(o)).match(/cap|limit|recipient_limit/i) || o.skip === "no_recipients", "the skipped one gives no reason that names the cap");
+    assert.equal(sql(`select count(*) from private.notify_sends where household_id = '${H}' and '${B}' = any (recipients) and claimed_at > now() - interval '1 hour'`), "10");
+  });
+
   test("a member with no event of their own takes no household lock: it answers no_event while another call holds the lock (NT-SEC-4 e)", async (t) => {
     if (skip()) return t.skip(String(skip()));
     sql(`delete from private.notify_sends`);

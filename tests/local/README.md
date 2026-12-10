@@ -2,7 +2,7 @@
 
 `NETLIFY_BIN=<path to netlify-cli 27> node tests/local/run.mjs main|console [--check] [--probe-context] [--keep]`
 
-1. Refuses to start if 8888, 54321, 54331 or 54332 is busy (one site at a time).
+1. Refuses to start if 8888, 54321, 54331, 54332, 54333 (Places) or 54334 (OneSignal) is busy (one site at a time).
 2. Starts the three mocks (`tests/mocks/start.mjs`, fixed ports).
 3. Copies the repo to `$QA_SCRATCH/local-<site>/` (default `<tmpdir>/hearthlist-qa`), outside the repo, without `.git`, `.env*`, `.netlify`, `node_modules` (symlinked) and `tests/`. Not linked to any Netlify site. For `console`, the copy's root `netlify.toml` is `console-site/netlify.toml` (its paths are relative to the repo root).
 4. Swaps, in the copy's `netlify.toml`, `_headers`, `_redirects` and published `.html` only: `https://<project-ref>.supabase.co` to `http://127.0.0.1:54321` (and `wss://` to `ws://`), `https://<main-host>` and `https://<console-host>` to `http://localhost:8888`. Exits 1 if a `<project-ref>` or `<...-host>` placeholder is left on a non-comment line.
