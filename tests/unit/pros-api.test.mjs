@@ -62,7 +62,7 @@ test("Google data never touches the device: no storage in the pros modules, no /
   }
   const sw = fs.readFileSync(new URL("sw.js", root), "utf8");
   assert.match(sw, /startsWith\("\/api\/"\)\) return;/);
-  assert.match(sw, /const VERSION = "2\.3\.1"/);
+  assert.match(sw, /const VERSION = "2\.3\.2"/);
   assert.match(sw, /"\/app\/job\/pros\/"/);
   assert.match(sw, /"\/app\/css\/pros\.css"/);
   assert.doesNotMatch(sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE"))), /\/api\//); // nothing from /api/ is ever precached

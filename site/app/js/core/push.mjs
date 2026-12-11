@@ -18,20 +18,29 @@ const SIGN_OUT_WAIT_MS = 4000;
 export const TOKEN_BACKOFF_MS = 30000;   // after a failed token request, no new one for this long (a user tap may bypass it once)
 export const LISTENER_MAX = 3;           // token refreshes the userJwtInvalidated listener may start per page lifetime; the next tap resets it
 // Owner-test diagnostic: a short safe token for the failing step. Only these exact words (or token_<3 digits>) ever leave this module; a raw message or stack never does.
-const CODE_RE = /^(sdk_timeout|sdk_load_failed|sdk_init_failed|token_\d{3}|token_network|token_parse|token_empty|token_wait|not_signed_in|login_failed|not_here|not_live)$/;
+const CODE_RE = /^(sdk_timeout|sdk_load_failed|sdk_init_failed|sdk_auto_init|token_\d{3}|token_network|token_parse|token_empty|token_wait|not_signed_in|login_failed|not_here|not_live)$/;
 export const codeOf = (err) => { const m = err && typeof err === "object" ? err.message : ""; return typeof m === "string" && CODE_RE.test(m) ? m : "unknown"; };          // sign-out is never held up longer than this by the SDK
 
 /** The browser's own loader: a script element, then OneSignalDeferred. Resolves with the OneSignal object. */
+const pendingLoads = new WeakMap(); // script element -> its load promise, so a second call reuses it instead of appending another element
 export function loadSdkFromCdn({ doc = globalThis.document, win = globalThis.window, timeoutMs = 15000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("sdk_timeout")), timeoutMs);
+  const existing = [...(doc.head.querySelectorAll?.("script") ?? [])].find((el) => el.src === SDK_URL);
+  if (existing && pendingLoads.has(existing)) return pendingLoads.get(existing);
+  const promise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { fail(); reject(new Error("sdk_timeout")); }, timeoutMs);
+    let s = existing;
+    const fail = () => { clearTimeout(timer); if (s) { pendingLoads.delete(s); s.remove?.(); } }; // a failed element is removed so a later call can try afresh
     win.OneSignalDeferred = win.OneSignalDeferred || [];
     win.OneSignalDeferred.push((OneSignal) => { clearTimeout(timer); resolve(OneSignal); });
-    const s = doc.createElement("script");
+    if (s) return; // a script element for this URL is already on the page: wait for it, never append a second
+    s = doc.createElement("script");
     s.src = SDK_URL; s.defer = true; // the only script element this app ever creates for a third party
-    s.addEventListener("error", () => { clearTimeout(timer); reject(new Error("sdk_load_failed")); });
+    s.addEventListener("error", () => { fail(); reject(new Error("sdk_load_failed")); });
     doc.head.append(s);
   });
+  const el = existing ?? [...(doc.head.querySelectorAll?.("script") ?? [])].find((e) => e.src === SDK_URL);
+  if (el) pendingLoads.set(el, promise);
+  return promise;
 }
 
 export function createPush({
@@ -46,6 +55,8 @@ export function createPush({
 } = {}) {
   let sdk = null;          // the OneSignal object once init has finished (the tap handler needs it synchronously)
   let readyPromise = null;
+  let loaded = null;       // the OneSignal object once the script has loaded: never load the script again on this page
+  let initFailure = null;  // the code init() failed with: init() is never called twice (the SDK refuses with "already initialized"); a reload retries
   let currentUser = "";    // the signed-in user id the listener may refresh a token for
   let loggedInFor = "";    // the last user id this page lifetime called login for
   let tokenInFlight = null; // at most one token request at a time: every caller shares it
@@ -92,9 +103,10 @@ export function createPush({
     ready() {
       if (!appId) return Promise.reject(new Error("not_live"));            // kill switch on: no request to the CDN at all (NT-SEC-10 d)
       if (!api.onThisPath()) return Promise.reject(new Error("not_here")); // never on the sign-in pages (NT-SEC-1 c)
+      if (initFailure) return Promise.reject(new Error(initFailure)); // same rejection, no network, no second init()
       readyPromise ??= (async () => {
-        let OneSignal;
-        try { OneSignal = await loadSdk(); } catch (e) { throw new Error(codeOf(e) === "sdk_timeout" ? "sdk_timeout" : "sdk_load_failed"); }
+        if (!loaded) { try { loaded = await loadSdk(); } catch (e) { throw new Error(codeOf(e) === "sdk_timeout" ? "sdk_timeout" : "sdk_load_failed"); } }
+        const OneSignal = loaded;
         try { await OneSignal.init({
           appId,
           serviceWorkerPath: WORKER_PATH,
@@ -103,7 +115,11 @@ export function createPush({
           promptOptions: { slidedown: { prompts: [{ type: "push", autoPrompt: false }] } }, // no automatic prompt: only a tap asks
           welcomeNotification: { disable: true },                                           // no "Thanks for subscribing" push
           // no notifyButton: it is an always-visible prompt trigger
-        }); } catch { throw new Error("sdk_init_failed"); }
+        }); } catch (e) {
+          // "already initialized" means the dashboard is in Typical Site mode and the SDK auto-initialised. Only the code is kept, never the message.
+          initFailure = /already initialized/i.test(String(e?.message ?? "")) ? "sdk_auto_init" : "sdk_init_failed";
+          throw new Error(initFailure);
+        }
         // Identity Verification: when OneSignal rejects or expires the token, fetch a new one and hand it over.
         OneSignal.User?.addEventListener?.("userJwtInvalidated", async (ev) => {
           const id = ev?.externalId || currentUser;

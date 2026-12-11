@@ -117,9 +117,9 @@ test("the OneSignal worker file is exactly one importScripts line (NT-SEC-2 a), 
   assert.deepEqual(files, ["site/push/onesignal/OneSignalSDKWorker.js"]);
   assert.equal(fs.readFileSync(path.join(root, files[0]), "utf8"), 'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");\n');
 });
-test("the service worker precaches every new file and is on 2.3.1; no new file is missing from disk", () => {
+test("the service worker precaches every new file and is on 2.3.2; no new file is missing from disk", () => {
   const sw = fs.readFileSync(path.join(root, "site/app/sw.js"), "utf8");
-  assert.match(sw, /const VERSION = "2\.3\.1"/);
+  assert.match(sw, /const VERSION = "2\.3\.2"/);
   const list = [...sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE"))).matchAll(/"(\/app\/[^"]+)"/g)].map((m) => m[1]);
   for (const f of ["/app/css/notify.css", "/app/js/core/push.mjs", "/app/js/lib/push-model.mjs", "/app/js/lib/notify-api.mjs", "/app/js/lib/notify-copy.mjs", "/app/js/lib/notify-prefs.mjs", "/app/js/components/notify-section.mjs", "/app/js/components/notify-card.mjs", "/app/js/components/install-help.mjs", "/app/js/data/notify-prefs.mjs"]) assert.ok(list.includes(f), f);
   for (const f of list.filter((f) => !f.endsWith("/"))) assert.ok(fs.existsSync(path.join(root, "site", f)), `${f} is precached but missing`);
@@ -242,4 +242,49 @@ test("userJwtInvalidated listener refreshes at most 3 times per page lifetime, t
     for (let i = 0; i < 10; i += 1) await handler({ externalId: ME });
     assert.equal(calls, c0); // inside the wait: no request at all
   } finally { mock.timers.reset(); }
+});
+
+// ---- N11 (v2.3.2): a failed init() is never repeated on the same page
+import { loadSdkFromCdn } from "../../site/app/js/core/push.mjs";
+
+function failingInit(message) {
+  const win = make().win; let loads = 0, inits = 0;
+  const OneSignal = { init: async () => { inits += 1; throw new Error(message); } };
+  const push = createPush({ appId: APP, storage: mem(), win, ua: "Android", loadSdk: async () => { loads += 1; return OneSignal; }, fetchToken: async () => "jwt" });
+  return { push, loads: () => loads, inits: () => inits };
+}
+test("after a failed init(), a retry does not call init() or loadSdk again and rejects with the same code", async () => {
+  const t = failingInit("boom " + ME);
+  assert.deepEqual(await t.push.turnOnDetailed(ME), { result: "link_failed", code: "sdk_init_failed" });
+  assert.deepEqual(await t.push.turnOnDetailed(ME), { result: "link_failed", code: "sdk_init_failed" });
+  await assert.rejects(t.push.ready(), { message: "sdk_init_failed" });
+  assert.equal(t.inits(), 1); assert.equal(t.loads(), 1);
+});
+test("an \"already initialized\" error from init() is reported as sdk_auto_init, without the raw message", async () => {
+  const t = failingInit("SDK already initialized");
+  assert.deepEqual(await t.push.turnOnDetailed(ME), { result: "link_failed", code: "sdk_auto_init" });
+  assert.deepEqual(await t.push.turnOnDetailed(ME), { result: "link_failed", code: "sdk_auto_init" });
+  assert.equal(t.inits(), 1);
+  assert.equal(codeOf(new Error("sdk_auto_init")), "sdk_auto_init");
+  assert.deepEqual(await failingInit("Already Initialized!").push.turnOnDetailed(ME), { result: "link_failed", code: "sdk_auto_init" });
+});
+test("other init errors stay sdk_init_failed", async () => {
+  for (const m of ["network", "", "init failed"]) assert.deepEqual(await failingInit(m).push.turnOnDetailed(ME), { result: "link_failed", code: "sdk_init_failed" });
+});
+test("loadSdkFromCdn appends one script element and reuses the pending promise; a failed element is removed", async () => {
+  const els = [];
+  const doc = { createElement: () => { const e = { listeners: {}, addEventListener: (n, f) => { e.listeners[n] = f; }, remove: () => { els.splice(els.indexOf(e), 1); } }; return e; },
+    head: { append: (e) => els.push(e), querySelectorAll: () => [...els] } };
+  const win = {};
+  const a = loadSdkFromCdn({ doc, win }), b = loadSdkFromCdn({ doc, win });
+  assert.equal(els.length, 1); assert.equal(els[0].src, SDK_URL); assert.equal(a, b);
+  const sdk = { id: "sdk" }; win.OneSignalDeferred.forEach((f) => f(sdk));
+  assert.equal(await a, sdk);
+  // a script element that is already on the page (not ours) is not duplicated either
+  const els2 = [{ src: SDK_URL }]; const doc2 = { createElement: () => { throw new Error("must not create"); }, head: { append: () => { throw new Error("must not append"); }, querySelectorAll: () => els2 } };
+  const win2 = {}; const p = loadSdkFromCdn({ doc: doc2, win: win2 }); win2.OneSignalDeferred[0](sdk); assert.equal(await p, sdk);
+  // error: element removed, next call may append again
+  const els3 = []; const doc3 = { createElement: () => { const e = { addEventListener: (n, f) => { e.err = f; }, remove: () => els3.splice(els3.indexOf(e), 1) }; return e; }, head: { append: (e) => els3.push(e), querySelectorAll: () => [...els3] } };
+  const c = loadSdkFromCdn({ doc: doc3, win: {} }); els3[0].err(); await assert.rejects(c, { message: "sdk_load_failed" });
+  assert.equal(els3.length, 0); loadSdkFromCdn({ doc: doc3, win: {} }).catch(() => {}); assert.equal(els3.length, 1);
 });
