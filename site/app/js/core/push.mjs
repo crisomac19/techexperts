@@ -14,7 +14,12 @@ export const WORKER_SCOPE = "/push/onesignal/";
 export const MARKER_KEY = "hl.push.on";      // this person's opt-in on this device: their opaque user id. Cleared at sign-out.
 export const LINKED_KEY = "hl.push.linked";  // "1" while OneSignal may still be linked to someone on this device. No id. Cleared only after logout() resolves.
 const NO_SDK_PATHS = ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/", "/app/join/", "/app/start/"]; // password and one-time-code pages: no third-party script
-const SIGN_OUT_WAIT_MS = 4000;          // sign-out is never held up longer than this by the SDK
+const SIGN_OUT_WAIT_MS = 4000;
+export const TOKEN_BACKOFF_MS = 30000;   // after a failed token request, no new one for this long (a user tap may bypass it once)
+export const LISTENER_MAX = 3;           // token refreshes the userJwtInvalidated listener may start per page lifetime; the next tap resets it
+// Owner-test diagnostic: a short safe token for the failing step. Only these exact words (or token_<3 digits>) ever leave this module; a raw message or stack never does.
+const CODE_RE = /^(sdk_timeout|sdk_load_failed|sdk_init_failed|token_\d{3}|token_network|token_parse|token_empty|token_wait|not_signed_in|login_failed|not_here|not_live)$/;
+export const codeOf = (err) => { const m = err && typeof err === "object" ? err.message : ""; return typeof m === "string" && CODE_RE.test(m) ? m : "unknown"; };          // sign-out is never held up longer than this by the SDK
 
 /** The browser's own loader: a script element, then OneSignalDeferred. Resolves with the OneSignal object. */
 export function loadSdkFromCdn({ doc = globalThis.document, win = globalThis.window, timeoutMs = 15000 } = {}) {
@@ -35,6 +40,7 @@ export function createPush({
   fetchToken = async () => { throw new Error("no_token_source"); }, // () => Promise<string>: the Identity Verification JWT for the signed-in user
   storage = globalThis.localStorage,
   win = globalThis,
+  now = () => Date.now(),
   ua = globalThis.navigator?.userAgent ?? "",
   maxTouchPoints = globalThis.navigator?.maxTouchPoints ?? 0,
 } = {}) {
@@ -42,6 +48,22 @@ export function createPush({
   let readyPromise = null;
   let currentUser = "";    // the signed-in user id the listener may refresh a token for
   let loggedInFor = "";    // the last user id this page lifetime called login for
+  let tokenInFlight = null; // at most one token request at a time: every caller shares it
+  let tokenBlockedUntil = 0, bypassUsed = false, listenerRuns = 0;
+
+  /** The one gate in front of fetchToken. tap: a person pressed the button (may skip the wait once per wait). */
+  function getToken({ tap = false } = {}) {
+    if (tokenInFlight) return tokenInFlight;
+    if (now() < tokenBlockedUntil) {
+      if (!tap || bypassUsed) return Promise.reject(new Error("token_wait"));
+      bypassUsed = true;
+    }
+    tokenInFlight = Promise.resolve().then(() => fetchToken()).then(
+      (tok) => { tokenBlockedUntil = 0; bypassUsed = false; return tok; },
+      (err) => { tokenBlockedUntil = now() + TOKEN_BACKOFF_MS; bypassUsed = false; throw err; },
+    ).finally(() => { tokenInFlight = null; });
+    return tokenInFlight;
+  }
 
   const read = (k) => { try { return storage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { storage.setItem(k, v); } catch { /* blocked */ } };
@@ -71,8 +93,9 @@ export function createPush({
       if (!appId) return Promise.reject(new Error("not_live"));            // kill switch on: no request to the CDN at all (NT-SEC-10 d)
       if (!api.onThisPath()) return Promise.reject(new Error("not_here")); // never on the sign-in pages (NT-SEC-1 c)
       readyPromise ??= (async () => {
-        const OneSignal = await loadSdk();
-        await OneSignal.init({
+        let OneSignal;
+        try { OneSignal = await loadSdk(); } catch (e) { throw new Error(codeOf(e) === "sdk_timeout" ? "sdk_timeout" : "sdk_load_failed"); }
+        try { await OneSignal.init({
           appId,
           serviceWorkerPath: WORKER_PATH,
           serviceWorkerParam: { scope: WORKER_SCOPE },
@@ -80,12 +103,14 @@ export function createPush({
           promptOptions: { slidedown: { prompts: [{ type: "push", autoPrompt: false }] } }, // no automatic prompt: only a tap asks
           welcomeNotification: { disable: true },                                           // no "Thanks for subscribing" push
           // no notifyButton: it is an always-visible prompt trigger
-        });
+        }); } catch { throw new Error("sdk_init_failed"); }
         // Identity Verification: when OneSignal rejects or expires the token, fetch a new one and hand it over.
         OneSignal.User?.addEventListener?.("userJwtInvalidated", async (ev) => {
           const id = ev?.externalId || currentUser;
           if (!id || id !== currentUser) return; // only for the person who is signed in here (currentUser is cleared at sign-out)
-          try { await OneSignal.updateUserJwt(id, await fetchToken()); } catch { /* the next sign-in or tap retries */ }
+          if (listenerRuns >= LISTENER_MAX) return; // a token OneSignal keeps rejecting must not loop: stop until the next tap
+          listenerRuns += 1;
+          try { await OneSignal.updateUserJwt(id, await getToken()); } catch { /* the next sign-in or tap retries */ }
         });
         sdk = OneSignal;
         return OneSignal;
@@ -94,13 +119,13 @@ export function createPush({
     },
 
     /** Links this device to the signed-in person: token first, then login. Throws on any failure (nothing is marked on a failure). */
-    async link(userId) {
+    async link(userId, { tap = false } = {}) {
       const OneSignal = await api.ready();
       currentUser = userId;
-      const token = await fetchToken();
-      if (typeof token !== "string" || !token) throw new Error("no_token");
+      const token = await getToken({ tap });
+      if (typeof token !== "string" || !token) throw new Error("token_empty");
       write(LINKED_KEY, "1"); // N9-5: BEFORE login(): if login() rejects after the SDK stored the External ID, the next boot still logs it out
-      await OneSignal.login(userId, token); // the token goes to the SDK and nowhere else: not stored, not logged
+      try { await OneSignal.login(userId, token); } catch { throw new Error("login_failed"); } // the token goes to the SDK and nowhere else: not stored, not logged
       loggedInFor = userId;
       try { await OneSignal.User?.PushSubscription?.optIn?.(); } catch { /* permission is already granted; a failure here is not a failure to link */ }
       write(MARKER_KEY, userId);
@@ -109,23 +134,27 @@ export function createPush({
     /**
      * The tap. Call it straight from the click handler. The system prompt is requested BEFORE any other await (iOS needs the tap's gesture);
      * that is possible when the SDK is already initialised, which the screens do as soon as the offer is on screen.
-     * @returns {Promise<"on"|"denied"|"later"|"link_failed"|"unsupported">}
+     * @returns {Promise<{ result: "on"|"denied"|"later"|"link_failed"|"unsupported", code?: string }>} code: the failing step, only with link_failed (and unsupported)
      */
-    async turnOn(userId) {
-      if (!api.supported()) return "unsupported";
+    async turnOnDetailed(userId) {
+      const fail = (code) => { console.warn("[push]", code); return { result: "link_failed", code }; };
+      if (!api.supported()) return { result: "unsupported", code: "unsupported" };
       currentUser = userId;
+      listenerRuns = 0; // a tap starts afresh: the listener may refresh tokens again
       let asked = null;
       if (api.permission() === "default") {
         if (sdk) asked = sdk.Notifications.requestPermission();        // synchronous with the tap
-        else { try { await api.ready(); } catch { return "link_failed"; } asked = sdk.Notifications.requestPermission(); } // the screen did not preload (slow network): best effort
+        else { try { await api.ready(); } catch (e) { return fail(codeOf(e)); } asked = sdk.Notifications.requestPermission(); } // the screen did not preload (slow network): best effort
       }
       if (asked) { try { await asked; } catch { /* read the result below */ } }
       const p = api.permission(); // not the return value: its type differs between SDK versions
-      if (p === "denied") return "denied";
-      if (p !== "granted") return "later";
-      try { await api.link(userId); } catch { return "link_failed"; }
-      return "on";
+      if (p === "denied") return { result: "denied" };
+      if (p !== "granted") return { result: "later" };
+      try { await api.link(userId, { tap: true }); } catch (e) { return fail(codeOf(e)); }
+      return { result: "on" };
     },
+    /** Same as turnOnDetailed, returning only the result word. @returns {Promise<"on"|"denied"|"later"|"link_failed"|"unsupported">} */
+    async turnOn(userId) { return (await api.turnOnDetailed(userId)).result; },
 
     /** logout() through the one path used by "Turn off on this device", sign-out and the boot check. The device marker clears only after logout() resolves. */
     async unlink() {
@@ -204,11 +233,15 @@ export function configurePush({ auth, appId }) {
   instance = createPush({
     appId,
     fetchToken: async () => {
-      const token = await auth.getAccessToken();
+      let token = null;
+      try { token = await auth.getAccessToken(); } catch { /* same as signed out */ }
       if (!token) throw new Error("not_signed_in");
-      const res = await fetch("/api/notify/token", { method: "POST", cache: "no-store", credentials: "omit", headers: { Authorization: `Bearer ${token}`, accept: "application/json" } });
-      if (!res.ok) throw new Error(`token_${res.status}`); // 500 not_configured and 503 fail closed: the app does not call login
-      const body = await res.json();
+      let res;
+      try { res = await fetch("/api/notify/token", { method: "POST", cache: "no-store", credentials: "omit", headers: { Authorization: `Bearer ${token}`, accept: "application/json" } }); }
+      catch { throw new Error("token_network"); }
+      if (!res.ok) throw new Error(`token_${String(res.status).padStart(3, "0").slice(-3)}`); // 500 not_configured and 503 fail closed: the app does not call login
+      let body;
+      try { body = await res.json(); } catch { throw new Error("token_parse"); }
       return body?.token;
     },
   });

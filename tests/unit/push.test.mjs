@@ -117,9 +117,9 @@ test("the OneSignal worker file is exactly one importScripts line (NT-SEC-2 a), 
   assert.deepEqual(files, ["site/push/onesignal/OneSignalSDKWorker.js"]);
   assert.equal(fs.readFileSync(path.join(root, files[0]), "utf8"), 'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");\n');
 });
-test("the service worker precaches every new file and is on 2.3.0; no new file is missing from disk", () => {
+test("the service worker precaches every new file and is on 2.3.1; no new file is missing from disk", () => {
   const sw = fs.readFileSync(path.join(root, "site/app/sw.js"), "utf8");
-  assert.match(sw, /const VERSION = "2\.3\.0"/);
+  assert.match(sw, /const VERSION = "2\.3\.1"/);
   const list = [...sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE"))).matchAll(/"(\/app\/[^"]+)"/g)].map((m) => m[1]);
   for (const f of ["/app/css/notify.css", "/app/js/core/push.mjs", "/app/js/lib/push-model.mjs", "/app/js/lib/notify-api.mjs", "/app/js/lib/notify-copy.mjs", "/app/js/lib/notify-prefs.mjs", "/app/js/components/notify-section.mjs", "/app/js/components/notify-card.mjs", "/app/js/components/install-help.mjs", "/app/js/data/notify-prefs.mjs"]) assert.ok(list.includes(f), f);
   for (const f of list.filter((f) => !f.endsWith("/"))) assert.ok(fs.existsSync(path.join(root, "site", f)), `${f} is precached but missing`);
@@ -178,4 +178,68 @@ test("N9-6: it is wired only to a successful answer with onesignalAppId null, an
   assert.match(boot, /if \(onesignalSwitchedOff\(\)\) retireOneSignalWorker\(\)/);
   const push = fs.readFileSync("site/app/js/core/push.mjs", "utf8");
   assert.ok(!/unregister\(\)[^]*sw\.js/.test(push.split("retireOneSignalWorker")[1].split("// ----")[0]));
+});
+
+// ---- N10: diagnostic codes and token backoff
+import { mock } from "node:test";
+import { TOKEN_BACKOFF_MS, LISTENER_MAX, codeOf } from "../../site/app/js/core/push.mjs";
+
+test("turnOnDetailed names the failing step with a safe code; turnOn keeps returning the word", async () => {
+  const noSdk = (loadSdk) => createPush({ appId: APP, storage: mem(), win: make().win, ua: "Android", loadSdk, fetchToken: async () => "jwt" });
+  const cases = [
+    [noSdk(async () => { throw new Error("sdk_timeout"); }), "sdk_timeout"],
+    [noSdk(async () => { throw new Error("secret user 1111 detail"); }), "sdk_load_failed"],
+    [noSdk(async () => ({ init: async () => { throw new Error("boom " + ME); } })), "sdk_init_failed"],
+  ];
+  for (const [p, code] of cases) { const r = await p.turnOnDetailed(ME); assert.deepEqual(r, { result: "link_failed", code }); }
+  const tok = make({ perm: "granted", token: async () => { throw new Error("token_500"); } });
+  assert.deepEqual(await tok.push.turnOnDetailed(ME), { result: "link_failed", code: "token_500" });
+  const leak = make({ perm: "granted", token: async () => { throw new Error(`Bearer abc ${ME}`); } });
+  assert.deepEqual(await leak.push.turnOnDetailed(ME), { result: "link_failed", code: "unknown" });
+  const login = make({ perm: "granted" }); login.sdk.login = async () => { throw new Error("jwt " + ME); };
+  assert.deepEqual(await login.push.turnOnDetailed(ME), { result: "link_failed", code: "login_failed" });
+  assert.deepEqual(await make({ appId: null }).push.turnOnDetailed(ME), { result: "link_failed", code: "not_live" });
+  assert.deepEqual(await make({ pathname: "/app/login/" }).push.turnOnDetailed(ME), { result: "link_failed", code: "not_here" });
+  assert.equal(await make({ perm: "granted" }).push.turnOn(ME), "on");
+  assert.equal(codeOf(new Error("not_signed_in")), "not_signed_in"); assert.equal(codeOf("x"), "unknown");
+});
+
+test("token requests: one in flight, 30 s wait after a failure, one tap bypass per wait", async () => {
+  mock.timers.enable({ apis: ["Date"], now: 1000 });
+  try {
+    let calls = 0, fail = true, release;
+    const t = make({ perm: "granted", token: () => { calls += 1; return new Promise((res, rej) => { release = () => (fail ? rej(new Error("token_500")) : res("jwt")); }); } });
+    const a = t.push.link(ME), b = t.push.link(ME); // two at once share one request
+    await new Promise((r) => setImmediate(r)); assert.equal(calls, 1);
+    release(); await assert.rejects(a); await assert.rejects(b); assert.equal(calls, 1);
+    await assert.rejects(t.push.link(ME), /token_wait/); assert.equal(calls, 1);          // inside the 30 s: no request
+    mock.timers.tick(TOKEN_BACKOFF_MS - 1); await assert.rejects(t.push.link(ME), /token_wait/); assert.equal(calls, 1);
+    const tap = t.push.link(ME, { tap: true }); await new Promise((r) => setImmediate(r)); assert.equal(calls, 2); // a tap skips the wait
+    release(); await assert.rejects(tap);
+    await assert.rejects(t.push.link(ME), /token_wait/); assert.equal(calls, 2);          // new wait, still no request
+    mock.timers.tick(TOKEN_BACKOFF_MS); fail = false;
+    const ok = t.push.link(ME); await new Promise((r) => setImmediate(r)); assert.equal(calls, 3); release(); await ok;
+  } finally { mock.timers.reset(); }
+});
+
+test("userJwtInvalidated listener refreshes at most 3 times per page lifetime, then waits for a tap", async () => {
+  mock.timers.enable({ apis: ["Date"], now: 1000 });
+  try {
+    let calls = 0, updates = 0, handler;
+    const t = make({ perm: "granted", token: async () => { calls += 1; return "jwt"; } });
+    t.sdk.User.addEventListener = (n, fn) => { if (n === "userJwtInvalidated") handler = fn; };
+    t.sdk.updateUserJwt = async () => { updates += 1; };
+    await t.push.link(ME, { tap: true }); const base = calls;
+    for (let i = 0; i < 10; i += 1) await handler({ externalId: ME });
+    assert.equal(calls - base, LISTENER_MAX); assert.equal(updates, LISTENER_MAX);
+    await t.push.turnOnDetailed(ME); const afterTap = calls;      // the tap resets the count (and links once)
+    for (let i = 0; i < 10; i += 1) await handler({ externalId: ME });
+    assert.equal(calls - afterTap, LISTENER_MAX);
+    // failures also count and respect the 30 s wait
+    const f = make({ perm: "granted", token: async () => { calls += 1; throw new Error("token_503"); } });
+    f.sdk.User.addEventListener = (n, fn) => { if (n === "userJwtInvalidated") handler = fn; };
+    await f.push.ready(); await f.push.turnOnDetailed(ME); const c0 = calls;
+    for (let i = 0; i < 10; i += 1) await handler({ externalId: ME });
+    assert.equal(calls, c0); // inside the wait: no request at all
+  } finally { mock.timers.reset(); }
 });

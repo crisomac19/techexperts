@@ -7,7 +7,7 @@ import { refreshWrites } from "../lib/guard.mjs";
 import { OFFLINE_LINE } from "../lib/copy.mjs";
 import { deviceState, platformOf, onVariant, createDismissStore, shouldLoadSdk } from "../lib/push-model.mjs";
 import { loadPrefs, savePrefs } from "../lib/notify-prefs.mjs";
-import { NT } from "../lib/notify-copy.mjs";
+import { NT, failCode } from "../lib/notify-copy.mjs";
 import { makeSheet } from "./sheet.mjs";
 import { openInstallHelp } from "./install-help.mjs";
 import { explain } from "./report.mjs";
@@ -20,7 +20,7 @@ const PILL = {
 /** @param {{ root: HTMLElement, auth, push, userId: string, hasHousehold: boolean, store?: object }} o */
 export function mountNotifySection({ root, auth, push, userId, hasHousehold, store = createDismissStore() }) {
   const sb = auth.supabase;
-  const S = { prefs: null, prefsState: "idle", saving: false, linkFailed: false, hidden: false, last: null };
+  const S = { prefs: null, prefsState: "idle", saving: false, linkFailed: false, failCode: "", hidden: false, last: null };
   let sheet = null;
 
   const stateNow = () => (S.hidden ? "hidden" : deviceState({
@@ -50,6 +50,7 @@ export function mountNotifySection({ root, auth, push, userId, hasHousehold, sto
     } else if (st === "off") {
       parts.push(pill("off"), h("p", { class: "notify__text", text: NT.offLine }));
       if (S.linkFailed) parts.push(h("p", { class: "notify__error", role: "alert" }, icon("exclamation-circle"), h("span", { text: NT.failed })));
+      if (S.linkFailed && S.failCode) parts.push(h("p", { class: "notify__note notify__code", text: failCode(S.failCode) }));
       const on = gated(h("button", { type: "button", class: "btn btn--primary", id: "notify-on", text: S.linkFailed ? NT.tryAgain : NT.turnOn }));
       on.addEventListener("click", () => onTurnOnTap(on));
       parts.push(h("div", { class: "notify__actions" }, on));
@@ -141,8 +142,8 @@ export function mountNotifySection({ root, auth, push, userId, hasHousehold, sto
   }
   async function linkOnly(btn) {
     setBusy(btn, true, NT.turningOn);
-    const r = await push.turnOn(userId); // permission is granted, so this only links the device
-    finish(r, null);
+    const { result, code } = await push.turnOnDetailed(userId); // permission is granted, so this only links the device
+    finish(result, code);
   }
   function openExplainer(opener) {
     sheet = makeSheet({ title: NT.sheetTitle, cancel: "Close", save: { label: NT.turnOn, form: "notify-none-form", write: "notify" }, opener });
@@ -150,19 +151,21 @@ export function mountNotifySection({ root, auth, push, userId, hasHousehold, sto
     const go = sheet.save; go.type = "button"; go.removeAttribute("form");
     sheet.body.append(h("p", { text: NT.sheetIntro }), h("ul", { class: "notify__list" }, NT.sheetList.map((t) => h("li", { text: t }))), h("p", { class: "sheet__note", text: NT.sheetBody }));
     const err = h("p", { class: "notify__error", role: "alert", hidden: true }, icon("exclamation-circle"), h("span", { text: NT.failed }));
-    go.before(err, h("p", { class: "notify__next", text: NT.sheetNext }));
+    const codeLine = h("p", { class: "notify__note notify__code", hidden: true });
+    go.before(err, codeLine, h("p", { class: "notify__next", text: NT.sheetNext }));
     const mine = sheet;
     go.addEventListener("click", async () => {
       if (isBusy(go)) return;
       setBusy(go, true, NT.turningOn); err.hidden = true;
-      const r = await push.turnOn(userId); // first call in the tap: the system prompt comes from this tap
+      codeLine.hidden = true;
+      const { result: r, code } = await push.turnOnDetailed(userId); // first call in the tap: the system prompt comes from this tap
       if (r === "on" || r === "denied" || r === "later" || r === "unsupported") { mine.returnTo = null; mine.close(); finish(r, null); }
-      else { setBusy(go, false); go.textContent = NT.tryAgain; err.hidden = false; }
+      else { setBusy(go, false); go.textContent = NT.tryAgain; err.hidden = false; codeLine.textContent = failCode(code); codeLine.hidden = !codeLine.textContent; }
     });
     sheet.open();
   }
-  function finish(r) {
-    S.linkFailed = r === "link_failed";
+  function finish(r, code) {
+    S.linkFailed = r === "link_failed"; S.failCode = S.linkFailed ? code || "" : "";
     if (r === "on") { S.prefsState = "idle"; S.prefs = null; toast(NT.onToast); render({ focusStatus: true }); }
     else if (r === "denied") { render({ focusStatus: true }); announce(NT.blockedStatus); }
     else if (r === "later") { toast(NT.laterResult); render({ focusSel: "#notify-on" }); }

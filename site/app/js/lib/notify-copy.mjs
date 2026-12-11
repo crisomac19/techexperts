@@ -52,3 +52,6 @@ export const NT = {
   withNow: (name) => `This job is with ${name} now.`,                              // NT-50
   installStep: "In the app, open Account and tap Turn on notifications.",          // NT-52
 };
+
+// Owner-test diagnostic under NT.failed (not part of Wren's table): "Code: <step>". Only a short [a-z0-9_] token is ever shown.
+export const failCode = (code) => { const c = String(code ?? "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24); return c ? `Code: ${c}` : ""; };
