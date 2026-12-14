@@ -2,14 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><title>Hearthlist demo video: tap illustration (1600x1200)</title>
 <link rel="stylesheet" href="../../video.css">
 <!-- Source for ../tap-before.jpg (?s=before) and ../tap-after.jpg (?s=after). 1600x1200 = 4:3, which is the app's photo frame (aspect-ratio 4/3, object-fit cover),
-     so nothing is cropped and the corner tags survive. Same scene in both; only the drip and the wet marks differ. -->
+     so nothing is cropped. The app puts its own Before/After chip at the top left, so the tags sit on the right (top right and bottom right), 80 px in from the edges (clear of the 16 px card radius at any size) and never under the chip. Same scene in both; only the drip and the wet marks differ. -->
 <style>
  html, body { width: 1600px; height: 1200px; background: #F4F6F8; }
  body { overflow: hidden; }
  svg { position: absolute; left: 0; top: 0; } g[hidden] { display: none; }
  .tag { position: absolute; height: 76px; display: inline-flex; align-items: center; padding: 0 34px; border-radius: 999px;
    background: var(--hl-dark-blue); border: 4px solid var(--hl-honey); font: 700 44px/1 var(--font-ui); color: var(--hl-honey); letter-spacing: .02em; }
- .tag--tl { left: 40px; top: 40px; } .tag--br { right: 40px; bottom: 40px; }
+ .tag--tr { right: 80px; top: 80px; } .tag--br { right: 80px; bottom: 80px; }
 </style></head><body>
 <svg width="1600" height="1200" viewBox="0 0 1600 1200" aria-hidden="true">
  <defs>
@@ -83,7 +83,7 @@
   </g>
  </g>
 </svg>
-<span class="tag tag--tl">Illustration</span><span class="tag tag--br">Illustration</span>
+<span class="tag tag--tr">Illustration</span><span class="tag tag--br">Illustration</span>
 <script>
 const s = new URLSearchParams(location.search).get('s') === 'after' ? 'after' : 'before';
 document.getElementById(s).removeAttribute('hidden');
