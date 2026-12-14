@@ -2,7 +2,7 @@
 // netlify/lib/places.mjs client pointed at the mock through fetchImpl (the contract: masks, body, mapping, error mapping).
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { startPlacesMock, SEARCH_MASK, DETAILS_MASK, MIXED_EXPECTED_IDS, CLEAN_IDS } from "./google-places.mjs";
+import { startPlacesMock, SEARCH_MASK, DETAILS_MASK, MIXED_EXPECTED_IDS, CLEAN_IDS, FIXTURE_SETS } from "./google-places.mjs";
 import * as places from "../../netlify/lib/places.mjs";
 
 let mock;
@@ -91,6 +91,21 @@ test("fixture sets: clean10 (10 valid, in order), one, none; chosen by control c
   assert.equal((await search({ details: "fixture-clean" })).length, 10);
   assert.equal((await search({ details: "fixture-one" })).length, 1);
   assert.equal((await search({ details: "fixture-none" })).length, 0);
+});
+
+test("demo set (video card V3): three Example Plumbing businesses, 555-01xx phones, no rating, no review count, no reviews", async () => {
+  await fetch(`${mock.url}/__mock/fixtures`, { method: "POST", body: JSON.stringify({ set: "demo" }) });
+  const rawRes = await raw("/v1/places:searchText", { method: "POST", headers: { "X-Goog-Api-Key": KEY, "X-Goog-FieldMask": SEARCH_MASK, "content-type": "application/json" }, body: { textQuery: "plumber near 12345" } });
+  const { places } = await rawRes.json();
+  assert.deepEqual(places.map((p) => p.displayName.text), ["Example Plumbing 1", "Example Plumbing 2", "Example Plumbing 3"]);
+  for (const p of places) {
+    assert.match(p.nationalPhoneNumber, /^\(415\) 555-01\d\d$/);
+    assert.equal(p.rating, undefined, "no invented rating may reach a frame");
+    assert.equal(p.userRatingCount, undefined);
+    assert.equal(p.reviews, undefined);
+  }
+  assert.equal(FIXTURE_SETS.includes("demo"), true);
+  assert.equal((await details(places[0].id)).name, "Example Plumbing 1", "Place Details finds the demo ids too");
 });
 
 test("Place Details returns only the masked fields (no businessStatus), by id, for every set; place IDs use only letters, digits, _ and -", async () => {
