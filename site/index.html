@@ -530,19 +530,40 @@ input[type=range]{accent-color:#2A6F7F;width:100%;height:28px}
   <div style="max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
     <div style="text-align: center">
       <h2 id="demo-h" class="hl-h2" style="margin: 0; font-family: 'DM Serif Display', Georgia, serif; font-weight: 400; font-size: 40px; color: #1E3A5F">See Hearthlist in action</h2>
-      <p style="margin: 12px 0 0; font-size: 18px; color: #5B6675">A short tour is on the way. It will show how a household sets up Hearthlist, splits their list and looks for a pro.</p>
+      <p style="margin: 12px 0 0; font-size: 18px; color: #5B6675">A short tour of Hearthlist in its test version, with made-up people and jobs. It shows how a household sets up Hearthlist, shares its list and looks for a pro.</p>
     </div>
-    <button type="button" disabled aria-label="Tour coming soon" style="aspect-ratio: 16 / 9; width: 100%; border: none; border-radius: 16px; cursor: default; background: linear-gradient(135deg, #1E3A5F, #2A6F7F); display: flex; align-items: center; justify-content: center; position: relative; padding: 0">
-      <span style="width: 88px; height: 88px; border-radius: 50%; background: #FFFFFF; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 30px rgba(0,0,0,.25)"><svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="#1E3A5F"></path></svg></span>
-      <span style="position: absolute; left: 24px; bottom: 20px; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 15px; font-weight: 600">Tour coming soon</span>
-    </button>
-    <ol style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 14px">
-      <li style="background: #F4F6F8; border-radius: 999px; padding: 8px 14px">The problem</li>
-      <li style="background: #F4F6F8; border-radius: 999px; padding: 8px 14px">Home setup</li>
-      <li style="background: #F4F6F8; border-radius: 999px; padding: 8px 14px">Sharing and claiming jobs</li>
-      <li style="background: #F4F6F8; border-radius: 999px; padding: 8px 14px">Snap-to-Task</li>
-      <li style="background: #F4F6F8; border-radius: 999px; padding: 8px 14px">Finding a pro</li>
+    <video id="demo-video" class="hl-demo-video" controls playsinline preload="metadata" width="1280" height="720" poster="/assets/video/hearthlist-tour-poster.jpg" title="Hearthlist tour, about 1 minute 30 seconds. No sound: captions appear on the screen, and a text version follows below the video." aria-label="Hearthlist tour, about 1 minute 30 seconds. No sound: captions appear on the screen, and a text version follows below the video.">
+      <source src="/assets/video/hearthlist-tour.mp4" type="video/mp4">
+      <track kind="chapters" srclang="en" label="Chapters" src="/assets/video/hearthlist-tour-chapters.vtt" default>
+      The tour can't load right now. Read it as text below, or <a href="/app/signup/">start your free trial</a>.
+    </video>
+    <ol class="hl-chips" aria-label="Jump to a chapter of the tour">
+      <li><button type="button" class="hl-chip" data-seek="0" aria-label="Play from The problem">The problem</button></li>
+      <li><button type="button" class="hl-chip" data-seek="14" aria-label="Play from Home setup">Home setup</button></li>
+      <li><button type="button" class="hl-chip" data-seek="30" aria-label="Play from Sharing and claiming jobs">Sharing and claiming jobs</button></li>
+      <li><button type="button" class="hl-chip" data-seek="48" aria-label="Play from Snap-to-Task">Snap-to-Task</button></li>
+      <li><button type="button" class="hl-chip" data-seek="64" aria-label="Play from Finding a pro">Finding a pro</button></li>
     </ol>
+    <details class="hl-transcript">
+      <summary>Read the tour as text</summary>
+      <div>
+        <p><strong>Hearthlist tour, about 1 minute 30 seconds. There is no sound. Captions appear on the screen, and this text says the same things. Every name, job, photo and business in the video is made up. A "Demo data" label stays in the corner the whole time.</strong></p>
+        <h3>Opening (0:00)</h3>
+        <p>A card reads "Every home has a list." and "A quick tour of Hearthlist, in its test version."</p>
+        <h3>The problem (0:04)</h3>
+        <p>An illustration of a fridge door with five handwritten sticky notes: "faucet?", "gutters", "filter", "call someone" and "ask someone". The caption says, "Most of the list lives in one person's head." Then a question mark appears on each note and the caption says, "Then Sunday night asks, 'Who was doing that?'"</p>
+        <h3>Home setup (0:14)</h3>
+        <p>A phone shows Hearthlist's set-up screen, "Let's set up your home", with two choices: Start a household and Join a household. Jessica, the made-up person using the phone, chooses Start a household. She types "Demo House" as the household name and "Jessica" as her name, then selects Create household. The Jobs screen says "Household created." and "Nothing on the list yet", with a button called Add job and three ideas to start: Replace HVAC filter, Test smoke alarms and Clean gutters. She opens the Household tab and selects Invite someone. A panel shows a link and a short code, and says it works for 7 days and for one person. The caption says, "Share a link or code by text, chat or in person."</p>
+        <h3>Sharing and claiming jobs (0:30)</h3>
+        <p>Ryan, the second made-up person, uses the code on his own phone, which we don't see. Jessica's Household tab now lists "Jessica (you)" and "Ryan". She goes back to Jobs and taps the idea "Replace HVAC filter". In "Who's on it?" she picks Ryan, and the screen says "It will show on Ryan's list." She saves, and a message says "Added: Replace HVAC filter." Ryan then adds "Clean the gutters", in the room "Outside", and leaves it open to anyone. Jessica refreshes the list, sees both jobs, and selects Claim on the gutters. A message says "On your list: Clean the gutters." The list shows who has each job: Ryan has the filter, Jessica has the gutters.</p>
+        <h3>Snap-to-Task (0:48)</h3>
+        <p>Jessica adds a job called "Fix the leaky kitchen tap", gives it to herself, adds a photo of a dripping tap (an illustration made for this video), and sets the room to Kitchen. The caption says a photo is optional. On the list she selects Mark done. The app asks for an after photo, which is required, and says "A photo lets everyone see it's done, so nobody has to ask." She adds a photo of the dry tap and confirms. A message says "Fix the leaky kitchen tap: done. That's one less thing." She filters the list to Done and opens the finished job. The job now shows Done, with her after photo and the before photo side by side, and says "Someone else in the household can check this off." The caption says, "Someone else in the household checks it off."</p>
+        <h3>Finding a pro (1:04)</h3>
+        <p>A job called "Drip under the bathroom sink" is too big for the weekend. Jessica opens More, chooses Needs a pro, and reads: "Mark this job as Needs a pro, then look up local businesses on Google. You choose who to call. Hearthlist doesn't book anyone for you." She selects Mark and find pros. The app asks, "Where should we look?" and she types the made-up ZIP code 12345. The app searches. A note says: "These are Google listings. Hearthlist hasn't checked these businesses and can't vouch for them." Below it is a panel marked "Google Maps" with made-up businesses named "Example Plumbing 1" and so on, each with a made-up phone number and buttons to call, text or visit a website, and a button called "Save to this job". Each says "No Google rating yet." The caption says, "Searches use Google listings. You pick who to call." Jessica saves the first one. Back on the job, a "Saved pro" card says, "From Google. Hearthlist hasn't checked this business." Hearthlist does not book anyone.</p>
+        <h3>Closing (1:24)</h3>
+        <p>A card reads "Stop carrying the list alone." and "Start your free trial."</p>
+      </div>
+    </details>
     <p style="margin: 0; text-align: center; font-size: 16px"><a href="/app/signup/">Seen enough? Start your free trial →</a></p>
   </div>
 </section>
@@ -584,5 +605,6 @@ input[type=range]{accent-color:#2A6F7F;width:100%;height:28px}
 
 <script src="/assets/js/main.js" defer></script>
 <script src="/assets/js/chat.js" defer></script>
+<script src="/assets/js/demo.js" defer></script>
 </body>
 </html>
