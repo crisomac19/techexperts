@@ -16,9 +16,9 @@ The app today is the v2 job board plus Find pros nearby (ADR 0005, ADR 0006), op
 | Chip on the page | Can it be shown honestly? | Evidence in the code | Verdict |
 |---|---|---|---|
 | The problem | Yes. No app screen; two labelled illustrations and captions. | n/a | Keep label. |
-| Home setup | **No, not as named.** "Home setup" promises the Home Profile (year built, systems, seasonal timeline). Nothing like it exists: `grep` for year built, timeline, seasonal in `site/app` finds only a hint string in `pros-copy.mjs`. What exists is creating a household and inviting someone (`pages/start.mjs`, `components/invite-sheet.mjs`, `pages/household.mjs`). | Closest honest replacement: **Household setup**. **The chip label must change.** |
+| Home setup | **Yes, as a label for what is live (D37).** The label stays; the chapter shows only creating a household and inviting someone (`pages/start.mjs`, `components/invite-sheet.mjs`, `pages/household.mjs`). It does not show a home profile (year built, systems, seasonal timeline): nothing like it exists. | Keep label "Home setup". Captions and transcript say only household creation and invite. |
 | Sharing and claiming jobs | Yes. Add a job, give it to someone, claim one, see who has what (`components/job-form.mjs`, `job-card.mjs`, `job-actions.mjs`). | Keep label. |
-| Snap-to-Task | **No, not as named.** Snap-to-Task means photograph a problem and the app creates the task (and, per the product document, keeps a photo history and offers an assessment). Today a photo is an optional "before" photo on a job you already typed a title for, and a required "after" photo to finish (`job-form.mjs`, `photo-picker.mjs`, `job-actions.mjs` `markDone`). No camera-first creation, no AI, no history view. | Closest honest replacement: **Photos as proof** (before photo, after photo, someone else checks). **The chip label must change.** |
+| Snap-to-Task | **Yes, as a label for what is live (D37).** The label stays; the chapter shows only an optional "before" photo on a job you already typed a title for, and a required "after" photo to finish (`job-form.mjs`, `photo-picker.mjs`, `job-actions.mjs` `markDone`), then someone else checks it. It does not show photo-first job creation, AI or a photo history. | Keep label "Snap-to-Task". Captions and transcript never claim camera-first creation or AI. |
 | Finding a pro | Yes, as "Find pros nearby": from a job, search Google Places by trade and the household ZIP, call, text or open the website, save one pro on the job (`pages/pros.mjs`, `components/pro-parts.mjs`, `lib/pros-copy.mjs`). It does **not** book or quote. | Keep label ("Finding", never "Booking": the product document's "Booking a pro" must not be used). |
 
 Not shown on purpose: reminders and push (needs a Home Screen install, OneSignal and a real device; test accounts only, D33 (5); the permission prompt can't be filmed repeatably), sign-up and log-in (email confirmation), fair-share counts, Account.
@@ -68,7 +68,7 @@ Times are on-screen times after editing. Typing and waiting are sped up or cut s
 | 0:04 | 0:06 | 1.0 | Title card: The problem |
 | 0:06 | 0:10 | 1.1 | Illustration: notes on a fridge |
 | 0:10 | 0:14 | 1.2 | Same notes, question marks |
-| 0:14 | 0:16 | 2.0 | Title card: Household setup |
+| 0:14 | 0:16 | 2.0 | Title card: Home setup |
 | 0:16 | 0:19 | 2.1 | Set up screen |
 | 0:19 | 0:24 | 2.2 | Start a household form |
 | 0:24 | 0:27 | 2.3 | Empty board |
@@ -78,7 +78,7 @@ Times are on-screen times after editing. Typing and waiting are sped up or cut s
 | 0:35 | 0:41 | 3.2 | Add a job, give it to Ryan |
 | 0:41 | 0:45 | 3.3 | Refresh, claim the gutters |
 | 0:45 | 0:48 | 3.4 | Board shows who has what |
-| 0:48 | 0:50 | 4.0 | Title card: Photos as proof |
+| 0:48 | 0:50 | 4.0 | Title card: Snap-to-Task |
 | 0:50 | 0:56 | 4.1 | Add a job with a before photo |
 | 0:56 | 1:01 | 4.2 | Mark done with an after photo |
 | 1:01 | 1:04 | 4.3 | Job detail with both photos |
@@ -113,9 +113,9 @@ Caption: **Most of the list lives in one person's head.**
 **1.2 (4 s)** Same fridge. A teal question mark settles on each note.
 Caption: **Then Sunday night asks, "Who was doing that?"**
 
-### Chapter 2: Household setup (0:14 to 0:30)
+### Chapter 2: Home setup (0:14 to 0:30)
 
-**2.0 (2 s)** Title card: chip "2 of 5", headline **Household setup**.
+**2.0 (2 s)** Title card: chip "2 of 5", headline **Home setup**.
 
 **2.1 (3 s)** J, URL `/app/start/` (`pages/start.mjs`).
 - Screen: heading "Let's set up your home", lede "One shared job list for the people who live there.", two cards: "Start a household", "Join a household".
@@ -158,9 +158,9 @@ Caption: **Then Sunday night asks, "Who was doing that?"**
 **3.4 (3 s)** J. Hold on the board: Replace HVAC filter (Ryan), Clean the gutters (You). Nothing else is tapped.
 - Caption: **Each job shows who has it, so nobody has to ask.**
 
-### Chapter 4: Photos as proof (0:48 to 1:04)
+### Chapter 4: Snap-to-Task (0:48 to 1:04)
 
-**4.0 (2 s)** Title card: chip "4 of 5", headline **Photos as proof**.
+**4.0 (2 s)** Title card: chip "4 of 5", headline **Snap-to-Task**.
 
 **4.1 (6 s)** J, `/app/`.
 - Taps: click `getByRole('button', { name: 'Add job' })` (the floating button above the tab bar). Fill `getByLabel('What needs doing?')` with `Fix the leaky kitchen tap`. Click radio "Me". `getByLabel('Choose photo').setInputFiles('demo/tap-before.jpg')`; the preview shows "Ready to add." Click the summary "More details", fill `getByLabel('Room')` with `Kitchen`. Click "Save". Toast "Added: Fix the leaky kitchen tap."
@@ -226,7 +226,7 @@ Caption: **Then Sunday night asks, "Who was doing that?"**
 | 5.3 | Searches use Google listings. You pick who to call. |
 | 5.4 | Save one to the job and call them yourself. |
 
-Title cards: "The problem", "Household setup", "Sharing and claiming jobs", "Photos as proof", "Finding a pro". Opening: "Every home has a list." / "A quick tour of Hearthlist, in its test version." Closing: "Stop carrying the list alone." / "Start your free trial".
+Title cards: "The problem", "Home setup", "Sharing and claiming jobs", "Snap-to-Task", "Finding a pro". Opening: "Every home has a list." / "A quick tour of Hearthlist, in its test version." Closing: "Stop carrying the list alone." / "Start your free trial".
 
 Each caption is on screen for the whole shot except the first 0.3 s (fade in) and the last 0.2 s (fade out). Nobody should need more than 3 seconds to read one; the shortest shot with a caption is 3 s and its caption is 45 characters.
 
@@ -240,11 +240,11 @@ Put this under the video in a `<details>` whose `<summary>` reads **Read the tou
 >
 > **The problem (0:04).** An illustration of a fridge door with five handwritten sticky notes: "faucet?", "gutters", "filter", "call someone" and "ask someone". The caption says, "Most of the list lives in one person's head." Then a question mark appears on each note and the caption says, "Then Sunday night asks, 'Who was doing that?'"
 >
-> **Household setup (0:14).** A phone shows Hearthlist's set-up screen, "Let's set up your home", with two choices: Start a household and Join a household. Jessica, the made-up person using the phone, chooses Start a household. She types "Demo House" as the household name and "Jessica" as her name, then selects Create household. The Jobs screen says "Household created." and "Nothing on the list yet", with a button called Add job and three ideas to start: Replace HVAC filter, Test smoke alarms and Clean gutters. She opens the Household tab and selects Invite someone. A panel shows a link and a short code, and says it works for 7 days and for one person. The caption says, "Share a link or code by text, chat or in person."
+> **Home setup (0:14).** A phone shows Hearthlist's set-up screen, "Let's set up your home", with two choices: Start a household and Join a household. Jessica, the made-up person using the phone, chooses Start a household. She types "Demo House" as the household name and "Jessica" as her name, then selects Create household. The Jobs screen says "Household created." and "Nothing on the list yet", with a button called Add job and three ideas to start: Replace HVAC filter, Test smoke alarms and Clean gutters. She opens the Household tab and selects Invite someone. A panel shows a link and a short code, and says it works for 7 days and for one person. The caption says, "Share a link or code by text, chat or in person."
 >
 > **Sharing and claiming jobs (0:30).** Ryan, the second made-up person, uses the code on his own phone, which we don't see. Jessica's Household tab now lists "Jessica (you)" and "Ryan". She goes back to Jobs and taps the idea "Replace HVAC filter". In "Who's on it?" she picks Ryan, and the screen says "It will show on Ryan's list." She saves, and a message says "Added: Replace HVAC filter." Ryan then adds "Clean the gutters", in the room "Outside", and leaves it open to anyone. Jessica refreshes the list, sees both jobs, and selects Claim on the gutters. A message says "On your list: Clean the gutters." The list shows who has each job: Ryan has the filter, Jessica has the gutters.
 >
-> **Photos as proof (0:48).** Jessica adds a job called "Fix the leaky kitchen tap", gives it to herself, adds a photo of a dripping tap (an illustration made for this video), and sets the room to Kitchen. The caption says a photo is optional. On the list she selects Mark done. The app asks for an after photo, which is required, and says "A photo lets everyone see it's done, so nobody has to ask." She adds a photo of the dry tap and confirms. A message says "Fix the leaky kitchen tap: done. That's one less thing." She opens the finished job. It says "Done by Jessica." and "Someone else in the household can check this off." The before and after photos sit side by side.
+> **Snap-to-Task (0:48).** Jessica adds a job called "Fix the leaky kitchen tap", gives it to herself, adds a photo of a dripping tap (an illustration made for this video), and sets the room to Kitchen. The caption says a photo is optional. On the list she selects Mark done. The app asks for an after photo, which is required, and says "A photo lets everyone see it's done, so nobody has to ask." She adds a photo of the dry tap and confirms. A message says "Fix the leaky kitchen tap: done. That's one less thing." She opens the finished job. It says "Done by Jessica." and "Someone else in the household can check this off." The before and after photos sit side by side.
 >
 > **Finding a pro (1:04).** A job called "Drip under the bathroom sink" is too big for the weekend. Jessica opens More, chooses Needs a pro, and reads: "Mark this job as Needs a pro, then look up local businesses on Google. You choose who to call. Hearthlist doesn't book anyone for you." She selects Mark and find pros. The app asks, "Where should we look?" and she types the made-up ZIP code 12345. The app searches. A note says: "These are Google listings. Hearthlist hasn't checked these businesses and can't vouch for them." Below it is a panel marked "Google Maps" with made-up businesses named "Example Plumbing 1" and so on, each with a made-up phone number and buttons to call, text or visit a website, and a button called "Save to this job". None shows a rating. The caption says, "Searches use Google listings. You pick who to call." Jessica saves the first one. Back on the job, a "Saved pro" card says, "From Google. Hearthlist hasn't checked this business." Hearthlist does not book anyone.
 >
@@ -261,13 +261,13 @@ WEBVTT
 The problem
 
 00:14.000 --> 00:30.000
-Household setup
+Home setup
 
 00:30.000 --> 00:48.000
 Sharing and claiming jobs
 
 00:48.000 --> 01:04.000
-Photos as proof
+Snap-to-Task
 
 01:04.000 --> 01:29.000
 Finding a pro
@@ -275,7 +275,7 @@ Finding a pro
 
 The first chapter starts at 0:00 so the opening card belongs to it; the closing card belongs to the last chapter. If the cut changes length, shift these with the shots (the table in section 5).
 
-Chip labels on the page (`site/index.html` lines 540 to 544): **The problem · Household setup · Sharing and claiming jobs · Photos as proof · Finding a pro.** Two of the five change, for the reasons in section 2. Suggested page behaviour for Juno: make the chips real `<button type="button">` elements that set `video.currentTime` to the start time and then focus the video (each with a visible focus ring and at least 44 px tall), so they work without a pointing device. If the video fails to load, they stay in the page as a plain list.
+Chip labels on the page (`site/index.html` lines 540 to 544): **The problem · Home setup · Sharing and claiming jobs · Snap-to-Task · Finding a pro.** The chips keep the page's labels (D37); nothing is renamed. Suggested page behaviour for Juno: make the chips real `<button type="button">` elements that set `video.currentTime` to the start time and then focus the video (each with a visible focus ring and at least 44 px tall), so they work without a pointing device. If the video fails to load, they stay in the page as a plain list.
 
 Section intro (replaces "A short tour is on the way…"): "A short tour of Hearthlist in its test version, with made-up people and jobs. It shows how a household sets up Hearthlist, shares its list and looks for a pro."
 
@@ -318,6 +318,6 @@ Changed: docs/design/flows/demo-video.md (new). No other files.
 Verified: read docs/decisions.md, the product document's demo section and CTAs, `site/index.html` `#demo` and CTA wording (lines 77, 530 to 546, 556), and the app code for every shot: `site/app/js/pages/{start,board,household,job,pros}.mjs`, `components/{job-form,job-card,job-actions,invite-sheet,photo-picker,pro-parts}.mjs`, `lib/{copy,pros-copy}.mjs`, plus `tests/mocks/{README.md,google-places.mjs}`. Every on-screen string and control name in section 5 was taken from that code. I did not run the app or any Playwright script, so selectors are from the source and need Quinn's first run to confirm (especially the sheet footer "Save" and the filter radios). No test was run.
 Needs: qa-engineer → (1) add a `demo` fixture set to the Places mock with 3 businesses named "Example Plumbing 1" to "3", 555-01xx phones, no `rating` and no `userRatingCount` (every current set carries invented ratings, which content-integrity bans on screen); (2) script and record the video per section 5 (one continuous J recording, R off camera, fixed clock, tap ring overlay, a neutral host or a mask over the invite Link line, the two illustration photos); (3) confirm that `notifyAfter` for the "assigned" job (shot 3.2) shows nothing on screen in the mock stack.
 Needs: ui-designer-apple-liquid-glass → title cards, the fridge illustrations (shots 1.1 and 1.2, tagged "Illustration"), the phone frame, caption and chapter-list styling and the "Demo data" pill per section 3, with a contrast check for every frame; also the two tap photos (dripping and dry tap).
-Needs: mobile-pwa-expert → in `site/index.html` `#demo`: replace the disabled "Tour coming soon" button with the `<video>` (aria-label and settings in section 8), add the chapters track, add the transcript `<details>` with "Read the tour as text", change chip labels "Home setup" to "Household setup" and "Snap-to-Task" to "Photos as proof", make the chips seek buttons, and replace the intro sentence. Keep the link "Seen enough? Start your free trial →".
-Needs: orchestrator → owner decision on the two chip renames (section 2), and keep the product document in sync: its demo section (around lines 1000 to 1016) still lists "Home setup", "Snap-to-Task" and "Booking a pro", a 2 to 3 minute length, real-couple actors and a kitchen thumbnail, which this card replaces (owner's card instruction wins).
+Needs: mobile-pwa-expert → in `site/index.html` `#demo`: replace the disabled "Tour coming soon" button with the `<video>` (aria-label and settings in section 8), add the chapters track, add the transcript `<details>` with "Read the tour as text", keep the chip labels as they are (D37), make the chips seek buttons, and replace the intro sentence. Keep the link "Seen enough? Start your free trial →".
+Needs: orchestrator → keep the product document in sync: its demo section (around lines 1000 to 1016) still lists "Home setup", "Snap-to-Task" and "Booking a pro", a 2 to 3 minute length, real-couple actors and a kitchen thumbnail, which this card replaces (owner's card instruction wins).
 Risks / open questions: the video shows features that are open to test accounts only (job board, Find pros nearby); the "test version" opening card and the "Demo data" label are how it stays honest, and the owner should be comfortable with that next to the page's trial CTA (section 11, Q2). Mock businesses appear beside the "Google Maps" mark; the captions and transcript say they are made up. App text is about 9 px at the page's 900 px video width; the captions carry the story.

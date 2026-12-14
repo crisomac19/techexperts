@@ -1004,14 +1004,14 @@ export function calculateCost(homeAge: number, openJobs: number, hoursPerMonth: 
 
 **Components**
 
-- **Video player:**
-  - Self-hosted MP4/WebM (or Vimeo/YouTube no-cookie embed)
-  - Thumbnail: the job board on a phone, held in a real kitchen, with a large play button (`aria-label` "Play 2-minute Hearthlist tour")
-  - Length: 2–3 minutes
-  - Story: a couple (actors or consenting users) goes from fridge-whiteboard chaos to setting up a home profile, claiming jobs, snapping a ceiling stain, getting a pro quote, and checking off a job. End card: "Your house, handled. Together."
+- **Video player** (current version, D37; storyboard `docs/design/flows/demo-video.md`, visual spec `docs/design/visual/demo-video.md`):
+  - Self-hosted MP4 (H.264) at 1280x720, silent, with captions shown on screen. No autoplay and no loop. A poster image made from the opening card.
+  - About 90 seconds, recorded from the real app (test version) with demo data: the household "Demo House", Jessica and Ryan, and fictional plumbers. A "Demo data" label stays on every frame. The opening card says "A quick tour of Hearthlist, in its test version."
+  - Story: the fridge-note problem (shown as illustrations), creating a household and inviting a partner, sharing and claiming jobs, adding a before photo to a job and finishing it with an after photo, and searching Google listings for a pro and saving one to the job. The end card reads "Stop carrying the list alone." / "Start your free trial".
+  - The video shows only what is live. It shows no home profile, no photo-first job creation, no AI and no booking.
 - **Video context:**
-  - Description: "In two minutes, see how a real household sets up Hearthlist, splits their list and books a pro."
-  - Chapters: 0:00 The problem • 0:25 Home setup • 0:55 Sharing and claiming jobs • 1:25 Snap-to-Task • 1:50 Booking a pro
+  - A text version of the whole tour sits under the video, for WCAG 1.2.1.
+  - Chapters keep the page's labels (D37): 0:00 The problem • 0:14 Home setup • 0:30 Sharing and claiming jobs • 0:48 Snap-to-Task • 1:04 Finding a pro
   - Skip link: "Seen enough? Start your free trial →"
 - **Secondary CTA below the video:** "Ready to try it at home? Start your free 30-day trial."
 
@@ -1409,7 +1409,7 @@ Container max-widths: default 1200px; wide 1400px (pricing); narrow 900px (calcu
 - Logo (SVG; full color, inverse and mark-only)
 - Product screenshots and mockups: job board, home profile setup, timeline, Find pros nearby card (labelled as an illustration), Snap-to-Task, task detail (light and dark, 2x)
 - Hero loop video (MP4 H.264 + WebM, 15–20 seconds, under 1.5MB) + poster frame
-- Demo video (MP4 H.264, 1080p, 2–3 minutes) + WebVTT captions + thumbnail
+- Demo video (MP4 H.264, 1280x720, about 90 s, silent with on-screen captions) + WebVTT chapters + a text version + poster (D37)
 - Before/after illustration (fridge whiteboard vs. app)
 - Custom icons (SVG, 24px grid, 1.5px stroke): problem icons + home-system icons
 - Integration logos (SVG, per each partner's brand guidelines)
