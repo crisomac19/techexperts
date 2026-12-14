@@ -2,12 +2,14 @@
 <html lang="en"><head><meta charset="utf-8"><title>Hearthlist demo video: frame (1280x720)</title>
 <meta name="viewport" content="width=1280">
 <link rel="stylesheet" href="video.css">
+<script src="chapters.js"></script>
 <!-- Slot rectangle: x=876 y=40 w=296 h=640. Caption band: x=64 y=456 w=676 h=152. See docs/design/visual/demo-video.md.
-     Query: ?slot=clear (transparent slot, no placeholder hint), ?text=... (preview caption), ?wide=1 (full-width band), ?demo=0 (hide label, never for the final video). -->
+     Query: ?slot=clear (transparent slot, no placeholder hint), ?text=... (preview caption), ?wide=1 (full-width band), ?demo=0 (hide label, never for the final video), ?chapter=1..5 (chapter list on the left, current chapter highlighted; labels from chapters.js, D37). -->
 </head><body class="bg">
 <p class="wordmark">Hearthlist</p>
 <div class="device" aria-hidden="true"></div>
 <div class="slot slot--empty" id="slot"><div class="slot__hint" id="hint"><div><b>App clip goes here</b>296 x 640 at (876, 40)<br>scale the 390 x 844 clip to this size</div></div></div>
+<ol class="chapters" id="chapters" aria-label="Chapters" hidden></ol>
 <div class="band" id="band"><p class="caption" id="cap"></p></div>
 <span class="demo" id="demo">Demo data</span>
 <script>
@@ -15,6 +17,9 @@ const q = new URLSearchParams(location.search);
 if (q.get('slot') === 'clear') { const s = document.getElementById('slot'); s.className = 'slot slot--clear'; document.getElementById('hint').remove(); }
 if (q.get('text')) document.getElementById('cap').textContent = q.get('text');
 if (q.get('wide') === '1') document.getElementById('band').classList.add('band--wide');
+const cn = parseInt(q.get('chapter'), 10);
+if (cn >= 1 && cn <= 5) { const ol = document.getElementById('chapters'); ol.hidden = false;
+  HL_CHAPTERS.forEach((label, i) => { const li = document.createElement('li'); li.textContent = label; if (i + 1 === cn) li.setAttribute('aria-current', 'step'); ol.append(li); }); }
 if (q.get('demo') === '0') document.getElementById('demo').remove();
 document.body.dataset.overflow = String(document.getElementById('cap').scrollHeight > document.getElementById('cap').clientHeight + 1);
 </script>

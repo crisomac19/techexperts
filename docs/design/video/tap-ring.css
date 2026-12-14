@@ -1,0 +1,23 @@
+/* Tap ring for the demo recording (owner: Sable). Inject into the RECORDED page only (page.addStyleTag), never into app code.
+   Spec: docs/design/visual/demo-video.md section 7. Storyboard: docs/design/flows/demo-video.md section 3 (28 px ring, in 150 ms, out 300 ms).
+   Brand primitives copied from video.css; no network, no fonts. The ring is aria-hidden and pointer-events: none, so it never changes the page. */
+.hl-tap-ring {
+  position: fixed; z-index: 2147483647; left: 0; top: 0;       /* the recorder sets left/top to the tap point, in CSS px */
+  width: 36px; height: 36px;                                  /* 36 px recorded = about 27 px after the 0.759 scale into the 296 px slot (storyboard: 28 px) */
+  margin: -18px 0 0 -18px; box-sizing: border-box; border-radius: 50%;
+  border: 3px solid #FFFFFF;                                  /* white edge: shows on dark and mid tones */
+  background: rgb(42 111 127 / .38);                          /* Hearth Teal wash: shows on white and Light Gray screens */
+  box-shadow: 0 0 0 2px rgb(15 30 51 / .75), 0 2px 8px rgb(15 30 51 / .25);   /* Dark Blue outer line: shows on white */
+  pointer-events: none; opacity: 0;
+  animation: hl-tap 750ms linear forwards;                    /* 150 in, 300 hold, 300 out; one pass, never loops, never flashes */
+}
+@keyframes hl-tap {
+  0%   { opacity: 0;  transform: scale(.85); }
+  20%  { opacity: .9; transform: scale(1); }                  /* 150 ms */
+  60%  { opacity: .9; transform: scale(1); }                  /* hold to 450 ms */
+  100% { opacity: 0;  transform: scale(1); }                  /* out by 750 ms (300 ms fade) */
+}
+/* Reduced motion: fade only, no scale (the recording page may run either way). */
+@media (prefers-reduced-motion: reduce) {
+  @keyframes hl-tap { 0% { opacity: 0; } 20% { opacity: .9; } 60% { opacity: .9; } 100% { opacity: 0; } }
+}

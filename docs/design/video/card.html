@@ -2,12 +2,15 @@
 <html lang="en"><head><meta charset="utf-8"><title>Hearthlist demo video: chapter card (1280x720)</title>
 <meta name="viewport" content="width=1280">
 <link rel="stylesheet" href="video.css">
-<!-- Query: ?title=...&sub=...&kicker=...&variant=open|chapter|close&cta=...&demo=1
-     variant=open: left aligned, wordmark shown. chapter: left aligned, no wordmark (kicker e.g. "Chapter 2"). close: centered, CTA as plain text (not a link).
+<script src="chapters.js"></script>
+<!-- Query: ?title=...&sub=...&kicker=...&variant=open|chapter|close&cta=...&demo=1&n=1..5
+     variant=open: left aligned, wordmark shown. chapter: left aligned, no wordmark. close: centered, CTA as plain text (not a link).
+     ?n=2 (chapter cards): shows the chip "2 of 5" and sets the title to the D37 chapter label ("Home setup") from chapters.js; an explicit ?title= still wins.
      Defaults when a param is missing: none (empty elements are removed), except close cta = "Join the founding households". -->
 </head><body class="bg">
 <p class="wordmark" id="wm">Hearthlist</p>
 <main class="card" id="card">
+  <p class="chip" id="chip"></p>
   <p class="kicker" id="kicker"></p>
   <h1 class="card__title" id="title"></h1>
   <p class="card__sub" id="sub"></p>
@@ -18,7 +21,9 @@
 const q = new URLSearchParams(location.search);
 const v = q.get('variant') || 'chapter';
 const set = (id, val) => { const e = document.getElementById(id); if (val) e.textContent = val; else e.remove(); };
-set('kicker', q.get('kicker')); set('title', q.get('title')); set('sub', q.get('sub'));
+const n = parseInt(q.get('n'), 10), ch = n >= 1 && n <= 5 ? n : 0;
+set('chip', ch ? ch + ' of 5' : null);
+set('kicker', q.get('kicker')); set('title', q.get('title') || (ch ? HL_CHAPTERS[ch - 1] : null)); set('sub', q.get('sub'));
 set('cta', v === 'close' ? (q.get('cta') || 'Join the founding households') : null);
 if (v === 'close') document.getElementById('card').classList.add('card--center');
 if (v === 'chapter') document.getElementById('wm').remove();

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Hearthlist demo video: tap illustration (1600x1200)</title>
+<link rel="stylesheet" href="../../video.css">
+<!-- Source for ../tap-before.jpg (?s=before) and ../tap-after.jpg (?s=after). 1600x1200 = 4:3, which is the app's photo frame (aspect-ratio 4/3, object-fit cover),
+     so nothing is cropped and the corner tags survive. Same scene in both; only the drip and the wet marks differ. -->
+<style>
+ html, body { width: 1600px; height: 1200px; background: #F4F6F8; }
+ body { overflow: hidden; }
+ svg { position: absolute; left: 0; top: 0; } g[hidden] { display: none; }
+ .tag { position: absolute; height: 76px; display: inline-flex; align-items: center; padding: 0 34px; border-radius: 999px;
+   background: var(--hl-dark-blue); border: 4px solid var(--hl-honey); font: 700 44px/1 var(--font-ui); color: var(--hl-honey); letter-spacing: .02em; }
+ .tag--tl { left: 40px; top: 40px; } .tag--br { right: 40px; bottom: 40px; }
+</style></head><body>
+<svg width="1600" height="1200" viewBox="0 0 1600 1200" aria-hidden="true">
+ <defs>
+  <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E3E7EC"/></linearGradient>
+  <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E3E7EC"/></linearGradient>
+  <linearGradient id="basin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B6675"/><stop offset="1" stop-color="#E3E7EC"/></linearGradient>
+  <linearGradient id="chrome" gradientUnits="userSpaceOnUse" x1="560" y1="0" x2="1040" y2="0"><stop offset="0" stop-color="#5B6675"/><stop offset=".4" stop-color="#E3E7EC"/><stop offset="1" stop-color="#5B6675"/></linearGradient>
+  <linearGradient id="drop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8CCB9B" stop-opacity=".0"/><stop offset="0" stop-color="#1D6FB8"/><stop offset="1" stop-color="#2A6F7F"/></linearGradient>
+  <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0F1E33" flood-opacity=".25"/></filter>
+  <pattern id="tiles" width="240" height="120" patternUnits="userSpaceOnUse">
+   <rect width="240" height="120" fill="#F4F6F8"/>
+   <rect x="4" y="4" width="112" height="52" rx="6" fill="#FFFFFF" stroke="#E3E7EC" stroke-width="2"/>
+   <rect x="124" y="4" width="112" height="52" rx="6" fill="#FFFFFF" stroke="#E3E7EC" stroke-width="2"/>
+   <rect x="-56" y="64" width="112" height="52" rx="6" fill="#FFFFFF" stroke="#E3E7EC" stroke-width="2"/>
+   <rect x="64" y="64" width="112" height="52" rx="6" fill="#FFFFFF" stroke="#E3E7EC" stroke-width="2"/>
+   <rect x="184" y="64" width="112" height="52" rx="6" fill="#FFFFFF" stroke="#E3E7EC" stroke-width="2"/>
+  </pattern>
+ </defs>
+ <!-- wall: subway tiles with a soft teal wash -->
+ <rect width="1600" height="780" fill="url(#tiles)"/>
+ <rect width="1600" height="780" fill="#2A6F7F" fill-opacity=".10"/>
+ <!-- window light -->
+ <path d="M0 0 H700 L330 780 H0 Z" fill="#FFFFFF" fill-opacity=".30"/>
+ <!-- counter top -->
+ <path d="M0 760 H1600 V820 H0 Z" fill="#FFFFFF" stroke="#E3E7EC" stroke-width="3"/>
+ <path d="M0 820 L120 1000 H1480 L1600 820 Z" fill="url(#top)"/>
+ <!-- basin (seen from above and in front) -->
+ <ellipse cx="800" cy="900" rx="440" ry="84" fill="#5B6675"/>
+ <ellipse cx="800" cy="906" rx="410" ry="68" fill="url(#basin)"/>
+ <ellipse cx="800" cy="912" rx="150" ry="22" fill="#0F1E33" fill-opacity=".55"/>
+ <ellipse cx="800" cy="912" rx="150" ry="22" fill="none" stroke="#E3E7EC" stroke-width="4"/>
+ <!-- cabinet front -->
+ <rect x="0" y="1000" width="1600" height="200" fill="#1E3A5F"/>
+ <rect x="60" y="1040" width="700" height="160" rx="10" fill="none" stroke="#2A6F7F" stroke-width="5"/>
+ <rect x="840" y="1040" width="700" height="160" rx="10" fill="none" stroke="#2A6F7F" stroke-width="5"/>
+ <!-- plant, left, same in both photos -->
+ <g>
+  <path d="M170 690 L330 690 L312 770 H188 Z" fill="#E0674F"/>
+  <rect x="160" y="676" width="180" height="26" rx="8" fill="#F28C5B"/>
+  <path d="M250 676 C230 600 150 560 120 500 C200 510 250 560 250 676 Z" fill="#3FA796"/>
+  <path d="M250 676 C260 590 330 540 372 480 C300 500 250 560 250 676 Z" fill="#8CCB9B"/>
+  <path d="M250 676 C245 580 240 520 262 450 C292 520 276 590 250 676 Z" fill="#3FA796"/>
+ </g>
+ <!-- faucet: column, gooseneck, spout. Chrome built from three strokes. -->
+ <g id="faucet" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M1000 770 V470 C1000 330 960 280 840 280 C720 280 690 340 690 470 V560" stroke="#5B6675" stroke-width="76"/>
+  <path d="M1000 770 V470 C1000 330 960 280 840 280 C720 280 690 340 690 470 V560" stroke="url(#chrome)" stroke-width="58"/>
+  <path d="M984 760 V470 C984 346 952 298 840 298 C730 298 706 350 706 470 V540" stroke="#FFFFFF" stroke-opacity=".8" stroke-width="10"/>
+  <rect x="954" y="740" width="92" height="36" rx="14" fill="#5B6675" stroke="none"/>
+  <rect x="940" y="764" width="120" height="26" rx="10" fill="#E3E7EC" stroke="#5B6675" stroke-width="4"/>
+  <!-- nozzle -->
+  <rect x="660" y="552" width="60" height="38" rx="12" fill="#E3E7EC" stroke="#5B6675" stroke-width="5"/>
+  <!-- lever handle -->
+  <path d="M1000 520 H1110" stroke="#5B6675" stroke-width="30"/><path d="M1000 520 H1110" stroke="#E3E7EC" stroke-width="16"/>
+ </g>
+ <g id="before" hidden>
+  <!-- forming drop at the nozzle, falling drop, splash rings in the basin, wet streak -->
+  <path transform="translate(690 590) scale(1.4) translate(-690 -590)" d="M690 590 C672 618 670 640 690 650 C710 640 708 618 690 590 Z" fill="url(#drop)" stroke="#FFFFFF" stroke-width="3"/>
+  <path transform="translate(690 740) scale(1.4) translate(-690 -740)" d="M690 740 C664 782 660 812 690 826 C720 812 716 782 690 740 Z" fill="url(#drop)" stroke="#FFFFFF" stroke-width="3"/>
+  <ellipse cx="678" cy="800" rx="8" ry="16" fill="#FFFFFF" fill-opacity=".8" transform="rotate(12 678 800)"/>
+  <g stroke="#1D6FB8" stroke-width="5" fill="none"><path d="M690 870 V900" stroke-opacity="0"/>
+   <ellipse cx="690" cy="918" rx="46" ry="11"/><ellipse cx="690" cy="918" rx="86" ry="20" stroke-opacity=".55"/><ellipse cx="690" cy="918" rx="130" ry="30" stroke-opacity=".28"/></g>
+  <path d="M690 650 V720" stroke="#1D6FB8" stroke-opacity=".35" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round"/>
+  <path d="M600 560 q-30 -20 -58 -4 M596 600 q-34 0 -56 20" stroke="#5B6675" stroke-width="5" stroke-linecap="round" fill="none"/>
+ </g>
+ <g id="after" hidden>
+  <!-- dry: two small sparkles on the chrome, nothing under the nozzle -->
+  <g fill="#F2C46D" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round">
+   <path d="M900 330 l10 26 l26 10 l-26 10 l-10 26 l-10 -26 l-26 -10 l26 -10 Z"/>
+   <path d="M1090 600 l7 18 l18 7 l-18 7 l-7 18 l-7 -18 l-18 -7 l18 -7 Z"/>
+  </g>
+ </g>
+</svg>
+<span class="tag tag--tl">Illustration</span><span class="tag tag--br">Illustration</span>
+<script>
+const s = new URLSearchParams(location.search).get('s') === 'after' ? 'after' : 'before';
+document.getElementById(s).removeAttribute('hidden');
+</script></body></html>

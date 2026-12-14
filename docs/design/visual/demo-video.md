@@ -1,6 +1,6 @@
 # Visual spec: landing page demo video frame
 
-Owner: Sable. Files: `docs/design/video/{video.css,frame.html,card.html,caption.html}`. Storyboard and copy: Wren, `docs/design/flows/demo-video.md` (not written when this was drafted; captions and card text below are placeholders for layout tests only). Tokens: brand primitives from `docs/hearthlist-product-document.md` Part 3, same names as `site/app/css/tokens.css` (`--hl-*`), copied into `video.css` because `tokens.css` points at absolute `/assets/fonts/` URLs that do not resolve over `file://`. Fonts: `site/assets/fonts` (Inter, DM Serif Display) by relative path; no network at render time. All pages are static: no animation, no scripts beyond reading the query string, text set with `textContent`.
+Owner: Sable. Files: `docs/design/video/{video.css,chapters.js,frame.html,card.html,caption.html,tap-ring.css}` and the illustrations in `docs/design/video/assets/` (section 7). Storyboard and copy: Wren, `docs/design/flows/demo-video.md` (not written when this was drafted; captions and card text below are placeholders for layout tests only). Tokens: brand primitives from `docs/hearthlist-product-document.md` Part 3, same names as `site/app/css/tokens.css` (`--hl-*`), copied into `video.css` because `tokens.css` points at absolute `/assets/fonts/` URLs that do not resolve over `file://`. Fonts: `site/assets/fonts` (Inter, DM Serif Display) by relative path; no network at render time. All pages are static: no animation, no scripts beyond reading the query string, text set with `textContent`.
 
 Render: Playwright chromium, viewport 1280x720, `deviceScaleFactor: 1`, `await page.evaluate(() => document.fonts.ready)` before the screenshot. Verified with all eight sample URLs below (fonts report loaded: Inter, DM Serif Display).
 
@@ -23,15 +23,15 @@ Slot placeholder: `frame.html` fills the slot with Light Gray and a hint. `frame
 ## 2. Pages
 
 ### frame.html
-Background `.bg` (Dark Blue to Deep Navy 135 degrees, soft Hearth Teal wash top right, soft Sage wash bottom left, warm gradient hairline at the bottom). Query: `?text=` previews a caption, `?slot=clear`, `?wide=1`, `?demo=0` (preview only; the final video always shows the label). With no `text` the band renders empty, which is the layout used for shots with no caption.
+Background `.bg` (Dark Blue to Deep Navy 135 degrees, soft Hearth Teal wash top right, soft Sage wash bottom left, warm gradient hairline at the bottom). Query: `?text=` previews a caption, `?slot=clear`, `?wide=1`, `?demo=0` (preview only; the final video always shows the label), `?chapter=1..5` (chapter list, section 8). With no `text` the band renders empty, which is the layout used for shots with no caption.
 
 ### card.html
-Query: `title`, `sub`, `kicker`, `variant=open|chapter|close`, `cta` (close only), `demo=1`. Missing params remove their element.
+Query: `title`, `sub`, `kicker`, `variant=open|chapter|close`, `n` (chapter number 1 to 5), `cta` (close only), `demo=1`. Missing params remove their element.
 
 | Variant | Layout | Use |
 |---|---|---|
 | `open` | Left aligned at x=64, vertically centered; wordmark top-left; kicker (Honey, Inter 600 20 px, uppercase, 0.12em tracking), title (DM Serif Display 76/1.08, max 1000 px wide), sub (Inter 400 30/1.4, Light Gray) | First card |
-| `chapter` | Same, no wordmark. Kicker is optional ("Chapter 2" or omit) | Between scenes |
+| `chapter` | Same, no wordmark. `?n=1..5` shows the chip "2 of 5" (outlined Honey pill, Inter 600 22) and sets the title to the D37 label from `chapters.js`; an explicit `title` still wins. A kicker is optional (omit it when the chip is used) | Between scenes |
 | `close` | Centered; wordmark centered at top; CTA wording shown as plain text in a white rounded plate (Dark Blue on White, Inter 600 26). Default CTA text: "Join the founding households" (the landing page button wording). Not a link and not a control. | Last card |
 
 Title up to about 28 characters per line at 76 px, two lines max (balanced wrapping); sub one line, about 60 characters. `demo=1` adds the label (use it on the opening card and the poster; chapter and closing cards may omit it, the label is persistent on frame shots).
@@ -76,8 +76,54 @@ Captions never sit on the busy clip or gradient, only on the opaque panel, so co
 - The "Demo data" label is persistent on frame shots and satisfies the content-integrity rule that mockups and sample data are labelled. Do not put real-looking names, counts or ratings in the clip as if real.
 - Caption type 32 px at 1280 wide is about 2.5 percent of frame width, readable when the video is shown at 640 px wide (16 px equivalent).
 
-## 7. Not done / open
+## 7. Illustrations and photos (local files, made for the video)
+
+All drawn from scratch in SVG inside HTML, in brand primitives and the self-hosted fonts; no stock images, web sources, Apple art or real people, homes or house numbers. Sources are in `docs/design/video/assets/src/`; `node docs/design/video/assets/render.mjs` re-renders every file below (Playwright chromium, local files only). Every image carries a visible `Illustration` tag (content-integrity rule 6).
+
+| File | Size | Used in (storyboard) | What it shows | Tag |
+|---|---|---|---|---|
+| `assets/fridge-notes-1.png` | 1280x720 | 1.1 | Light fridge door on the brand background, five sticky notes with magnets: "faucet?", "gutters", "filter", "call someone", "ask someone" (no names). The "Demo data" pill is baked in. | `Illustration` pill, top right (Honey on Dark Blue, 22 px, inside the safe area) |
+| `assets/fridge-notes-2.png` | 1280x720 | 1.2 | Same frame plus a Hearth Teal "?" badge (white ring) on each note. Notes are in identical positions, so a cross-fade from the first reads as "the question marks settle". | same |
+| `assets/tap-before.jpg` | 1600x1200 | 4.1 (before photo, fed to the file picker) | Kitchen faucet with a drip forming at the nozzle, a falling drop and ripples in the basin. | `Illustration` pill top left and bottom right (44 px bold, Honey on Dark Blue) |
+| `assets/tap-after.jpg` | 1600x1200 | 4.2 (after photo) | The same scene, dry, with two small sparkles. | same |
+
+- **Fridge placement:** every note and badge sits above y=440, so the wide caption band (y 456 to 608) never covers one. The door runs off the bottom, behind the band.
+- **Frame:** the fridge images are full frames with no phone. Add the caption with `caption.html?wide=1` as usual; the wordmark is not baked in, overlay it if wanted.
+- **Why the photos are 1600x1200 (4:3 landscape), not 1200x1600:** the app shows photos in a 4:3 frame with `object-fit: cover` (`site/app/css/board.css` `.photo__frame`), which would crop a portrait file to its middle band and cut off a corner tag. A 4:3 file is shown whole, so both tags always show, and 1600 is the app's own long-edge limit (`photo.mjs` `MAX_EDGE`), so the app does not rescale it. It is still phone-photo-like (phones shoot 4:3). JPEG quality 88, about 140 KB each, no EXIF, no location, no text other than the tag.
+- **Corner tags survive the app's re-encode** because they are painted into the pixels. In the 4:3 card and the full-screen viewer (`object-fit: contain`) both tags are visible.
+- **Content-integrity:** nothing in the images reads as a customer's photo: flat vector style, no photo texture, no brand names on the faucet.
+- Contrast: the tag is Honey on Dark Blue (about 10:1, as the "Demo data" pill). The note text is Dark Blue on Honey, Soft Mint and Coral. Computed: Dark Blue on Honey 10.28:1, on Soft Mint 8.88:1, on Coral 6.92:1; white "?" on Hearth Teal 5.71:1. All pass 4.5:1.
+
+## 8. Chapter names, chapter list and chip (D37)
+
+Labels (identical to the five chips on the landing page): **1 The problem, 2 Home setup, 3 Sharing and claiming jobs, 4 Snap-to-Task, 5 Finding a pro.** They live in one place, `docs/design/video/chapters.js`. Wren's storyboard still showed "Household setup" and "Photos as proof" when I built this; D37 overrides it, and the cards here use the D37 words.
+
+- **Chapter card:** `card.html?variant=chapter&n=2&demo=1` gives chip "2 of 5" and title "Home setup". All five render with no overflow ("Sharing and claiming jobs" sets in two lines at 76 px).
+- **Chapter list on frames with the phone:** `frame.html?chapter=2`. An ordered list in the left column (x 64, y 140, rows 48 px, Inter 24). The current chapter is white, weight 600, with a filled Honey dot and `aria-current="step"`; the others are white at 80% opacity, weight 500, with an empty ring. State is carried by weight and dot as well as colour. Measured against the lightest background pixel in the list's box: current 12.6:1, others 8.7:1 (needs 4.5:1).
+- **Layout note for Wren:** the storyboard (section 3) puts the list in a right column beside a centred 80% phone. The built frame keeps my earlier geometry (phone right, caption band left, section 1), so the list went to the left column above the caption. Nothing else moves. If Wren wants the storyboard's layout, that is a geometry change in `video.css` and I will redo it; I did not, because the frame is already specified and tested.
+
+## 9. Tap ring (`docs/design/video/tap-ring.css`)
+
+CSS injected into the recorded page only (`page.addStyleTag({ path: 'docs/design/video/tap-ring.css' })`), never into app code. A 36 px circle: 3 px white edge, Hearth Teal wash at 38%, 2 px Dark Blue outer line (so it reads on white, Light Gray, navy and sage; checked on all four). 36 px recorded is about 27 px after scaling into the 296 px slot, close to the storyboard's 28 px. The storyboard's "white, 60% opacity" ring would vanish on the app's white screens, so I made it two-tone; this is the one deviation.
+
+Motion: one 750 ms pass, 150 ms fade in (with a small scale from 85 to 100%), hold to 450 ms, 300 ms fade out. No loop, nothing flashes. Under `prefers-reduced-motion: reduce` the scale is dropped and only the fade remains.
+
+Recorder snippet (Quinn): on each tap, add a node at the pointer position and remove it after the animation:
+
+```js
+await page.addStyleTag({ path: 'docs/design/video/tap-ring.css' });
+await page.evaluate(([x, y]) => {
+  const d = document.createElement('div');
+  d.className = 'hl-tap-ring'; d.setAttribute('aria-hidden', 'true');
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  document.body.append(d); setTimeout(() => d.remove(), 800);
+}, [x, y]);   // x, y: CSS px of the tap point (use the element's bounding-box centre)
+```
+
+The ring is `position: fixed` with the largest z-index and `pointer-events: none`, so it never intercepts a click. Do it just before the click so the ring is already fading in when the app reacts.
+
+## 10. Not done / open
 
 - Rounded-corner masking of the clip (section 3) is a decision for the assembler.
-- Card and caption text are placeholders; Wren's storyboard sets the words.
+- Card and caption text in the sample URLs are placeholders; Wren's storyboard sets the words. Chapter labels are final (D37).
 - Dark-only look chosen so the light app screen stands out; if the owner wants the light hero gradient look instead, only `.bg` and text colors change.
