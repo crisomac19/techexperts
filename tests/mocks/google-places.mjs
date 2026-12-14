@@ -17,7 +17,7 @@
 //                    a maps link that is not on a Google host, a javascript: website, one review, 1,204 reviews.
 //                    The function drops the closed one and the bad maps link, so 8 reach the screen (MIXED_EXPECTED_IDS).
 //   clean10          10 valid places, no gaps.      one   1 valid place.      none   no results (Google answers {}).
-//   demo             3 places for the demo video: "Example Plumbing 1" to "3", no rating, no review count (POST /__mock/fixtures only; no keyword).
+//   demo             3 places for the demo video: "Example Plumbing 1" to "3", (555) 555-0101 to 0103, "Demo address, near 12345", no rating, no review count (POST /__mock/fixtures only; no keyword).
 // Place Details looks the id up in every set. "ChIJgone" and any unknown id answer 404 NOT_FOUND; ids can be marked gone with POST /__mock/gone.
 //
 // Control (never reachable in production: the mock is a test-only server on 127.0.0.1):
@@ -57,9 +57,9 @@ function raw(set, n, brandName, over = {}) {
 function build(set, brandName) {
   if (set === "none") return [];
   if (set === "one") return [raw("one", 1, brandName)];
-  // demo: for the landing-page demo video only (card V3). Three businesses, 555-01xx phones, and NO rating, NO userRatingCount, NO reviews
+  // demo: for the landing-page demo video only (card V3). Three businesses, (555) 555-0101 to 0103 (555-0100 to 0199 is reserved for fiction), a neutral address with no city, state or real area code, and NO rating, NO userRatingCount, NO reviews
   // (content-integrity: no invented ratings may reach a frame). The brand is fixed so the screen reads "Example Plumbing 1" to "3".
-  if (set === "demo") return [1, 2, 3].map((n) => { const x = raw("demo", n, "Example Plumbing"); delete x.rating; delete x.userRatingCount; return x; });
+  if (set === "demo") return [1, 2, 3].map((n) => { const x = raw("demo", n, "Example Plumbing", { nationalPhoneNumber: `(555) 555-010${n}`, internationalPhoneNumber: `+1 555-555-010${n}`, shortFormattedAddress: "Demo address, near 12345" }); delete x.rating; delete x.userRatingCount; return x; });
   if (set === "clean10") return Array.from({ length: 10 }, (_, i) => raw("clean", i + 1, brandName, { rating: 4.9 - i * 0.1, userRatingCount: 20 + i * 37 }));
   // mixed
   const m = (n, over) => raw("mixed", n, brandName, over);

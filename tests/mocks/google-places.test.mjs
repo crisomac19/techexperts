@@ -93,13 +93,14 @@ test("fixture sets: clean10 (10 valid, in order), one, none; chosen by control c
   assert.equal((await search({ details: "fixture-none" })).length, 0);
 });
 
-test("demo set (video card V3): three Example Plumbing businesses, 555-01xx phones, no rating, no review count, no reviews", async () => {
+test("demo set (video card V3): three Example Plumbing businesses, neutral (555) 555-010x phones and a neutral address, no rating, no review count, no reviews", async () => {
   await fetch(`${mock.url}/__mock/fixtures`, { method: "POST", body: JSON.stringify({ set: "demo" }) });
   const rawRes = await raw("/v1/places:searchText", { method: "POST", headers: { "X-Goog-Api-Key": KEY, "X-Goog-FieldMask": SEARCH_MASK, "content-type": "application/json" }, body: { textQuery: "plumber near 12345" } });
   const { places } = await rawRes.json();
   assert.deepEqual(places.map((p) => p.displayName.text), ["Example Plumbing 1", "Example Plumbing 2", "Example Plumbing 3"]);
   for (const p of places) {
-    assert.match(p.nationalPhoneNumber, /^\(415\) 555-01\d\d$/);
+    assert.match(p.nationalPhoneNumber, /^\(555\) 555-010[1-3]$/);
+    assert.equal(p.shortFormattedAddress, "Demo address, near 12345", "no city, state or real area code");
     assert.equal(p.rating, undefined, "no invented rating may reach a frame");
     assert.equal(p.userRatingCount, undefined);
     assert.equal(p.reviews, undefined);
