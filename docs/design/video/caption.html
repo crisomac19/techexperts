@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Hearthlist demo video: caption overlay (1280x720, transparent)</title>
+<meta name="viewport" content="width=1280">
+<link rel="stylesheet" href="video.css">
+<style>html, body { background: transparent; }</style>
+<!-- Query: ?text=...  (max 2 lines, about 70 characters; body[data-overflow="true"] means it does not fit), ?wide=1 (full-width band for shots without the phone).
+     Screenshot with omitBackground:true. Overlay the PNG at 0:0. Empty text renders a fully transparent image. -->
+</head><body>
+<div class="band" id="band" hidden><p class="caption" id="cap"></p></div>
+<script>
+const q = new URLSearchParams(location.search);
+const t = q.get('text');
+if (t) { document.getElementById('cap').textContent = t; const b = document.getElementById('band'); b.hidden = false;
+  if (q.get('wide') === '1') b.classList.add('band--wide'); }
+document.body.dataset.overflow = String(document.getElementById('cap').scrollHeight > document.getElementById('cap').clientHeight + 1);
+</script>
+</body></html>
