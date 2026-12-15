@@ -70,6 +70,7 @@ Reads `SUPABASE_URL` (through `supabaseUrl()`) and `SUPABASE_PUBLISHABLE_KEY` on
 - `prompt` is cut at 20,000 characters (`promptTruncated: true`).
 - `claudeCodeOnly`: fields that apply only inside Claude Code; show read-only.
 - `writeArea`: the paths this agent may propose changes to (from `policy.mjs`); `[]` means none (its work goes through Claude Code).
+  Nine agents have `[]`: qa-engineer, agent-builder, api-integration-expert, netlify-engineer, data-auth-engineer, supabase-auth-engineer, security-expert, agent-console-engineer and home-repair-expert (Tim, D38: `netlify/lib/tim-prompt.mjs` is outside the allowed column; `docs/repair/**` is his, made in Claude Code per the roster, and is carved out of the orchestrator's `docs/**` area, so no agent can propose there).
 - `source: "deploy"`: see §9 (where agent files come from).
 
 Errors: 500 `server_error` if the bundled files are missing. No GitHub call, so no 429/503 from GitHub here.
@@ -179,7 +180,7 @@ Body empty or `{}` (Wren Q5: no reason field in v1). 200 `{ "status": "rejected"
 ## 9. Where agent files come from (decision)
 
 Agents, skills, knowledge, `CLAUDE.md` and `docs/agent-brains.md` are read **from the files bundled with the console deploy** (`included_files` in `console-site/netlify.toml`), not from the GitHub contents API. Why:
-- one agents page would cost about 130 GitHub requests (13 agents, their skills and knowledge files), against 5,000 per hour and the secondary limits; bundled reads cost none and need no token;
+- one agents page would cost about 130 GitHub requests (14 agents, their skills and knowledge files), against 5,000 per hour and the secondary limits; bundled reads cost none and need no token;
 - the prompt the console uses is the one that was reviewed and deployed with it;
 - it works in the local run without the GitHub mock serving those paths.
 
@@ -240,3 +241,4 @@ Every compare-and-set (`s/{id}` and the counter) refuses to write when the etag 
 
 2026-12-08 first version (W1-IS).
 2026-12-08 W3-IF review fixes: chat budget 20 s / 25 s timeout, no retry / 55 s abort, `handoff.aborted` (P6-2); 400 `invalid_request_error` is `config` (P6-6); `anyOf` content schema (P6-1); Approve: `approve_started` audit first and 503 `audit_unavailable` (P2-7), fail-closed compare-and-set (P2-2), parallel stale check with deadline (P6-4), 401/403 back to `pending` (P6-3), only "not a fast forward" is `stale` (P6-5); run: 202-before-guard note (P5-2), duplicate `jobId` rule and heartbeat (P5-1); jobs: 410 `gone`, 16-minute dead-run close, retention and sweep (P2-8); config route uses `PUBLISHABLE_KEY_RE` (P5-3); proposals not bound to their creator (P5-7); another user's job reads as unknown (was 404); a refused proposal's title, summary and file contents are removed from the history and resume state, and the title and summary are secret-scanned (also at Approve); bidi and invisible characters are refused in content, title and summary (P2-14), widened to the page's full hidden set minus tab, LF and CR (P2-17); the login email in `sessionStorage` is documented (P5b-3); `tests/**`, the sign-in pages, uppercase folders, `docs/agent-brains.md` and the product document are never writable (P2-1, P2-3, P2-5, P2-6).
+2026-12-15 T9: `home-repair-expert` (Tim) added to `AGENT_AREAS` with no write area; `docs/repair/**` carved out of the orchestrator's area (test `tests/console/policy-tim.test.mjs`).

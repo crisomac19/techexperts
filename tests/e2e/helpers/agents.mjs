@@ -1,4 +1,4 @@
-// What the repo says the 13 agents are, read from the files the console lists (.claude/agents, docs/agent-brains.md, knowledge/).
+// What the repo says the 14 agents are, read from the files the console lists (.claude/agents, docs/agent-brains.md, knowledge/).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

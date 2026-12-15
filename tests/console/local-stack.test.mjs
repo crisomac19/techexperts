@@ -62,7 +62,7 @@ test("local stack: config, agents, chat -> proposal, hash, Approve -> commit on 
   const agents = await call("agents.mjs", "/api/console/agents", { token });
   assert.equal(agents.status, 200, await agents.clone().text());
   assertConsoleHeaders(assert, agents, "agents");
-  assert.equal((await agents.json()).agents.length, 13);
+  assert.equal((await agents.json()).agents.length, 14);
 
   // A plain user is refused, even at aal2.
   const userTok = await mint({ user: "user", aal: "aal2", amr: [{ method: "totp", timestamp: now() }, { method: "password", timestamp: now() - 60 }] });

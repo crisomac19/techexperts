@@ -54,12 +54,12 @@ test.describe("deny: what the list must not do", () => {
   });
 });
 
-test.describe("A1 shows all 13 agents", () => {
+test.describe("A1 shows all 14 agents", () => {
   test("the count line and one card per agent in .claude/agents", async ({ page }) => {
-    expect(AGENTS).toHaveLength(13);
-    await expect(page.getByText("13 agents.")).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(13);
-    await expect(page.getByRole("button", { name: /^Chat with / })).toHaveCount(13);
+    expect(AGENTS).toHaveLength(14);
+    await expect(page.getByText("14 agents.")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(14);
+    await expect(page.getByRole("button", { name: /^Chat with / })).toHaveCount(14);
   });
 
   for (const a of AGENTS) {

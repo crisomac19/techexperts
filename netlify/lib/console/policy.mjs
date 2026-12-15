@@ -96,10 +96,14 @@ export const AGENT_AREAS = Object.freeze({
   "supabase-auth-engineer": [],
   "security-expert": [],
   "agent-console-engineer": [],
+  // Tim (D38, card T9): netlify/lib/tim-prompt.mjs is outside the allowed column (and inside netlify/**, which no rule lets through).
+  // docs/repair/** could be allowed, but the roster says all his changes are made in Claude Code: those notes hold the stop rules
+  // the Ask Tim prompt is written from, so they get the same review path as the prompt itself. Nothing for Tim in the console.
+  "home-repair-expert": [],
 });
 // Carve-outs inside an area that belong to someone else (the ownership map's "except" clauses).
 const AREA_EXCEPT = Object.freeze({
-  orchestrator: ["docs/design"],
+  orchestrator: ["docs/design", "docs/repair"], // docs/repair/** is Tim's (D38), so the orchestrator's docs/** area stops there too
   "mobile-pwa-expert": ["site/app/css", "site/app/js/data"],
   "ui-designer-apple-liquid-glass": ["docs/design/flows"],
 });

@@ -187,12 +187,12 @@ test("deny paths never reach the handler; the allow path hands it the user", asy
   assert.equal(approveRan, 0);
 });
 
-test("agents list: 13 agents, persona and personality from docs/agent-brains.md, mapped model IDs, knowledge sorted docs first", async () => {
+test("agents list: 14 agents, persona and personality from docs/agent-brains.md, mapped model IDs, knowledge sorted docs first", async () => {
   const deps = makeDeps({ stores: memoryStores(), gh: githubStub() });
   const r = await handleAgents(new Request("http://localhost:8888/api/console/agents"), { user: { id: AD } }, deps);
   assertConsoleHeaders(assert, r, "agents");
   const b = await r.json();
-  assert.equal(b.agents.length, 13);
+  assert.equal(b.agents.length, 14);
   assert.equal(b.repo, "crisomac19/techexperts");
   assert.equal(b.source, "deploy");
   const wren = b.agents.find((a) => a.name === "ux-designer-apple-hig");
@@ -206,7 +206,7 @@ test("agents list: 13 agents, persona and personality from docs/agent-brains.md,
   assert.ok(firstEx === -1 || wren.knowledge.slice(firstEx).every((k) => !k.startsWith("docs/")));
   assert.deepEqual(Object.fromEntries(b.agents.map((a) => [a.name, a.model])), {
     "agent-builder": "claude-sonnet-5-5", "agent-console-engineer": "claude-opus-5-5", "api-integration-expert": "claude-sonnet-5-5",
-    "data-auth-engineer": "claude-sonnet-5-5", "mobile-pwa-expert": "claude-sonnet-5-5", "netlify-engineer": "claude-haiku-5-5",
+    "data-auth-engineer": "claude-sonnet-5-5", "home-repair-expert": "claude-sonnet-5-5", "mobile-pwa-expert": "claude-sonnet-5-5", "netlify-engineer": "claude-haiku-5-5",
     orchestrator: "claude-opus-5-5", "qa-engineer": "claude-sonnet-5-5", "security-expert": "claude-opus-5-5", "software-architect": "claude-opus-5-5",
     "supabase-auth-engineer": "claude-sonnet-5-5", "ui-designer-apple-liquid-glass": "claude-sonnet-5-5", "ux-designer-apple-hig": "claude-sonnet-5-5",
   });
