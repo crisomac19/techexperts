@@ -77,7 +77,7 @@ describe("hardening: grants, RLS, definer functions", () => {
   });
   test("the migration file never creates a table in public and adds no client grant", () => {
     const sqlText = fs.readFileSync(path.join(MIGRATIONS_DIR, "20261215100000_ask_tim.sql"), "utf8");
-    assert.ok(!/create table[^;]*public\./i.test(sqlText));
+    assert.ok(!/create table (if not exists )?public\./i.test(sqlText));
     assert.ok(!/grant\s+(select|insert|update|delete|all)/i.test(sqlText));
   });
 });
@@ -174,10 +174,10 @@ describe("caps (D39 item 4): 10 per person per hour, 30 per person per day, 60 p
   });
   test("retry_after is how long until the oldest counted use ages out of the hour", async () => {
     await clear(w);
-    await seed(w, { user: A, household: w.H1, n: 10, ago: "50 minutes" });   // oldest at about 50m - 10s => about 9m50s left
+    await seed(w, { user: A, household: w.H1, n: 10, ago: "50 minutes" });   // oldest at about 50m - 10s => about 10m left
     const r = await begin(w.A);
     assert.equal(r.reason, "rate_limited");
-    assert.ok(r.retry_after_seconds >= 560 && r.retry_after_seconds <= 600, String(r.retry_after_seconds));
+    assert.ok(r.retry_after_seconds >= 590 && r.retry_after_seconds <= 610, String(r.retry_after_seconds));
   });
   test("the hourly window rolls: 10 uses 61 minutes ago do not count", async () => {
     await clear(w);

@@ -1,0 +1,250 @@
+/* Hearthlist "Ask Tim" (v1, card T7, owner: Sable). Load after tokens.css, app.css, board.css (and pros.css where the page has it).
+   Spec and markup recipes: docs/design/visual/ask-tim.md. Flow: docs/design/flows/ask-tim.md. Decisions: docs/decisions.md D39.
+   No colour literals (tokens only; checked by docs/design/visual/css/check-app.mjs). No inline style attributes (the main site CSP forbids them).
+   Glass: ONE new floating surface, the composer (a pinned bar over the conversation, like .sheet__footer). Everything else is solid content:
+   Tim's words sit on the page, cards are solid, the video row is a solid link. The nav-bar button and job-page row are solid too.
+   Script contract (custom properties, set with element.style.setProperty, which the CSP allows):
+     --tim-kb          px the on-screen keyboard covers: window.innerHeight - visualViewport.height - visualViewport.offsetTop, never below 0. Default 0px.
+     --tim-composer-h  measured height of .tim-composer (ResizeObserver). Default 9.5rem.
+   Set both on document.documentElement. */
+
+/* ------------------------------------------------------------------ page shell: no tab bar, composer clearance */
+.app-shell--tim { --chrome-bottom: 0px; }
+.app-shell--tim .tabbar, .app-shell--tim .fab { display: none; }                                     /* belt and braces: Juno does not render them on this page */
+html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5rem) + var(--tim-kb, 0px) + var(--space-4)); }   /* WCAG 2.4.11: the pinned composer never covers a focused control */
+.tim.page { padding-bottom: calc(var(--space-4) + var(--tim-composer-h, 9.5rem) + var(--tim-kb, 0px)); gap: var(--space-3); }
+.app-shell--tim .toast-region { bottom: calc(var(--tim-composer-h, 9.5rem) + var(--tim-kb, 0px) + var(--space-3)); }   /* toasts ("Copied.", "Chat cleared.") float above the composer */
+
+/* ------------------------------------------------------------------ context chip ("About this job"): information, not a button */
+.tim-context {
+  display: flex; align-items: flex-start; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-control);
+  background: var(--color-surface-sunken); color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-border);          /* the sunken fill equals the page in dark mode, so it gets a hairline (same as .pros-note) */
+  font-size: var(--text-small); line-height: var(--lh-small); overflow-wrap: anywhere;
+}
+.tim-context .icon { width: 1rem; height: 1rem; margin-top: 0.2em; color: var(--color-text-muted); }
+.tim-context__text { min-width: 0; }
+.tim-context__note { display: block; margin-top: 2px; font-weight: 600; }          /* "This job is done." */
+.tim-context--loading { min-height: 2.75rem; }                                       /* holds the place while the job loads: put .skeleton--line inside */
+
+/* ------------------------------------------------------------------ the conversation */
+.tim__log { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.msg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); animation: fade-in var(--dur-base) var(--ease-out); }
+
+/* Her message: a compact bubble on the right. A hidden h3 "You asked" names it for screen readers. */
+.msg--you { justify-items: end; }
+.msg__bubble {
+  max-width: min(85%, 28rem); padding: 0.625rem var(--space-3);
+  border-radius: 18px 18px 4px 18px;
+  background: var(--color-primary-bg); color: var(--color-text);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  white-space: pre-wrap; overflow-wrap: anywhere;                                    /* her line breaks are kept; nothing is turned into a link */
+}
+
+/* Tim's message: a label row, then plain blocks on the page (no bubble: steps need the full width). */
+.msg__head { display: flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; }
+.msg__mark { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-full); background: var(--color-primary-bg); color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
+.msg__mark .icon { width: 1rem; height: 1rem; }
+.msg__who { font-size: var(--text-small); font-weight: 600; line-height: var(--lh-small); }
+.msg__role { color: var(--color-text-muted); font-weight: 500; }                    /* "· AI helper": always visible, never colour alone */
+.msg__head .chip { margin-left: auto; }                                             /* optional level chip, section 5 of the spec */
+.msg__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
+
+/* Tim's plain text, rendered by the page's small renderer: paragraphs, ordered lists, hyphen lists. Nothing else. */
+.tim-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; }
+.tim-text > p, .tim-text li { line-height: var(--lh-body); }
+.tim-text ol, .tim-text ul { margin: 0; padding-left: 1.5rem; display: grid; gap: var(--space-2); }
+.tim-text li { padding-left: var(--space-1); }
+.tim-text ol li::marker { color: var(--color-link); font-weight: 700; }             /* numerals are text, not colour alone */
+.tim-text ul li::marker { color: var(--color-text-muted); }
+.tim-text > p, .tim-text > ol > li, .tim-text > ul > li { animation: fade-in var(--dur-fast) var(--ease-out); }   /* each paragraph or step eases in as it completes */
+
+/* Thinking: the words are always there; the dots are decoration and stop under Reduce Motion. */
+.tim-thinking { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-text-muted); font-size: var(--text-small); min-height: var(--target); }
+.tim-dots { display: inline-flex; gap: 4px; }
+.tim-dots > i { width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; opacity: 0.35; animation: tim-pulse 1.2s ease-in-out infinite; }
+.tim-dots > i:nth-child(2) { animation-delay: 0.15s; }
+.tim-dots > i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes tim-pulse { 0%, 80%, 100% { opacity: 0.35; } 40% { opacity: 1; } }
+
+/* Messages inside an answer: Answer stopped, cut off, couldn't answer, rate-limited, paused: use .banner (error for failures, plain for the rest). */
+.tim-status { margin-top: var(--space-1); }
+
+/* ------------------------------------------------------------------ level chip (optional, copy needs Wren: spec section 5.2)
+   Rides on the shared .chip: text is always --color-text, the icon carries the accent, the ring adds emphasis. */
+.chip[data-level="diy"] { --chip-accent: var(--color-text-muted); }                                                                      /* outline only, like Open */
+.chip[data-level="diy_careful"] { --chip-bg: var(--color-info-bg); --chip-accent: var(--color-info); --chip-ring: transparent; }
+.chip[data-level="pro"] { --chip-bg: var(--color-primary-bg); --chip-accent: var(--color-primary); --chip-ring: var(--color-primary); }
+.chip[data-level="emergency"] { --chip-bg: var(--color-info-bg); --chip-accent: var(--color-info); --chip-ring: var(--color-info); --chip-ring-w: 2px; font-weight: 700; }
+
+/* ------------------------------------------------------------------ level cards (solid; the first thing in the answer after the label) */
+/* Before you start (diy_careful): information, never alarm. Info blue edge, icon, words. */
+.tim-note {
+  display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-3) + 4px);
+  border-radius: var(--radius-card); background: var(--color-info-bg); color: var(--color-text);
+  box-shadow: inset 4px 0 0 var(--color-info);
+}
+.tim-note__head { display: flex; align-items: center; gap: var(--space-2); }
+.tim-note__head .icon { color: var(--color-info); }
+.tim-note__title { font-size: var(--text-body); font-weight: 600; line-height: var(--lh-heading); }
+.tim-note ul { margin: 0; padding-left: 1.25rem; display: grid; gap: var(--space-1); }
+.tim-note li::marker { color: var(--color-info); }
+
+/* Make it safe first (emergency): calm but unmistakable. It is the first block, it wears a full 2 px ring and a filled badge,
+   the title is H5 bold, and the Call 911 button is the strongest control on the screen. No red, no flashing, no sound, no motion. */
+.tim-safe {
+  display: grid; gap: var(--space-3); padding: var(--space-3) min(var(--space-4), 6vw);
+  border-radius: var(--radius-card); background: var(--color-info-bg); color: var(--color-text);
+  box-shadow: inset 0 0 0 2px var(--color-info);
+}
+.tim-safe__head { display: flex; align-items: center; gap: var(--space-3); }
+.tim-safe__badge { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-full); background: var(--color-info); color: var(--color-bg); }
+.tim-safe__badge .icon { width: 1.5rem; height: 1.5rem; stroke-width: 2; }
+.tim-safe__title { font-size: var(--text-h5); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.tim-safe p { overflow-wrap: anywhere; }
+.tim-call { width: 100%; min-height: var(--field-h); background: var(--color-text); color: var(--color-bg); text-decoration: none; }   /* touch screens only (Juno omits it on desktop); dark fill in light, light fill in dark */
+.tim-call .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2; }
+@media (hover: hover) { .tim-call:hover { background: var(--color-text); box-shadow: var(--shadow-2); transform: translateY(-1px); } }
+
+/* Pro card (pro, emergency): a calm card with one primary button. Teal edge, wrench icon; never red. */
+.tim-pro {
+  display: grid; gap: var(--space-2); padding: var(--space-3) min(var(--space-4), 6vw) var(--space-3) calc(min(var(--space-4), 6vw) + 4px);
+  border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-text);
+  box-shadow: inset 4px 0 0 var(--color-primary), var(--shadow-1);
+}
+.tim-pro__head { display: flex; align-items: center; gap: var(--space-2); }
+.tim-pro__head .icon { color: var(--color-primary); width: 1.5rem; height: 1.5rem; }
+.tim-pro__title { font-size: var(--text-h5); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.tim-pro__reason { overflow-wrap: anywhere; }
+.tim-pro__honest { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* "Hearthlist can't book anyone..." */
+.tim-pro .btn { margin-top: var(--space-1); text-decoration: none; }
+.tim-pro--saved .btn { background: transparent; }                                                              /* "Back to the job": secondary when no search is needed (add .btn--secondary instead of --primary) */
+
+/* ------------------------------------------------------------------ video help: links only, no thumbnails, no embeds, no logos (D39) */
+.tim-videos { display: grid; gap: var(--space-2); }
+.tim-videos__title { font-size: var(--text-body); font-weight: 600; line-height: var(--lh-heading); }
+.tim-link {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  min-height: 3rem; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control);
+  background: var(--color-surface-sunken); color: var(--color-text); text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--color-field-border);
+  transition: background-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+.tim-link > .icon { color: var(--color-text-muted); }                                                          /* search icon, external-link icon: 3:1 on the row */
+.tim-link__text { display: grid; gap: 2px; min-width: 0; }
+.tim-link__label { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }  /* "Search YouTube for:" */
+.tim-link__query {
+  color: var(--color-link); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em;                    /* link by underline and icon, not colour alone */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;                  /* two lines at most; the full phrase is in the accessible name */
+}
+@media (hover: hover) { .tim-link:hover { background: var(--color-surface); box-shadow: inset 0 0 0 1px var(--color-field-border), var(--shadow-1); } .tim-link:hover .tim-link__query { text-decoration-thickness: 2px; } }
+.tim-link:active { background: var(--color-surface); }
+.tim-fineprint { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* the caution line under the video row */
+
+/* Foot of a DIY answer: Copy, and the quiet "Not working out? Find pros nearby". Both 44 px. */
+.tim-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
+.tim-foot .btn--quiet { padding: 0 var(--space-2); }
+.tim-foot .btn--quiet .icon { width: 1.125rem; height: 1.125rem; }
+
+/* ------------------------------------------------------------------ empty state: greeting, privacy line, ideas */
+.tim-privacy { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }
+.tim-ideas { display: grid; gap: var(--space-2); }
+.tim-ideas .suggest-list { justify-content: flex-start; }
+.tim-ideas .suggest { height: auto; padding-block: var(--space-2); text-align: left; overflow-wrap: anywhere; }   /* reuses .suggest; wraps instead of clipping at 200 % text */
+
+/* ------------------------------------------------------------------ composer: the one new glass surface (floating chrome, pinned over the conversation)
+   Same recipe as .sheet__footer: strong glass, a soft fade above it, a hairline on top. The field itself is solid. */
+.tim-composer {
+  position: fixed; z-index: 25; left: 0; right: 0; bottom: var(--tim-kb, 0px);
+  padding: var(--space-2) max(var(--space-3), var(--safe-right)) max(var(--space-2), calc(var(--safe-bottom) - var(--tim-kb, 0px))) max(var(--space-3), var(--safe-left));   /* the home-indicator inset goes away while the keyboard is up */
+  background: var(--glass-surface-strong); color: var(--glass-text);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate)); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border-top: 1px solid var(--color-border); box-shadow: var(--shadow-2);
+}
+.tim-composer::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--space-3); pointer-events: none; background: linear-gradient(to bottom, transparent, var(--glass-surface-strong)); }
+.tim-composer :focus-visible { outline-color: var(--glass-focus); }
+.tim-composer__inner { max-width: var(--measure-page); margin: 0 auto; display: grid; gap: var(--space-1); container: tim-composer / inline-size; }
+.tim-composer__row { display: flex; align-items: flex-end; gap: var(--space-2); }
+.tim-field { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.field__input.tim-input {
+  min-height: var(--field-h); max-height: calc(4 * 1.5em + 1.5rem);                  /* grows to four lines, then scrolls */
+  padding: 0.75rem var(--space-3); line-height: 1.5; resize: none; overflow-y: auto; field-sizing: content;
+}
+.tim-send { flex: none; width: auto; min-width: 5.5rem; min-height: var(--field-h); padding: 0 var(--space-3); }   /* Send and Stop: 48 px tall */
+.tim-send .icon { width: 1.125rem; height: 1.125rem; stroke-width: 2; }
+.tim-counter { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); color: var(--color-text-muted); font-size: var(--text-caption); line-height: 1.3; font-weight: 500; }
+.tim-counter[data-over="true"] { color: var(--color-error); font-weight: 600; font-size: var(--text-small); }   /* icon + "{n} over" + the message below */
+.tim-counter .icon { width: 1rem; height: 1rem; }
+.tim-composer .field__error { display: flex; }                                       /* "That's a bit long..." shown by script when over the limit */
+.tim-composer .btn__why { margin-top: 0; text-align: left; }
+.tim-disclaimer { color: var(--color-text-muted); font-size: 0.8125rem; line-height: 1.4; }   /* TM-22: always visible, 13 px, never collapsed */
+/* 320 px at 200 % text: Send goes under the field */
+@container tim-composer (max-width: 17rem) {
+  .tim-composer__row { flex-direction: column; align-items: stretch; }
+  .tim-send { width: 100%; }
+}
+
+/* ------------------------------------------------------------------ entries: nav-bar button (Jobs board) and the job-page row */
+.navbar__action--tim {
+  gap: var(--space-2); padding: 0 var(--space-3);
+  background: var(--color-primary-bg); color: var(--color-text);                       /* text is --color-text on a solid tint, so it needs no glass check */
+  box-shadow: inset 0 0 0 1px var(--color-primary); border-radius: var(--radius-full);
+  font-size: var(--text-small);
+}
+.navbar__action--tim .icon { width: 1.125rem; height: 1.125rem; color: var(--color-primary); }
+@media (hover: hover) { .navbar__action--tim:hover { background: var(--color-surface); } }
+.navbar__action--tim:active { transform: scale(0.98); }
+
+.tim-row { gap: var(--space-3); }                                                     /* section.card.tim-row: .tim-row__head (mark + text), then a.btn.btn--secondary.tim-row__go */
+.tim-row__head { display: flex; align-items: center; gap: var(--space-3); }
+.tim-row__mark { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: var(--radius-full); background: var(--color-primary-bg); color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
+.tim-row__mark .icon { width: 1.5rem; height: 1.5rem; }
+.tim-row__text { font-weight: 500; min-width: 0; overflow-wrap: anywhere; }
+.tim-row__go { text-decoration: none; }
+
+/* ------------------------------------------------------------------ system settings */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tim-composer { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--glass-opaque); }
+  .tim-composer::before { background: linear-gradient(to bottom, transparent, var(--glass-opaque)); }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .tim-composer { background: var(--glass-opaque); }
+  .tim-composer::before { background: linear-gradient(to bottom, transparent, var(--glass-opaque)); }
+}
+@media (prefers-contrast: more) {
+  .tim-composer { border-top: 2px solid var(--color-text); }
+  .msg__bubble, .tim-context, .tim-link { box-shadow: inset 0 0 0 2px var(--color-text); }
+  .tim-note { box-shadow: inset 4px 0 0 var(--color-info), inset 0 0 0 1px var(--color-text); }
+  .tim-safe { box-shadow: inset 0 0 0 3px var(--color-text); }
+  .tim-pro { box-shadow: inset 4px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-text); }
+  .navbar__action--tim { box-shadow: inset 0 0 0 2px var(--color-text); }
+  .msg__mark, .tim-row__mark { box-shadow: inset 0 0 0 2px var(--color-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg, .tim-text > p, .tim-text > ol > li, .tim-text > ul > li { animation: none; }       /* whole paragraphs and steps appear as each one completes */
+  .tim-dots > i { animation: none; opacity: 0.7; }                                          /* static dots; the words "Tim is thinking…" stay */
+  .navbar__action--tim:active, .tim-call:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .tim-composer { background: Canvas; border-top: 2px solid CanvasText; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .tim-composer::before { display: none; }
+  .msg__bubble, .tim-context, .tim-note, .tim-safe, .tim-pro, .tim-link, .navbar__action--tim, .msg__mark, .tim-row__mark, .tim-safe__badge { border: 1px solid CanvasText; }
+  .tim-safe { border-width: 3px; }
+  .tim-safe__badge { background: Canvas; color: CanvasText; }
+  .tim-call { background: ButtonText; color: ButtonFace; }
+  .tim-link__query, .tim-link__label { color: LinkText; }
+  .tim-dots > i { background: CanvasText; }
+}
+
+/* ------------------------------------------------------------------ wider screens and large text */
+@media (min-width: 640px) {
+  .msg__bubble { max-width: min(75%, 28rem); }
+}
+@media (max-width: 22.5rem) {
+  .tim-safe__head { align-items: flex-start; }
+  .tim-foot { flex-direction: column; align-items: flex-start; }
+  .navbar__action--tim { padding: 0 var(--space-2); }
+}
