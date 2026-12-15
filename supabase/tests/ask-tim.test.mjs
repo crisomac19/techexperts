@@ -9,10 +9,10 @@ import path from "node:path";
 import { world, rpc, choreIn, uuid, A, B, C, D, E } from "../../tests/db/jobboard-lib.mjs";
 import { MIGRATIONS_DIR } from "../../tests/db/harness.mjs";
 
-const begin = async (who, jobId) => { const r = await rpc(who, "ask_tim_begin", jobId === undefined ? {} : { p_job_id: jobId }); return r.ok ? r.value : r; };
+const begin = async (who, jobId) => { const r = await rpc(who, "ask_tim_begin", jobId === undefined ? {} : { p_chore_id: jobId }); return r.ok ? r.value : r; };
 const uses = (w, user) => w.db.adminQuery("select count(*)::int as n from private.ask_tim_uses where user_id = $1", [user]).then((r) => r.rows[0].n);
 /** Seed `n` past uses as the owner of the database. `ago` is an interval string. */
-async function seed(w, { user, household = null, n, ago }) {
+async function seed(w, { user, household, n, ago }) {
   await w.db.admin(
     `insert into private.ask_tim_uses (user_id, household_id, used_at)
      select $1, $2, now() - $3::interval + (g || ' seconds')::interval from generate_series(1, $4) g`, [user, household, ago, n]);
@@ -119,33 +119,40 @@ describe("who may ask, and the job lookup", () => {
     const id = uuid();
     assert.equal((await rpc(w.C, "create_chore", { p_household_id: w.H2, p_title: "Cleo secret job", p_id: id })).ok, true);
     const r = await begin(w.A, id);
-    assert.deepEqual(r, { ok: false, reason: "not_found" });
+    assert.deepEqual(r, { ok: false, error: "not_found" });
     assert.ok(!JSON.stringify(r).includes("Cleo"));
     assert.equal(await uses(w, A), 0);
   });
   test("deny: a job id that does not exist gives the SAME answer as another household's job", async () => {
-    assert.deepEqual(await begin(w.A, uuid()), { ok: false, reason: "not_found" });
+    assert.deepEqual(await begin(w.A, uuid()), { ok: false, error: "not_found" });
   });
-  test("allow: a person with NO household may ask a general question; counted per person, household_id null", async () => {
+  test("deny: a person with NO household may not use Tim: no_household, nothing recorded", async () => {
     await clear(w);
-    assert.deepEqual(await begin(w.E), { ok: true, job: null });
-    const { rows } = await w.db.adminQuery("select user_id, household_id from private.ask_tim_uses");
-    assert.deepEqual(rows, [{ user_id: E, household_id: null }]);
-  });
-  test("deny: a person with no household cannot attach any job (not_found), even a real one", async () => {
-    await clear(w);
-    const id = await choreIn(w, "open");
-    assert.deepEqual(await begin(w.E, id), { ok: false, reason: "not_found" });
+    assert.deepEqual(await begin(w.E), { ok: false, error: "no_household" });
     assert.equal(await uses(w, E), 0);
   });
-  test("a person who left their household can still ask, and cannot read its jobs", async () => {
+  test("deny: no_household also wins over a chore id, real or not, and returns none of its text", async () => {
+    const id = await choreIn(w, "open");
+    assert.deepEqual(await begin(w.E, id), { ok: false, error: "no_household" });
+    assert.deepEqual(await begin(w.E, uuid()), { ok: false, error: "no_household" });
+  });
+  test("deny: a cancelled job is not_found (one answer with missing and other household), nothing counted", async () => {
+    await clear(w);
+    const id = await choreIn(w, "cancelled");
+    assert.deepEqual(await begin(w.A, id), { ok: false, error: "not_found" });
+    assert.equal(await uses(w, A), 0);
+  });
+  test("allow: done, checked and needs-a-pro jobs are fine", async () => {
+    for (const st of ["done", "verified", "needs_pro"]) assert.equal((await begin(w.A, await choreIn(w, st))).ok, true, st);
+  });
+  test("a person who left their household gets no_household from then on", async () => {
     const id = await choreIn(w, "open");
     assert.equal((await begin(w.D, id)).ok, true);
     await w.db.admin("delete from public.household_members where user_id = $1", [D]);
-    assert.equal((await begin(w.D)).ok, true);
-    assert.deepEqual(await begin(w.D, id), { ok: false, reason: "not_found" });
+    assert.deepEqual(await begin(w.D), { ok: false, error: "no_household" });
+    assert.deepEqual(await begin(w.D, id), { ok: false, error: "no_household" });
   });
-  test("p_job_id is the only argument; an unknown named argument is refused", async () => {
+  test("p_chore_id is the only argument; an unknown named argument is refused", async () => {
     const r = await w.A.attempt("select public.ask_tim_begin(p_title => 'x')");
     assert.ok(r.error);
   });
@@ -162,7 +169,7 @@ describe("caps (D39 item 4): 10 per person per hour, 30 per person per day, 60 p
     for (let i = 1; i <= 10; i++) assert.equal((await begin(w.A)).ok, true, `question ${i}`);
     const r = await begin(w.A);
     assert.equal(r.ok, false);
-    assert.equal(r.reason, "rate_limited");
+    assert.equal(r.error, "rate_limited");
     assert.ok(Number.isInteger(r.retry_after_seconds) && r.retry_after_seconds >= 1 && r.retry_after_seconds <= 3600, JSON.stringify(r));
     assert.equal(await uses(w, A), 10);
   });
@@ -176,7 +183,7 @@ describe("caps (D39 item 4): 10 per person per hour, 30 per person per day, 60 p
     await clear(w);
     await seed(w, { user: A, household: w.H1, n: 10, ago: "50 minutes" });   // oldest at about 50m - 10s => about 10m left
     const r = await begin(w.A);
-    assert.equal(r.reason, "rate_limited");
+    assert.equal(r.error, "rate_limited");
     assert.ok(r.retry_after_seconds >= 590 && r.retry_after_seconds <= 610, String(r.retry_after_seconds));
   });
   test("the hourly window rolls: 10 uses 61 minutes ago do not count", async () => {
@@ -189,7 +196,7 @@ describe("caps (D39 item 4): 10 per person per hour, 30 per person per day, 60 p
     await seed(w, { user: A, household: w.H1, n: 29, ago: "5 hours" });
     assert.equal((await begin(w.A)).ok, true);                                   // the 30th
     const r = await begin(w.A);                                                 // the 31st
-    assert.equal(r.reason, "rate_limited");
+    assert.equal(r.error, "rate_limited");
     assert.ok(r.retry_after_seconds > 3600, "the day cap, not the hour cap, is what blocks: " + r.retry_after_seconds);
   });
   test("the daily window rolls: 30 uses 25 hours ago do not count", async () => {
@@ -203,21 +210,12 @@ describe("caps (D39 item 4): 10 per person per hour, 30 per person per day, 60 p
     await seed(w, { user: D, household: w.H1, n: 30, ago: "5 hours" });         // 59 in the household
     assert.equal((await begin(w.B)).ok, true);                                   // B has used none: the 60th
     const r = await begin(w.B);                                                 // the 61st, B is far below the person caps
-    assert.equal(r.reason, "rate_limited");
+    assert.equal(r.error, "rate_limited");
     assert.ok(r.retry_after_seconds >= 1);
     assert.equal(await uses(w, B), 1);
   });
-  test("the household cap does not touch another household or a person with no household", async () => {
+  test("the household cap does not touch another household", async () => {
     assert.equal((await begin(w.C)).ok, true);
-    assert.equal((await begin(w.E)).ok, true);
-  });
-  test("a person with no household is held to the person caps only (10 per hour)", async () => {
-    await clear(w);
-    for (let i = 1; i <= 10; i++) assert.equal((await begin(w.E)).ok, true);
-    assert.equal((await begin(w.E)).reason, "rate_limited");
-    await clear(w);
-    await seed(w, { user: E, household: null, n: 30, ago: "5 hours" });
-    assert.equal((await begin(w.E)).reason, "rate_limited");
   });
   test("a refused job lookup or a refused cap spends nothing: 10 used, ten refused calls, still 10", async () => {
     await clear(w);
@@ -228,16 +226,17 @@ describe("caps (D39 item 4): 10 per person per hour, 30 per person per day, 60 p
   });
   test("a member at the cap who asks about a foreign job still gets not_found, not a cap hint about the job", async () => {
     const r = await begin(w.A, uuid());
-    assert.equal(r.reason, "not_found");
+    assert.equal(r.error, "not_found");
   });
-  test("rows are kept when the household is deleted (set null) and removed when the account is deleted (cascade)", async () => {
+  test("rows go when the household is deleted or the account is deleted (cascade); household_id is never null", async () => {
     await clear(w);
     await seed(w, { user: C, household: w.H2, n: 2, ago: "1 hour" });
+    await seed(w, { user: B, household: w.H1, n: 1, ago: "1 hour" });
+    assert.equal((await w.db.adminQuery("select is_nullable from information_schema.columns where table_schema='private' and table_name='ask_tim_uses' and column_name='household_id'")).rows[0].is_nullable, "NO");
     await w.db.admin("delete from public.households where id = $1", [w.H2]);
-    assert.equal(await uses(w, C), 2);
-    assert.equal((await w.db.adminQuery("select count(*)::int as n from private.ask_tim_uses where user_id = $1 and household_id is null", [C])).rows[0].n, 2);
-    await w.db.admin("delete from auth.users where id = $1", [C]);
     assert.equal(await uses(w, C), 0);
+    await w.db.admin("delete from auth.users where id = $1", [B]);
+    assert.equal(await uses(w, B), 0);
   });
 });
 
@@ -247,16 +246,16 @@ describe("purge and idempotent migration", () => {
   before(async () => { w = await world(); });
   after(async () => { await w.db.close(); w = null; });
 
-  test("a call deletes the caller's rows and their household's rows older than 2 days, and nobody else's", async () => {
+  test("a successful call deletes this household's rows older than 2 days, and nobody else's", async () => {
     await clear(w);
     await seed(w, { user: A, household: w.H1, n: 2, ago: "3 days" });
     await seed(w, { user: B, household: w.H1, n: 2, ago: "3 days" });      // same household
-    await seed(w, { user: E, household: null, n: 2, ago: "3 days" });      // unrelated person
+    await seed(w, { user: C, household: w.H2, n: 2, ago: "3 days" });      // another household
     await seed(w, { user: A, household: w.H1, n: 1, ago: "47 hours" });    // still inside 2 days
     assert.equal((await begin(w.A)).ok, true);
     assert.equal(await uses(w, A), 2);   // the 47-hour row + the new one
     assert.equal(await uses(w, B), 0);
-    assert.equal(await uses(w, E), 2);
+    assert.equal(await uses(w, C), 2);
   });
   test("running the migration again changes nothing: rows kept, grants and function intact", async () => {
     await clear(w);

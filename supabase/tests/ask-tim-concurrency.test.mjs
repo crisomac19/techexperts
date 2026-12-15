@@ -1,4 +1,4 @@
-// Real concurrency for ask_tim_begin (D39 limits): two connections to a throwaway local PostgreSQL on a unix socket.
+// Real concurrency for ask_tim_begin (D39 limits, ADR 0008 section 3): two connections to a throwaway local PostgreSQL on a unix socket.
 // PGlite is one connection and cannot do this. If no local Postgres can start, these tests are reported as SKIPPED with the
 // reason: that means NOT RUN, not passed. Run: node --test supabase/tests/ask-tim-concurrency.test.mjs
 import { test, before, after, describe } from "node:test";
@@ -53,21 +53,8 @@ describe("two connections at the same instant", () => {
     const p2 = asA(A, "select public.ask_tim_begin();");
     const out = [json(await p1), json(await p2)];
     assert.equal(out.filter((o) => o.ok === true).length, 1, JSON.stringify(out));
-    assert.equal(out.filter((o) => o.reason === "rate_limited").length, 1, JSON.stringify(out));
+    assert.equal(out.filter((o) => o.error === "rate_limited").length, 1, JSON.stringify(out));
     assert.equal(sql(`select count(*) from private.ask_tim_uses where user_id = '${A}'`), "10");
-  });
-
-  test("a person with NO household: the same exactness (the per-person lock, no household row to lock)", async (t) => {
-    if (skip()) return t.skip(String(skip()));
-    sql("delete from private.ask_tim_uses");
-    seed(E, null, 9, "10 minutes");
-    const p1 = asA(E, "select public.ask_tim_begin(); select pg_sleep(1.5);");
-    await sleep(500);
-    const p2 = asA(E, "select public.ask_tim_begin();");
-    const out = [json(await p1), json(await p2)];
-    assert.equal(out.filter((o) => o.ok === true).length, 1, JSON.stringify(out));
-    assert.equal(out.filter((o) => o.reason === "rate_limited").length, 1, JSON.stringify(out));
-    assert.equal(sql(`select count(*) from private.ask_tim_uses where user_id = '${E}'`), "10");
   });
 
   test("the household cap is exact across two different people at once: 59 used, exactly one of B and D is allowed", async (t) => {
@@ -79,19 +66,21 @@ describe("two connections at the same instant", () => {
     const p2 = asA(D, "select public.ask_tim_begin();");
     const out = [json(await p1), json(await p2)];
     assert.equal(out.filter((o) => o.ok === true).length, 1, JSON.stringify(out));
-    assert.equal(out.filter((o) => o.reason === "rate_limited").length, 1, JSON.stringify(out));
+    assert.equal(out.filter((o) => o.error === "rate_limited").length, 1, JSON.stringify(out));
     assert.equal(sql(`select count(*) from private.ask_tim_uses where household_id = '${H}'`), "60");
   });
 
-  test("different people with no shared limit do not wait for each other (no global lock)", async (t) => {
+  test("a person with no household takes no lock: no_household comes back while another call holds the household lock", async (t) => {
     if (skip()) return t.skip(String(skip()));
-    sql("delete from private.ask_tim_uses");
-    const holder = asA(E, "select public.ask_tim_begin(); select pg_sleep(2.5);");   // holds E's per-person lock
+    const holder = pg.session("hl", `begin; select 1 from public.households where id = '${H}' for no key update; select pg_sleep(2.5); commit;`);
     await sleep(500);
     const t0 = Date.now();
-    const other = await asA(A, "select public.ask_tim_begin();");
-    assert.equal(json(other).ok, true);
-    assert.ok(Date.now() - t0 < 1500, "A waited for E");
+    const r = json(await asA(E, "select public.ask_tim_begin();"));
+    assert.deepEqual(r, { ok: false, error: "no_household" });
+    assert.ok(Date.now() - t0 < 1500, "E waited for the lock");
+    const t1 = Date.now();
+    assert.equal(json(await asA(A, "select public.ask_tim_begin();")).ok, true);
+    assert.ok(Date.now() - t1 > 1000, "a member does wait for the household lock");
     await holder;
   });
 });
