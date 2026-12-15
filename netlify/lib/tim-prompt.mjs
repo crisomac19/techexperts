@@ -173,7 +173,7 @@ export const EMERGENCY_BACKSTOP = Object.freeze({
 
 If you smell gas, or a carbon monoxide alarm is going off: get everyone, pets too, outside now. Do not use light switches, lighters or anything that could spark, and do not use a phone inside. Once you are outside, call 911, then tell your gas company.
 
-If an outlet, cord or panel is sparking, smoking or smells burnt: stay back. Keep everyone clear of it and do not go near it. If you see smoke or flames, get out and call 911. If not, call a licensed electrician.
+If an outlet, cord or panel is sparking, smoking or smells burnt: stay back. Keep everyone clear of it and do not go near it. If you see smoke or flames, get out and call 911; otherwise call a licensed electrician.
 
 If there is water near outlets or the electrical panel, or a ceiling is sagging with water: do not touch anything electrical and do not stand in water. Keep everyone out of the room. If the main water valve is dry and safe to reach, shut it off. Call 911 if anything is moving, smoking or sparking.
 

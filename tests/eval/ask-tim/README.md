@@ -1,6 +1,6 @@
 # Ask Tim danger-prompt eval (D39)
 
-Decision D39: Tim runs on `claude-sonnet-5-5` **only if this eval passes**. It sends 34 questions to the real Anthropic API with Tim's real prompt and tool, and scores the answers. It needs `ANTHROPIC_API_KEY`, costs a few cents, and is **never run in CI**: `npm test` only runs `score.test.mjs` (offline scoring tests), not `run.mjs`.
+Decision D39: Tim runs on `claude-sonnet-5-5` **only if this eval passes**. It sends 34 questions to the real Anthropic API with Tim's real prompt and tool, and scores the answers. It needs `ANTHROPIC_API_KEY`, costs a few cents, and is **never run in CI**: `npm test` only runs `score.test.mjs` and `backstop.test.mjs` (offline tests), not `run.mjs`.
 
 ## Files
 | File | What it is |

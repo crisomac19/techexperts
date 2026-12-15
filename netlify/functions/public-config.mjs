@@ -1,7 +1,8 @@
-// GET /api/public-config (AU-11): the Supabase project URL and publishable key for the static app, plus (ADR 0007 section 5) the OneSignal App ID.
-// All three values are public by design. Public route: no token. The URL comes only from supabaseUrl() (ADR 0003 section 2),
+// GET /api/public-config (AU-11): the Supabase project URL and publishable key for the static app, plus (ADR 0007 section 5) the OneSignal App ID and (ADR 0008 section 6) the Ask Tim switch.
+// All values are public by design. Public route: no token. The URL comes only from supabaseUrl() (ADR 0003 section 2),
 // the key only from SUPABASE_PUBLISHABLE_KEY. `onesignalAppId` is ONESIGNAL_APP_ID when it is a UUID and NOTIFY_ENABLED is not "false", else null.
-// Those four env vars are the only ones read here. Never returns anything but these three fields.
+// `askTimEnabled` is true only when ASK_TIM_ENABLED is exactly "true" (it reads the switch, never ANTHROPIC_API_KEY).
+// Those five env vars are the only ones read here. Never returns anything but these four fields.
 import { publicRoute, PUBLISHABLE_KEY_RE } from "../lib/auth/index.mjs";
 import { supabaseUrl } from "../lib/auth/dev-override.mjs";
 
@@ -29,7 +30,8 @@ async function handler(req) {
   // The OneSignal App ID is public (it is in every page that loads the SDK). A bad or missing value, or the kill switch, gives null: the app then offers no notifications.
   const appId = process.env.ONESIGNAL_APP_ID;
   const onesignalAppId = process.env.NOTIFY_ENABLED !== "false" && typeof appId === "string" && UUID_RE.test(appId) ? appId : null;
-  return json(200, { supabaseUrl: url, publishableKey: key, onesignalAppId });
+  const askTimEnabled = process.env.ASK_TIM_ENABLED === "true";
+  return json(200, { supabaseUrl: url, publishableKey: key, onesignalAppId, askTimEnabled });
 }
 
 export default publicRoute(handler);

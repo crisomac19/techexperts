@@ -9,7 +9,7 @@ const KEY = "sb_publishable_testkey123";
 const URL_OK = "https://abcd1234.supabase.co";
 const get = (headers = {}, method = "GET") => new Request(`${SITE}/api/public-config`, { method, headers });
 const APP_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const ENV = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "CONTEXT", "URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "ONESIGNAL_APP_ID", "NOTIFY_ENABLED", "ONESIGNAL_REST_API_KEY", "ONESIGNAL_IDV_PRIVATE_KEY"];
+const ENV = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "CONTEXT", "URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "ONESIGNAL_APP_ID", "NOTIFY_ENABLED", "ONESIGNAL_REST_API_KEY", "ONESIGNAL_IDV_PRIVATE_KEY", "ASK_TIM_ENABLED", "ANTHROPIC_API_KEY"];
 
 beforeEach(() => {
   for (const k of ENV) delete process.env[k];
@@ -24,10 +24,10 @@ test("default export is wrapped by publicRoute; config path and rate limit prese
   assert.ok(config.rateLimit.windowLimit > 0);
 });
 
-test("200 returns exactly { supabaseUrl, publishableKey, onesignalAppId } with no-store; onesignalAppId is null until the owner sets ONESIGNAL_APP_ID", async () => {
+test("200 returns exactly { supabaseUrl, publishableKey, onesignalAppId, askTimEnabled } with no-store; onesignalAppId is null until the owner sets ONESIGNAL_APP_ID", async () => {
   const res = await handler(get({ "Sec-Fetch-Site": "same-origin" }));
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY, onesignalAppId: null });
+  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY, onesignalAppId: null, askTimEnabled: false });
   assert.equal(res.headers.get("cache-control"), "no-store");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
   assert.equal(res.headers.get("access-control-allow-origin"), null);
@@ -54,7 +54,7 @@ test("a bad or missing App ID never turns the response into an error: Supabase c
   process.env.ONESIGNAL_APP_ID = "garbage";
   const res = await handler(get());
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY, onesignalAppId: null });
+  assert.deepEqual(await res.json(), { supabaseUrl: URL_OK, publishableKey: KEY, onesignalAppId: null, askTimEnabled: false });
 });
 
 test("ignores other secrets in env: they never appear in the body (the REST key and the identity key included)", async () => {
@@ -64,7 +64,7 @@ test("ignores other secrets in env: they never appear in the body (the REST key 
   process.env.ONESIGNAL_IDV_PRIVATE_KEY = "nope";
   process.env.ONESIGNAL_APP_ID = APP_ID;
   const text = await (await handler(get())).text();
-  assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ["onesignalAppId", "publishableKey", "supabaseUrl"]);
+  assert.deepEqual(Object.keys(JSON.parse(text)).sort(), ["askTimEnabled", "onesignalAppId", "publishableKey", "supabaseUrl"]);
   assert.ok(!text.includes("nope"));
 });
 
@@ -107,4 +107,14 @@ test("405 on POST with Allow: GET", async () => {
   const res = await handler(get({ Origin: SITE }, "POST"));
   assert.equal(res.status, 405);
   assert.equal(res.headers.get("allow"), "GET");
+});
+
+test("askTimEnabled (ADR 0008 section 6): true only for the exact value true; never reads ANTHROPIC_API_KEY", async () => {
+  const flag = async () => (await (await handler(get())).json()).askTimEnabled;
+  assert.equal(await flag(), false, "unset is off");
+  for (const v of ["", "TRUE", "True", "1", "yes", " true", "false"]) { process.env.ASK_TIM_ENABLED = v; assert.equal(await flag(), false, JSON.stringify(v)); }
+  process.env.ASK_TIM_ENABLED = "true";
+  assert.equal(await flag(), true, "true with no Anthropic key still reports the switch only");
+  process.env.ANTHROPIC_API_KEY = "dummy";
+  assert.equal(await flag(), true);
 });
