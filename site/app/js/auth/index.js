@@ -8,6 +8,7 @@ import { safeNext, DEFAULT_NEXT } from "./safe-next.js";
 
 export { safeNext, DEFAULT_NEXT, createAuthClient };
 export { loadPublicConfig, validateConfig } from "./config.js";
+export { clearTimKeys, TIM_PREFIX } from "./flows.js";
 export { MIN_PASSWORD_LENGTH, CALLBACK_PATH, RESET_PATH, EMAIL_LINK_TYPES } from "./flows.js";
 
 export function createAuth({ supabase, origin = globalThis.location?.origin, location = globalThis.location, history = globalThis.history, storage = globalThis.sessionStorage } = {}) {
@@ -18,7 +19,7 @@ export function createAuth({ supabase, origin = globalThis.location?.origin, loc
   return {
     supabase, // for the console's own helpers; never use it to write profiles.role
     signUp: ({ email, password }) => flows.signUp({ supabase, origin, email, password }),
-    signIn: ({ email, password }) => flows.signIn({ supabase, email, password }),
+    signIn: ({ email, password }) => flows.signIn({ supabase, email, password, storage }),
     startGoogle: ({ next } = {}) => flows.startGoogle({ supabase, origin, storage, next }),
     handleCallback: () => flows.handleCallback({ supabase, location, history, storage }),
     rememberNext: (next) => flows.rememberNext(storage, next),

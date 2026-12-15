@@ -198,6 +198,8 @@ async function main() {
     ANTHROPIC_API_KEY: dummy("mock-anthropic"),
     GITHUB_TOKEN: dummy("mock-github"),
     GOOGLE_MAPS_API_KEY: dummy("mock-google"), // a dummy: it only reaches the Places mock (ADR 0006 section 7); never a real key
+    // Ask Tim (D39): off in a default run, like the notify app ID. QA_ASK_TIM=1 turns the real /api/tim function on against the Anthropic mock (tests/e2e/main/ask-tim-real.spec.mjs).
+    ...(process.env.QA_ASK_TIM === "1" && site === "main" ? { ASK_TIM_ENABLED: "true" } : {}),
     ...(site === "console" ? { CONSOLE_ENABLED: "true", CONSOLE_ADMIN_USER_IDS: seed.users.admin.id } : {}),
   };
   fs.mkdirSync(env.HOME, { recursive: true });

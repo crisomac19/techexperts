@@ -453,3 +453,15 @@ test("recovery sweep and abandonRecovery (the boot-time sign-out) remove the hl.
   st = TIM(); const auth = createAuth({ supabase: fake(), origin: ORIGIN, location: { href: `${ORIGIN}/app/`, pathname: "/app/" }, history: hist(), storage: st });
   st.setItem(flows.RECOVERY_KEY, "1"); await auth.sweepAbandonedRecovery(); assert.deepEqual(left(st), KEEP);
 });
+test("a successful log in (password, Google code, email link) removes the hl.tim. keys; a failed one keeps them (T27: no SIGNED_OUT on a 401 redirect)", async () => {
+  let st = TIM(); assert.equal((await flows.signIn({ supabase: fake(), email: "a@b.co", password: "pw", storage: st })).status, "signed_in"); assert.deepEqual(left(st), KEEP);
+  st = TIM(); assert.equal((await flows.signIn({ supabase: fake({ fail: { signInWithPassword: 1 } }), email: "a@b.co", password: "pw", storage: st })).status, "failed"); assert.ok(left(st).includes("hl.tim.v1.general"), "a failed log in changes nothing");
+  st = TIM(); assert.equal((await flows.handleCallback({ supabase: fake(), location: loc(`${CB}?code=abc`), history: hist(), storage: st })).status, "signed_in"); assert.deepEqual(left(st), KEEP);
+  st = TIM(); assert.equal((await flows.handleCallback({ supabase: fake(), location: loc(`${CB}?token_hash=h&type=email`), history: hist(), storage: st })).status, "signed_in"); assert.deepEqual(left(st), KEEP);
+  st = TIM(); assert.equal((await flows.handleCallback({ supabase: fake({ fail: { exchangeCodeForSession: 1 } }), location: loc(`${CB}?code=abc`), history: hist(), storage: st })).status, "error"); assert.ok(left(st).includes("hl.tim.v1.general"));
+  st = TIM(); const auth = createAuth({ supabase: fake(), origin: ORIGIN, location: loc(CB), history: hist(), storage: st });
+  await auth.signIn({ email: "a@b.co", password: "pw" }); assert.deepEqual(left(st), KEEP, "createAuth passes its storage to signIn");
+});
+test("index.js exports clearTimKeys and TIM_PREFIX for the pages (household leave)", async () => {
+  const m = await import("../../site/app/js/auth/index.js"); assert.equal(m.TIM_PREFIX, "hl.tim."); const st = TIM(); m.clearTimKeys(st); assert.deepEqual(left(st), KEEP);
+});

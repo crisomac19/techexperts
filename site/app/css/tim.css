@@ -243,7 +243,7 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
   .tim-safe { border-width: 3px; }
   .tim-safe__message { border-top-color: CanvasText; }
   .tim-safe__badge { background: Canvas; color: CanvasText; }
-  .tim-call { background: ButtonText; color: ButtonFace; }
+  .tim-call { background: ButtonFace; color: ButtonText; border: 2px solid ButtonText; }   /* same reason as .btn--primary in app.css */
   .tim-link__query, .tim-link__label { color: LinkText; }
   .tim-dots > i { background: CanvasText; }
 }

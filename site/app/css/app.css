@@ -18,7 +18,7 @@ body {
 }
 h1, h2, h3, p { margin: 0; }
 img, svg { display: block; max-width: 100%; }
-button, input { font: inherit; color: inherit; }
+button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 
@@ -378,7 +378,7 @@ details > :not(summary) { margin-top: var(--space-1); }
 /* Windows high contrast and similar. */
 @media (forced-colors: active) {
   .btn, .btn-google, .field__input, .card, .list, .tabbar, .sheet, .toast, .banner { border: 1px solid CanvasText; }
-  .btn--primary { background: ButtonText; color: ButtonFace; }
+  .btn--primary { background: ButtonFace; color: ButtonText; border: 2px solid ButtonText; }   /* not ButtonText fill: Chromium paints a Canvas backplate behind the label and ButtonFace text vanished on it */
   .toast { background: Canvas; color: CanvasText; }   /* the glass inverse text colour has no Canvas behind it once backgrounds are forced */
   :focus-visible { outline-color: Highlight; }
   .tabbar__item[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
