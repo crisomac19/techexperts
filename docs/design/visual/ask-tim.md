@@ -152,7 +152,7 @@ A `.chip` in the right of `.msg__head`, riding on the shared chip (text always `
 
 **Job-page row.** `section.card.tim-row`: `.tim-row__head` (40 px tinted mark with the same icon, then TM-01 "Not sure how to fix it?" at 500 weight), then `a.btn.btn--secondary.tim-row__go` **Ask Tim** full width (48 px; accessible name TM-03). Secondary style, so the job page keeps one primary button. It sits under `.detail__actions` and above Details. It is a plain card: no glass, no tab bar interaction. At large text the head wraps and the button stays full width.
 
-## 8. Contrast (`node docs/design/visual/css/check-app.mjs`: 650 pass, 0 fail)
+## 8. Contrast (`node docs/design/visual/css/check-app.mjs`: 652 pass, 0 fail)
 
 Ratios are the lower of light and dark, measured; glass pairs are against the worst of 11 backdrops (white, black, the seven brand colours and two neutrals).
 
@@ -185,11 +185,28 @@ The check also verifies the structure that fails silently in a browser: 44 px ta
 | Forced colors | Composer on `Canvas` with a 2 px rule; every card, bubble and the badge get a real border; the emergency card gets a 3 px border; Call 911 uses `ButtonText`; links use `LinkText` |
 | 200 % text, 320 px | Send under the field; foot stacks; the safe-card head aligns top; chips and ideas wrap; the video query clamps at two lines |
 
+### 9a. Long job title in the Back link (v2.4, card T35, QA F4)
+
+Bug: board.css makes `.navbar__action` nowrap and non-shrinking, so a 96-character title gave a 701 px page at 320 px and pushed the composer row off screen (WCAG 1.4.10).
+
+Fix (`tim.css`, "back link with a long job title"):
+- `.navbar` gets `min-width: 0; max-width: 100%`.
+- `.navbar .navbar__action--back`: `flex: 1 1 0; max-width: max-content; min-width: var(--target)`. Basis 0 makes the bar's wrapping count the link as 44 px, so it stays on the same row as "New chat" instead of wrapping under it; the cap stops it growing past its text, so a short title keeps a tight hit area.
+- `.navbar__back-text` (the span Juno adds inside the link, after the chevron): one line, `overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0`. The chevron icon is `flex: none`.
+- `#navbar-more { flex: none }` and its button `white-space: nowrap`: "New chat" never shrinks and keeps its 44 px height and a text-width target.
+- The focus ring sits on the link (the span clips nothing outside itself), so it is not cut off.
+
+Accessibility (Juno's markup): the ellipsis is visual only. The full title must stay in the DOM text of the span and in the link's `aria-label="Back to {title}"` (already set in `tim.mjs`), so screen readers and Voice Control hear it whole. Add `title="{job title}"` on the link only if Juno wants a pointer hover tooltip; it is not relied on. Do not write the truncated text in JS.
+
+Measured (Chromium, 320 px, 96-character title, scripts off): page `scrollWidth` 320; Back link 173 x 44; "New chat" 107 x 44 on the same row. Quinn's `ask-tim-a11y.spec.mjs` "320 px and 640 px" must be re-run once Juno's span is in; its later assertions (answer, emergency, pro, fallback at 320 px) have not run yet.
+
+Other navbars that show a title: the job page's Back link is the fixed word "Jobs" (no title, no bug). The pros page ("Find pros nearby") shows the job title in `#back`, but `pros.css` already lets that link wrap with `overflow-wrap: anywhere` (v2.2), and `tim.css` is not loaded there, so it wraps rather than truncates and does not overflow. No change. If Juno ever adds the span to pros, it also needs `pros.css` to stay: the span is `nowrap` only where `tim.css` loads.
+
 ## 10. Markup recipe (class contract for Juno)
 
 ```
 <body class="app-shell app-shell--tim">
-  <header class="navbar"> a.navbar__action.navbar__action--back (job title or "Jobs") · button.btn.btn--quiet "New chat" (once there is a message)
+  <header class="navbar"> a.navbar__action.navbar__action--back#back > svg.icon + span.navbar__back-text (job title or "Jobs"; `aria-label="Back to {title}"` on the link) · #navbar-more > button.btn.btn--quiet "New chat" (once there is a message)
   <main class="page tim" id="main">
     h1.page__title[tabindex=-1] "Ask Tim"
     p.tim-context   (job chat only)

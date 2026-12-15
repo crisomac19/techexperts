@@ -308,3 +308,52 @@ test("F-1: the page checks the owner before every send, with no question sent on
   assert.ok(check > 0 && asks > check, "ownsThread is checked before askTim");
   assert.match(src, /M\.loadThread\(store, jobId, uid\)/);
 });
+
+// ---- T34: Quinn's Ask Tim gate findings
+const srcOf = (p) => fs.readFileSync(path.join(root, p), "utf8");
+test("F1: the page starts watching the connection only after everything syncSend reads exists", () => {
+  const s = srcOf("site/app/js/pages/tim.mjs");
+  const at = s.indexOf("watchOffline({ offlineText");
+  assert.equal(s.split("watchOffline({ offlineText").length, 2, "one call");
+  for (const needle of ['const input = h("textarea"', "const counter =", "const err =", "const why =", "const sendBtn =", "const vars =", "const paint =", "const autosize ="]) {
+    const i = s.indexOf(needle); assert.ok(i > 0 && i < at, `${needle} must come before watchOffline`);
+  }
+});
+test("F3: after an emergency the error line is role=status, not a second alert; without one it stays the alert", async () => {
+  const { noticeEl } = await import("../../site/app/js/components/tim-parts.mjs");
+  assert.equal(noticeEl({ text: "x", error: true, live: true }).attrs.role, "alert");
+  assert.equal(noticeEl({ text: "x", error: true, status: true }).attrs.role, "status");
+  assert.ok(!noticeEl({ text: "x", error: true }).attrs.role);
+  const s = srcOf("site/app/js/pages/tim.mjs");
+  assert.equal((s.match(/live: live && !m\.emergency, status: live && !!m\.emergency/g) ?? []).length, 2); // both stream-state notices
+});
+test("F4: the Back link keeps its label in .navbar__back-text and the full title in its accessible name", () => {
+  const s = srcOf("site/app/js/pages/tim.mjs");
+  assert.match(s, /class: "navbar__back-text"/);
+  assert.match(s, /setBack\(S\.job\.title, `Back to \$\{S\.job\.title\}`\)/);
+});
+test("F6: a 400 bad_input offers Try again and New chat, and the notice block passes both through", () => {
+  const f = M.failureFor({ status: 400, error: "bad_input" });
+  assert.deepEqual([f.retry, f.newChat], [true, true]);
+  assert.ok(!/f\.kind !== "bad"/.test(srcOf("site/app/js/pages/tim.mjs")));
+});
+test("F2: return-focus flag is one-shot and set only by a click on a marked link", async () => {
+  const mem = memStore(); let handler = null, target = null;
+  globalThis.window = { sessionStorage: mem };
+  const link = { dataset: { returnFocus: "ask-tim" }, focus() { this.focused = true; } };
+  globalThis.document = { addEventListener: (_t, fn) => { handler = fn; }, querySelector: (q) => (q === '[data-return-focus="ask-tim"]' ? target : null) };
+  const R = await import("../../site/app/js/lib/return-focus.mjs");
+  R.watchReturnFocus();
+  handler({ target: { closest: () => null } });
+  assert.equal(mem.getItem("hl.data.focus"), null);
+  assert.equal(R.restoreReturnFocus("ask-tim"), false);
+  handler({ target: { closest: () => link } });
+  assert.equal(mem.getItem("hl.data.focus"), "ask-tim");
+  assert.equal(R.restoreReturnFocus("other"), false); // another key leaves the flag alone
+  assert.equal(R.restoreReturnFocus("ask-tim"), false); // the element is not drawn yet: flag kept
+  assert.equal(mem.getItem("hl.data.focus"), "ask-tim");
+  target = link;
+  assert.equal(R.restoreReturnFocus("ask-tim"), true); assert.equal(link.focused, true);
+  assert.equal(mem.getItem("hl.data.focus"), null); assert.equal(R.restoreReturnFocus("ask-tim"), false);
+  delete globalThis.window;
+});
