@@ -188,3 +188,23 @@ test("console sign-out: the shared hl.tim. cleanup leaves the console's own sess
   assert.equal((await auth.signOut()).status, "signed_out");
   assert.deepEqual([...m.keys()].sort(), ["hl-console-auth-token", "hl.console.draft.theo", "hl.console.job.theo"]);
 });
+// ---------- T29: a successful log-in now also clears hl.tim. keys; on the console that is a no-op for its own keys ----------
+test("console log-in: the shared hl.tim. cleanup on success leaves the console's token, drafts, jobs, email and auth keys alone", async () => {
+  const { createAuth, TIM_PREFIX } = await import(`${R}/console-site/js/auth/index.js`);
+  assert.equal(TIM_PREFIX, "hl.tim.");
+  const own = ["hl-console-auth-token", "hl.console.draft.theo", "hl.console.job.theo", "hl.console.email", "hl.auth.next", "hl.auth.recovery", "hl-main-origin"];
+  for (const k of own) assert.ok(!k.startsWith(TIM_PREFIX), k); // no console key can ever match the prefix
+  const mk = () => {
+    const m = new Map([...own.map((k) => [k, "v"]), ["hl.tim.v1.general", "x"], ["hl.tim.v1.job.1", "y"]]);
+    return { m, storage: { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) } };
+  };
+  const supa = (error) => ({ auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signInWithPassword: async () => ({ error }) } });
+  const ok = mk();
+  assert.equal((await createAuth({ supabase: supa(null), storage: ok.storage }).signIn({ email: "owner@example.com", password: "pw-long-enough" })).status, "signed_in");
+  assert.deepEqual([...ok.m.keys()].sort(), [...own].sort());
+  const bad = mk(); // a failed log-in changes nothing
+  assert.equal((await createAuth({ supabase: supa({ status: 400 }), storage: bad.storage }).signIn({ email: "owner@example.com", password: "x" })).status, "failed");
+  assert.equal(bad.m.size, own.length + 2);
+  const blocked = { get length() { throw new Error("blocked"); }, key() { throw new Error("blocked"); } }; // storage blocked: log-in still succeeds
+  assert.equal((await createAuth({ supabase: supa(null), storage: blocked }).signIn({ email: "owner@example.com", password: "pw-long-enough" })).status, "signed_in");
+});

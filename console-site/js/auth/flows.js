@@ -26,13 +26,15 @@ export async function signUp({ supabase, origin, email, password }) {
   return error ? { status: "failed" } : { status: "check_your_email" }; // same answer for a new and an existing address (A40)
 }
 
-export async function signIn({ supabase, email, password }) {
+export async function signIn({ supabase, email, password, storage }) {
   const e = String(email ?? "").trim();
   if (!EMAIL_RE.test(e) || typeof password !== "string" || password === "") return { status: "failed", message: GENERIC_SIGN_IN_ERROR };
   const { error } = await supabase.auth.signInWithPassword({ email: e, password });
   // 429 depends on request volume, not on the account, so it can be told apart without leaking anything (A40). Every other error is one message.
   if (error?.status === 429) return { status: "rate_limited", message: RATE_LIMITED_MESSAGE };
-  return error ? { status: "failed", message: GENERIC_SIGN_IN_ERROR } : { status: "signed_in" };
+  if (error) return { status: "failed", message: GENERIC_SIGN_IN_ERROR };
+  clearTimKeys(storage); // a new login starts with no Ask Tim chats, even when the last session ended without a SIGNED_OUT (401 redirect, storage cleared)
+  return { status: "signed_in" };
 }
 
 // "Send it again" for the confirmation email. No password is needed. Every error is one bare "failed" (a per-address cooldown would reveal that a sign-up exists).
@@ -85,14 +87,18 @@ async function runCallback({ supabase, location, history, storage }) {
   if (code) {
     clean();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    return error ? fail() : { status: "signed_in", next: takeNext(storage) };
+    if (error) return fail();
+    clearTimKeys(storage); // same rule as signIn: Google and email-link logins start with no Ask Tim chats
+    return { status: "signed_in", next: takeNext(storage) };
   }
   if (tokenHash) {
     const type = url.searchParams.get("type");
     clean();
     if (!EMAIL_LINK_TYPES.includes(type)) return fail();
     const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-    return error ? fail() : { status: "signed_in", next: takeNext(storage) };
+    if (error) return fail();
+    clearTimKeys(storage); // same rule as signIn: Google and email-link logins start with no Ask Tim chats
+    return { status: "signed_in", next: takeNext(storage) };
   }
   return { status: "nothing_to_do" };
 }

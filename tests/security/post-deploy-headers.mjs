@@ -52,7 +52,7 @@ check("T-NT-10 main /app/job/ script-src names the path-scoped CDN source and no
 check("T-NT-10 main /app/job/ connect-src has https://api.onesignal.com", /connect-src[^;]*https:\/\/api\.onesignal\.com/.test(jobCsp), jobCsp);
 const accountPage = get(main + "/app/account/"); trackSw("/app/account/", accountPage);
 check("T-NT-10 main /app/account/ carries the CDN source too (the Notifications section lives there)", /cdn\.onesignal\.com\/sdks\/web\/v16\//.test(csps(accountPage).join(" ; ")), csps(accountPage).join(" ; "));
-const NO_SDK = ["login", "signup", "forgot", "reset", "join", "start", "auth/callback"];
+const NO_SDK = ["login", "signup", "forgot", "reset", "join", "start", "auth/callback", "tim"]; // /app/tim/ (Ask Tim, D39) never loads the SDK: its question text must not sit beside a third-party script
 for (const name of NO_SDK) {
   const slash = get(`${main}/app/${name}/`); trackSw(`/app/${name}/`, slash);
   check(`T-NT-10 main /app/${name}/ answers 200 and no CSP value names OneSignal`, slash.status === 200 && csps(slash).length > 0 && !names(slash), `status ${slash.status} ${csps(slash).join(" ; ")}`);
