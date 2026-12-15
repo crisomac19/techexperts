@@ -1,6 +1,7 @@
 /* Hearthlist "Ask Tim" (v1, card T7, owner: Sable). Load after tokens.css, app.css, board.css (and pros.css where the page has it).
    Spec and markup recipes: docs/design/visual/ask-tim.md. Flow: docs/design/flows/ask-tim.md. Decisions: docs/decisions.md D39.
    No colour literals (tokens only; checked by docs/design/visual/css/check-app.mjs). No inline style attributes (the main site CSP forbids them).
+   Aligned with docs/design/flows/ask-tim.md (card T18): fixed-copy cards driven by the level, level chip words TM-70 to TM-73, one search row that is never dimmed offline.
    Glass: ONE new floating surface, the composer (a pinned bar over the conversation, like .sheet__footer). Everything else is solid content:
    Tim's words sit on the page, cards are solid, the video row is a solid link. The nav-bar button and job-page row are solid too.
    Script contract (custom properties, set with element.style.setProperty, which the CSP allows):
@@ -43,12 +44,12 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
 }
 
 /* Tim's message: a label row, then plain blocks on the page (no bubble: steps need the full width). */
-.msg__head { display: flex; align-items: center; gap: var(--space-2); min-height: 1.75rem; }
+.msg__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 1.75rem; }   /* wraps so the chip drops under the label at 320 px or large text */
 .msg__mark { display: inline-grid; place-items: center; flex: none; width: 1.75rem; height: 1.75rem; border-radius: var(--radius-full); background: var(--color-primary-bg); color: var(--color-primary); box-shadow: inset 0 0 0 1px var(--color-primary); }
 .msg__mark .icon { width: 1rem; height: 1rem; }
 .msg__who { font-size: var(--text-small); font-weight: 600; line-height: var(--lh-small); }
 .msg__role { color: var(--color-text-muted); font-weight: 500; }                    /* "· AI helper": always visible, never colour alone */
-.msg__head .chip { margin-left: auto; }                                             /* optional level chip, section 5 of the spec */
+.msg__head .chip { margin-left: auto; }                                             /* level chip (TM-70 to TM-73), pushed to the right; it wraps under the label when the row is full */
 .msg__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
 
 /* Tim's plain text, rendered by the page's small renderer: paragraphs, ordered lists, hyphen lists. Nothing else. */
@@ -71,15 +72,16 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
 /* Messages inside an answer: Answer stopped, cut off, couldn't answer, rate-limited, paused: use .banner (error for failures, plain for the rest). */
 .tim-status { margin-top: var(--space-1); }
 
-/* ------------------------------------------------------------------ level chip (optional, copy needs Wren: spec section 5.2)
-   Rides on the shared .chip: text is always --color-text, the icon carries the accent, the ring adds emphasis. */
+/* ------------------------------------------------------------------ level chip (words approved by Wren, TM-70 to TM-73: spec section 5.2)
+   Rides on the shared .chip: text is always --color-text, the icon carries the accent, the ring adds emphasis.
+   Markup: span.chip[data-level] > icon, span.visually-hidden "Tim's rating: " (TM-74), words. Shown only once the level is known; never on her messages. */
 .chip[data-level="diy"] { --chip-accent: var(--color-text-muted); }                                                                      /* outline only, like Open */
 .chip[data-level="diy_careful"] { --chip-bg: var(--color-info-bg); --chip-accent: var(--color-info); --chip-ring: transparent; }
 .chip[data-level="pro"] { --chip-bg: var(--color-primary-bg); --chip-accent: var(--color-primary); --chip-ring: var(--color-primary); }
 .chip[data-level="emergency"] { --chip-bg: var(--color-info-bg); --chip-accent: var(--color-info); --chip-ring: var(--color-info); --chip-ring-w: 2px; font-weight: 700; }
 
 /* ------------------------------------------------------------------ level cards (solid; the first thing in the answer after the label) */
-/* Before you start (diy_careful): information, never alarm. Info blue edge, icon, words. */
+/* Before you start (diy_careful): information, never alarm. Info blue edge, icon, words. Body is one fixed paragraph (TM-32). */
 .tim-note {
   display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-3) var(--space-3) calc(var(--space-3) + 4px);
   border-radius: var(--radius-card); background: var(--color-info-bg); color: var(--color-text);
@@ -90,8 +92,9 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
 .tim-note__title { font-size: var(--text-body); font-weight: 600; line-height: var(--lh-heading); }
 .tim-note ul { margin: 0; padding-left: 1.25rem; display: grid; gap: var(--space-1); }
 .tim-note li::marker { color: var(--color-info); }
+.tim-note p { overflow-wrap: anywhere; }
 
-/* Make it safe first (emergency): calm but unmistakable. It is the first block, it wears a full 2 px ring and a filled badge,
+/* Make it safe first (emergency): calm but unmistakable. Body (TM-33): the fixed line, then the server's message as plain text, then Call 911. It is the first block, it wears a full 2 px ring and a filled badge,
    the title is H5 bold, and the Call 911 button is the strongest control on the screen. No red, no flashing, no sound, no motion. */
 .tim-safe {
   display: grid; gap: var(--space-3); padding: var(--space-3) min(var(--space-4), 6vw);
@@ -103,6 +106,11 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
 .tim-safe__badge .icon { width: 1.5rem; height: 1.5rem; stroke-width: 2; }
 .tim-safe__title { font-size: var(--text-h5); font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .tim-safe p { overflow-wrap: anywhere; }
+.tim-safe__line { font-weight: 600; }                                                  /* the fixed line: "If this is an emergency, call 911 or your gas or electric company first." */
+.tim-safe__message {                                                                   /* the server's emergency message: plain text, exactly as sent, any length */
+  margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--color-info);    /* a rule (not colour alone) separates it from the fixed line */
+  white-space: pre-line; overflow-wrap: anywhere; font-weight: 400;                    /* her line breaks in the message are kept; nothing becomes a link */
+}
 .tim-call { width: 100%; min-height: var(--field-h); background: var(--color-text); color: var(--color-bg); text-decoration: none; }   /* touch screens only (Juno omits it on desktop); dark fill in light, light fill in dark */
 .tim-call .icon { width: 1.25rem; height: 1.25rem; stroke-width: 2; }
 @media (hover: hover) { .tim-call:hover { background: var(--color-text); box-shadow: var(--shadow-2); transform: translateY(-1px); } }
@@ -116,11 +124,11 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
 .tim-pro__head { display: flex; align-items: center; gap: var(--space-2); }
 .tim-pro__head .icon { color: var(--color-primary); width: 1.5rem; height: 1.5rem; }
 .tim-pro__title { font-size: var(--text-h5); font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
-.tim-pro__reason { overflow-wrap: anywhere; }
-.tim-pro__honest { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* "Hearthlist can't book anyone..." */
+.tim-pro__body { overflow-wrap: anywhere; }                                          /* one fixed paragraph (TM-30): "A pro is the safer choice for this one. Hearthlist can't book anyone..." */
 .tim-pro .btn { margin-top: var(--space-1); text-decoration: none; }
 
-/* ------------------------------------------------------------------ video help: links only, no thumbnails, no embeds, no logos (D39) */
+/* ------------------------------------------------------------------ search help: ONE link row, no thumbnails, no embeds, no logos (D39 (1))
+   The row is a plain link (.tim-link, not .btn), so the shared [data-offline] dimming never applies to it: it is never dimmed offline (flow 5.6). Only Send dims. */
 .tim-videos { display: grid; gap: var(--space-2); }
 .tim-videos__title { font-size: var(--text-body); font-weight: 600; line-height: var(--lh-heading); }
 .tim-link {
@@ -218,6 +226,7 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
   .msg__bubble, .tim-context, .tim-link { box-shadow: inset 0 0 0 2px var(--color-text); }
   .tim-note { box-shadow: inset 4px 0 0 var(--color-info), inset 0 0 0 1px var(--color-text); }
   .tim-safe { box-shadow: inset 0 0 0 3px var(--color-text); }
+  .tim-safe__message { border-top-color: var(--color-text); }
   .tim-pro { box-shadow: inset 4px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-text); }
   .navbar__action--tim { box-shadow: inset 0 0 0 2px var(--color-text); }
   .msg__mark, .tim-row__mark { box-shadow: inset 0 0 0 2px var(--color-text); }
@@ -232,6 +241,7 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
   .tim-composer::before { display: none; }
   .msg__bubble, .tim-context, .tim-note, .tim-safe, .tim-pro, .tim-link, .navbar__action--tim, .msg__mark, .tim-row__mark, .tim-safe__badge { border: 1px solid CanvasText; }
   .tim-safe { border-width: 3px; }
+  .tim-safe__message { border-top-color: CanvasText; }
   .tim-safe__badge { background: Canvas; color: CanvasText; }
   .tim-call { background: ButtonText; color: ButtonFace; }
   .tim-link__query, .tim-link__label { color: LinkText; }

@@ -114,9 +114,9 @@ test("T-NT-12: notify.mjs and its modules read only ONESIGNAL_APP_ID, ONESIGNAL_
 test("T-NT-12: notify-token.mjs reads only the App ID, the identity key and NOTIFY_ENABLED, and never the REST key", () => {
   assert.deepEqual([...envNames("netlify/functions/notify-token.mjs")].sort(), ["NOTIFY_ENABLED", "ONESIGNAL_APP_ID", "ONESIGNAL_IDV_PRIVATE_KEY"]);
 });
-test("T-NT-12: public-config reads exactly four names, never the REST key or the identity key", () => {
+test("T-NT-12: public-config reads exactly four names (plus ASK_TIM_ENABLED, ADR 0008), never the REST key or the identity key", () => {
   const src = stripComments(read("netlify/functions/public-config.mjs"));
-  assert.deepEqual([...envNames("netlify/functions/public-config.mjs")].sort(), ["NOTIFY_ENABLED", "ONESIGNAL_APP_ID", "SUPABASE_PUBLISHABLE_KEY"]); // SUPABASE_URL goes through supabaseUrl()
+  assert.deepEqual([...envNames("netlify/functions/public-config.mjs")].sort(), ["ASK_TIM_ENABLED", "NOTIFY_ENABLED", "ONESIGNAL_APP_ID", "SUPABASE_PUBLISHABLE_KEY"]); // SUPABASE_URL goes through supabaseUrl()
   assert.match(src, /supabaseUrl\(\)/);
   assert.doesNotMatch(src, /REST_API_KEY|IDV_PRIVATE/);
 });

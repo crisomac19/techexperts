@@ -149,11 +149,12 @@ export function createLevelParser() {
   return {
     push(delta) {
       if (decided) return { text: out(delta) };
-      buf += delta;
+      buf = (buf + delta).replace(/^\s+/, ""); // blank lines before the header are ignored
+      if (buf === "") return {};
       return decide(false) ?? {};
     },
     // End of stream with nothing decided yet (a short answer): decide on what is buffered.
-    end() { return decided ? {} : buf === "" ? { level: "pro", missing: true, text: "" } : decide(true); },
+    end() { return decided || buf === "" ? {} : decide(true); }, // nothing buffered: the caller sends the default level only if the stream ends in done
     get decided() { return decided; },
   };
 }

@@ -301,17 +301,17 @@ T('--color-text','--color-surface-sunken','context chip text'); T('--color-text-
 // Before you start (info card)
 T('--color-text','--color-info-bg','Before you start: text'); T('--color-info','--color-info-bg','Before you start: icon and bullet (3:1)',3); T('--color-info','--color-bg','Before you start: 4 px edge vs page (3:1)',3);
 // Make it safe first (emergency card): information colour, ring, filled badge, strongest button
-T('--color-text','--color-info-bg','Make it safe first: title and body'); T('--color-info','--color-bg','Make it safe first: 2 px ring vs page (3:1)',3); T('--color-info','--color-surface','Make it safe first: ring vs card (3:1)',3);
+T('--color-text','--color-info-bg','Make it safe first: title, fixed line and the server message (the taller body)'); T('--color-info','--color-info-bg','Make it safe first: rule above the server message (3:1)',3); T('--color-info','--color-bg','Make it safe first: 2 px ring vs page (3:1)',3); T('--color-info','--color-surface','Make it safe first: ring vs card (3:1)',3);
 T('--color-bg','--color-info','Make it safe first: badge glyph on its filled circle (3:1)',3); T('--color-info','--color-info-bg','Make it safe first: badge fill vs card fill (3:1)',3);
 T('--color-bg','--color-text','Call 911 button label (dark fill in light, light fill in dark)'); T('--color-text','--color-info-bg','Call 911 button fill vs emergency card (3:1)',3);
 T('--color-focus','--color-info-bg','focus ring on the emergency and Before you start cards (3:1)',3);
 // pro card
-T('--color-text','--color-surface','pro card title, reason and button context'); T('--color-text-muted','--color-surface','pro card honest line ("Hearthlist can\'t book anyone")'); T('--color-primary','--color-surface','pro card icon and edge vs card (3:1)',3);
+T('--color-text','--color-surface','pro card title, fixed body and button context'); T('--color-primary','--color-surface','pro card icon and edge vs card (3:1)',3);
 T('--color-primary','--color-bg','pro card edge vs page (3:1)',3);
 // videos: a link row, not a thumbnail
 T('--color-link','--color-surface-sunken','video search row: query link on the row'); T('--color-text-muted','--color-surface-sunken','video search row: "Search YouTube for:" label'); T('--color-text-muted','--color-surface-sunken','video search row: search and external-link icons (3:1)',3);
 T('--color-field-border','--color-bg','video search row edge vs page (3:1)',3); T('--color-link','--color-surface','video search row on hover (surface): query link'); T('--color-focus','--color-surface-sunken','video row focus ring (3:1)',3); T('--color-focus','--color-bg','Tim page focus ring on the page (3:1)',3);
-// level chips (optional)
+// level chips (TM-70 to TM-73; the words are Wren\'s)
 T('--color-text','--color-bg','level chip DIY (outline): text on the page'); T('--color-text-muted','--color-bg','level chip DIY: icon on the page (3:1)',3); T('--color-field-border','--color-bg','level chip DIY: ring vs page (3:1)',3);
 T('--color-info','--color-info-bg','level chips: careful and emergency icon (3:1)',3); T('--color-primary','--color-primary-bg','level chip: pro icon (3:1)',3);
 // composer: strong glass over the worst backdrops
@@ -360,6 +360,9 @@ T('--color-on-primary','--color-primary','Send label'); T('--color-bg','--color-
   ck(/prefers-reduced-motion: reduce\) \{[\s\S]*\.tim-dots > i \{ animation: none/.test(tc) && /\.msg, \.tim-text > p[^{]*\{ animation: none/.test(tc), 'reduced motion: dots static, no message or paragraph animation');
   ck(/forced-colors: active\) \{[\s\S]*\.tim-composer \{ background: Canvas/.test(tc) && /\.tim-call \{ background: ButtonText/.test(tc), 'forced colors: composer on Canvas, Call 911 in system colours');
   ck(/@container tim-composer \(max-width:\s*17rem\)/.test(tc), 'large text: Send drops under the field below 17 rem');
+  ck(/white-space:\s*pre-line/.test(decl('.tim-safe__message')) && /overflow-wrap:\s*anywhere/.test(decl('.tim-safe__message')) && !/line-clamp|max-height|overflow:\s*hidden/.test(decl('.tim-safe')+decl('.tim-safe__message')), 'emergency card: the server message wraps in full, never clamped or clipped, in plain text');
+  ck(/flex-wrap:\s*wrap/.test(decl('.msg__head')), 'level chip: the label row wraps, so "Best left to a pro" drops under the label at 320 px or large text');
+  ck(!/offline|\.btn/.test(decl('.tim-link')) && !/\.tim-link[^{]*(data-offline|aria-disabled)/.test(tcc) && !/data-offline/.test(tcc), 'search link: no offline or disabled styling in tim.css; it is not a .btn, so the shared [data-offline] dimming cannot reach it');
   ck(!/:disabled/.test(tcc) && !/ style=/.test(tc), 'Send is never :disabled (aria-disabled only); no inline-style hooks');
   ck([...tcc.matchAll(/animation:\s*([^;}]+)/g)].every(m => /^(fade-in [^;]+|tim-pulse 1\.2s ease-in-out infinite|none)$/.test(m[1].trim())), 'the only animations are fade-in and the thinking dots');
 }

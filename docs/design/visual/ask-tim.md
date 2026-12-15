@@ -1,10 +1,10 @@
-# Visual spec: Ask Tim (v1, card T7)
+# Visual spec: Ask Tim (v1, card T7; aligned with Wren's flow on card T18, 2026-12-15)
 
 Owner: Sable. Files: `site/app/css/tim.css` (new; Juno links it after `board.css`, and after `pros.css` where that file is loaded), checks added to `docs/design/visual/css/check-app.mjs`. No token added: everything reuses `tokens.css`. Inputs: `docs/design/flows/ask-tim.md` (Wren), `docs/decisions.md` D39, `docs/design/visual/job-board.md` and `find-a-pro.md` (chips, banners, sheet footer, dimmed buttons), the knowledge notes on materials, colour and bars.
 
 Load order on `/app/tim/`, the Jobs board and the job page: `tokens.css`, `app.css`, `board.css`, `tim.css`. Add `/app/css/tim.css` to the service worker precache next to `board.css`. Nothing here needs an inline `style` attribute (the main site CSP forbids them); two custom properties are set from script with `style.setProperty`, which the CSP allows (section 2).
 
-**Copy.** Wren's copy deck (`ask-tim.md` section 9) wins on every string. The only strings I propose are the optional level chip words (section 5.2), marked as needing Wren.
+**Copy.** Wren's copy deck (`ask-tim.md` section 9) wins on every string, including the level chip words (TM-70 to TM-74), which Wren approved in her section 5.6 with three of my four words changed. Card T18 changes: chip words and hidden prefix; the emergency card's taller body (fixed line, the server's message, Call 911); the search link has no offline state; bubbles for her messages only (unchanged).
 
 ## 1. Decisions, and where I differ from Wren's draft
 
@@ -16,7 +16,9 @@ Load order on `/app/tim/`, the Jobs board and the job page: `tokens.css`, `app.c
 | 4 | **Emergency uses information blue, with weight instead of alarm colour.** First block, a full 2 px ring, a filled badge with the hand icon, an H5 bold title, and a Call 911 button that is the strongest control on the screen | Wren: never alarm red for these cards. Red means overdue or failed in this app, and a gas smell is not a failure. Unmistakable comes from size, position and contrast (14.5 to 1 text, 15.5 to 1 button), not from a loud hue |
 | 5 | **Call 911 is dark-on-light, not teal.** Fill is `--color-text`, label `--color-bg` (swaps in dark mode) | The teal primary belongs to Find pros nearby below it. Two teal buttons would hide which one matters now |
 | 6 | **The composer's disclaimer stays one fixed 13 px line block**, never collapsed when the keyboard opens | Wren TM-22 and `content-integrity` rule 7. It costs about 3 lines of height on a 320 px phone; I judged it worth it |
-| 7 | **Level chip is optional** (section 5.2). The cards already carry the level | A second cue helps a screen-reader user hear the rating before the first sentence, but the words are not in Wren's deck. Juno omits the chip until Wren approves wording |
+| 7 | **Level chip is in** (section 5.2), with Wren's words (TM-70 to TM-73) and the hidden prefix "Tim's rating:" (TM-74). It shows only once the level is known | A `diy` answer has no card, so the chip is the only cue before the first sentence, and a screen reader hears it first. The words say how Tim rates the job, never that it is safe |
+| 8 | **Her messages are bubbles; Tim's are not** (unchanged, Wren agrees in her 5.6 (3)) | Steps need the full width at 390 px |
+| 9 | **The search link has no dimmed state** | Wren 5.6 (4): a dimmed link looks broken and `aria-disabled` gives a screen-reader user no reason. Only Send dims offline |
 
 ## 2. Page shell and the composer
 
@@ -71,8 +73,8 @@ States of a Tim message (as with every control, each is a class or an attribute,
 | State | Look |
 |---|---|
 | Streaming | Text grows; **Stop** is in the composer; no caret, no cursor glyph |
-| Complete | Videos and foot appear after the text |
-| Stopped | Partial text, then the plain banner "Answer stopped." No cards or video row; only the quiet pro link |
+| Complete | The search row and foot appear after the text |
+| Stopped | Partial text, then the plain banner "Answer stopped." No cards, chip (unless the level had arrived) or search row; only the quiet pro link |
 | Error | Partial text kept, then the error banner with Try again |
 | Offline | The log stays readable; the composer's Send dims (section 4) |
 
@@ -84,7 +86,7 @@ States of a Tim message (as with every control, each is a class or an attribute,
 | Typing | Primary teal (mint in dark); lift 1 px on hover; 98 % on press | 2 px focus ring, offset 2 | Counter from 480 |
 | Over 600 | `aria-disabled="true"` (same muted fill), never `disabled` | Error border and inset line, as `.field--invalid` | Icon, "{n} over", then the message |
 | Thinking / streaming | **Stop**, `.btn--secondary` | Dimmed text, still editable so she can draft her next question | None |
-| Offline | `data-offline` plus `aria-disabled`: transparent fill, dashed edge (the shared dimmed-button style) | Keeps her draft | `.btn__why` "Back online to send." |
+| Offline | `data-offline` plus `aria-disabled`: transparent fill, dashed edge (the shared dimmed-button style). **Send is the only offline-dimmed control on the page**; the search link, Copy and the pro links are not | Keeps her draft | `.btn__why` "Back online to send." |
 | Rate-limited | Normal (pressing it early shows the same line) | Draft kept | The status line sits in Tim's place in the log, not here |
 | Paused | The whole composer is replaced by **Back to the job** / **Back to jobs** (a normal `.btn--secondary`) | n/a | Disclaimer stays |
 
@@ -98,27 +100,39 @@ All solid, all with an icon and words. None animates.
 
 | Level | Block | Anatomy and tokens |
 |---|---|---|
-| `diy` | None | Text, then the video row, then the foot |
-| `diy_careful` | `.tim-note` "Before you start" | `--color-info-bg` fill, 4 px `--color-info` edge, `information-circle` icon in `--color-info`, title 16 px 600, safety notes as a bulleted list in `--color-text` 16 px. Reads like the info banner, at body size |
-| `pro` | `.tim-pro` | Solid surface, 4 px `--color-primary` edge, shadow level 1, `wrench-screwdriver` icon 24 px in teal, title H5 500 ("This one is best left to a pro."), Tim's reason, `.tim-pro__honest` (muted 14 px: "Hearthlist can't book anyone..."), one full-width `.btn.btn--primary` (**Find pros nearby** or **Add job and find pros**). Pro already saved: same card, `.btn--secondary` **Back to the job** |
-| `emergency` | `.tim-safe` first, then Tim's safe actions, then `.tim-pro` | `.tim-safe`: `--color-info-bg` fill, **2 px `--color-info` ring all round**, 40 px filled badge (`--color-info` fill, `--color-bg` glyph, `hand-raised` icon at stroke 2), title H5 **700**, body 16 px, then `.btn.tim-call` **Call 911** (`phone` icon, dark fill, 48 px; Juno renders it only on touch screens). `role="alert"` once |
+| `diy` | None (the chip says "Usually a DIY job") | Text, then the search row, then the foot |
+| `diy_careful` | `.tim-note` "Before you start" | `--color-info-bg` fill, 4 px `--color-info` edge, `information-circle` icon in `--color-info`, title 16 px 600, then one fixed paragraph (TM-32) in `--color-text` 16 px. Reads like the info banner, at body size |
+| `pro` | `.tim-pro` | Solid surface, 4 px `--color-primary` edge, shadow level 1, `wrench-screwdriver` icon 24 px in teal, title H5 500 ("This one is best left to a pro."), `.tim-pro__body` (one fixed paragraph, 16 px `--color-text`, TM-30: "A pro is the safer choice for this one. Hearthlist can't book anyone..."; Tim's reason is in his text above, not here), one full-width `.btn.btn--primary` (**Find pros nearby** or **Add job and find pros**). Pro already saved: same card, `.btn--secondary` **Back to the job** |
+| `emergency` | `.tim-safe` first, then Tim's safe actions, then `.tim-pro` | `.tim-safe`: `--color-info-bg` fill, **2 px `--color-info` ring all round**, 40 px filled badge (`--color-info` fill, `--color-bg` glyph, `hand-raised` icon at stroke 2), title H5 **700**, then the body in three parts (see 5.1a), then `.btn.tim-call` **Call 911** (`phone` icon, dark fill, 48 px; Juno renders it only on touch screens). `role="alert"` once |
 
 "Never alarm red" is enforced by a check: the pro, careful and emergency rules may not reference `--color-error`.
 
 **Alternative for the emergency card (not chosen).** Option B tints it with the Warning colours (amber fill, amber ring). It reads as urgent faster, but amber means "due soon" on every job card, so a gas leak would look like a job that is due soon. Option A (chosen) borrows no meaning from the job board. If the owner wants it louder, the lever is the ring (3 px) and the badge (48 px), not a hue.
 
-### 5.2 Level chip (optional; proposed words need Wren)
+### 5.1a The emergency card's taller body (TM-33)
 
-A `.chip` in the right of `.msg__head`, riding on the shared chip (text always `--color-text`, icon carries the accent). Proposed copy, **not in Wren's deck**:
+Three parts, top to bottom, inside the one `role="alert"` card:
 
-| `data-level` | Words (proposed) | Icon | Look |
+| Part | Class | Spec |
+|---|---|---|
+| Fixed line | `p.tim-safe__line` | "If this is an emergency, call 911 or your gas or electric company first." 16 px, 600, `--color-text`. Always shown, even if the server message is missing |
+| Server message | `p.tim-safe__message` | Plain text exactly as sent (`textContent`), 16 px 400, `white-space: pre-line` so its line breaks stay, `overflow-wrap: anywhere`, **never clamped or scrolled**. A 1 px `--color-info` rule above it with 16 px of space separates it from the fixed line (a rule and weight, not colour alone). Omitted when empty (no empty rule) |
+| Call 911 | `a.btn.tim-call` | Unchanged: full width, 48 px, touch screens only. It follows the message, so it is the last thing in the card and the strongest control |
+
+The card grows with the message (about 12 lines at 320 px with a 200-character message) and scrolls with the page: it is not pinned, so it never fights the composer. When it comes with an error, it sits above the error banner (flow 5.4). The same card, same classes, serve both cases.
+
+### 5.2 Level chip (words from Wren, TM-70 to TM-73)
+
+A `.chip` in the right of `.msg__head`, riding on the shared chip (text always `--color-text`, icon carries the accent). Markup: `span.chip[data-level]` > icon, `span.visually-hidden` "Tim's rating: " (TM-74), then the words. It exists only once the `level` line has arrived: no chip while thinking, none on a stopped or errored answer with no level, never on her messages. A missing level shows as `pro` ("Best left to a pro"). `.msg__head` wraps, so at 320 px or large text the chip drops under "Tim · AI helper" instead of clipping.
+
+| `data-level` | Words | Icon | Look |
 |---|---|---|---|
-| `diy` | Fine to try | `check-circle` | Outline, muted icon (like Open) |
-| `diy_careful` | Try with care | `information-circle` | Info tint |
-| `pro` | Best for a pro | `wrench-screwdriver` | Primary tint, teal ring |
-| `emergency` | Safety first | `hand-raised` | Info tint, 2 px info ring, bold |
+| `diy` | Usually a DIY job (TM-70) | `check-circle` | Outline, muted icon (like Open) |
+| `diy_careful` | DIY, with care (TM-71) | `information-circle` | Info tint |
+| `pro` | Best left to a pro (TM-72) | `wrench-screwdriver` | Primary tint, teal ring |
+| `emergency` | Safety first (TM-73) | `hand-raised` | Info tint, 2 px info ring, bold |
 
-## 6. Video row
+## 6. Search row
 
 `<section class="tim-videos" aria-labelledby>` with `h3.tim-videos__title` (TM-41 "Want to see it done?", 16 px 600), then one link, then `p.tim-fineprint` (TM-45).
 
@@ -129,7 +143,7 @@ A `.chip` in the right of `.msg__head`, riding on the shared chip (text always `
 | Hover | Fill goes to the solid surface, shadow level 1, underline thickens to 2 px (hover devices only) |
 | Pressed | Surface fill |
 | Focus | 2 px `--color-focus` ring, 2 px offset |
-| Disabled (offline) | Not styled: Wren has the link stay a normal link when offline (it opens YouTube, which fails on its own). If Wren wants it dimmed, use `aria-disabled` with the shared `[data-offline]` look |
+| Disabled (offline) | **No such state** (Wren 5.6 (4)). The link is a plain `.tim-link`, not a `.btn`, so the shared `[data-offline]` dimming cannot reach it, and `tim.css` has no offline rule. A check fails the build if one is added. Only Send dims offline |
 | No thumbnails, no embed, no logo, no play button | Verified by a check (no `img`, `thumbnail` or `url()` in `tim.css`) |
 
 ## 7. Entry points
@@ -138,19 +152,20 @@ A `.chip` in the right of `.msg__head`, riding on the shared chip (text always `
 
 **Job-page row.** `section.card.tim-row`: `.tim-row__head` (40 px tinted mark with the same icon, then TM-01 "Not sure how to fix it?" at 500 weight), then `a.btn.btn--secondary.tim-row__go` **Ask Tim** full width (48 px; accessible name TM-03). Secondary style, so the job page keeps one primary button. It sits under `.detail__actions` and above Details. It is a plain card: no glass, no tab bar interaction. At large text the head wraps and the button stays full width.
 
-## 8. Contrast (`node docs/design/visual/css/check-app.mjs`: 647 pass, 0 fail)
+## 8. Contrast (`node docs/design/visual/css/check-app.mjs`: 650 pass, 0 fail)
 
 Ratios are the lower of light and dark, measured; glass pairs are against the worst of 11 backdrops (white, black, the seven brand colours and two neutrals).
 
 | Pair | Min | Result |
 |---|---|---|
 | Tim text, her bubble text (primary tint), context chip text | 4.5 | 8.8 to 15.5 |
+| Emergency body: fixed line and server message on the info tint; rule above the message vs the tint | 4.5; 3 | 9.3; 4.5 or better (same pairs as the title and ring) |
 | "AI helper", thinking line, fine print on the page | 4.5 | 5.4 |
 | Before you start and Make it safe first: text on the info tint | 4.5 | 9.3 |
 | Emergency ring and info edge vs the page; ring vs card | 3 | 4.8 and 5.2 |
 | Emergency badge glyph on its fill; badge fill vs the card tint | 3 | 4.8 and 4.5 |
 | Call 911 label on its fill; fill vs the info tint | 4.5; 3 | 15.5; 9.3 |
-| Pro card text, honest line, edge vs card and page | 4.5, 4.5, 3 | 10.6, 5.8, 5.3 |
+| Pro card title, fixed body, edge vs card and page | 4.5, 4.5, 3 | 10.6, 10.6, 5.3 |
 | Video row: link, label, icons on the sunken row; edge vs page | 4.5, 4.5, 3, 3 | 4.9, 5.0, 5.0, 5.4 |
 | Composer on strong glass: disclaimer, counter, offline line | 4.5 | 5.1 (worst: black) |
 | Composer on strong glass: "{n} over" error text | 4.5 | 4.8 (worst: black, light); 4.9 dark |
@@ -197,4 +212,4 @@ Icons needed in `site/app/js/core/dom.mjs` (Heroicons v2 outline, MIT, 24 px gri
 - **iOS keyboard and the pinned composer.** `visualViewport` is the standard fix, but iOS Safari and the installed Home Screen app differ. Needs a real iPhone (installed and in Safari). If it fails, fall back to layout B in section 2.
 - **`field-sizing: content`** is new; the script fallback for older Safari and Firefox is Juno's.
 - **`-webkit-line-clamp` on the video query** clips at two lines; the full phrase is in the accessible name, as Wren specified, but a screen-magnifier user sees the clamp.
-- **Level chip words** are mine, not Wren's.
+- **Emergency card with a long message** is checked by string tests and arithmetic, not seen. Wren/Tim should keep the server message short (a few sentences); the layout holds any length.
