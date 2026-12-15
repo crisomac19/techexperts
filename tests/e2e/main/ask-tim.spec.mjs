@@ -678,9 +678,9 @@ test.describe("20 limits", () => {
     await expect(page.locator(".tim-link")).toBeVisible();
     expect(stub.requests).toHaveLength(11);
   });
-  test("a 429 shows the time from retry_after_seconds in minutes, hours or seconds", async ({ page }) => {
+  test("a 429 shows the time from retry_after_seconds in words: a minute, minutes, hours", async ({ page }) => {
     await generalChat(page);
-    for (const [secs, text] of [[45, /about \d+ seconds?\./], [1234, /about 21 minutes\./], [7300, /about 2 hours\./]]) {
+    for (const [secs, text] of [[45, /about a minute\./], [1234, /about 21 minutes\./], [7300, /about 3 hours\./]]) {
       stub.script({ status: 429, json: { error: "rate_limited", retry_after_seconds: secs } });
       await composer(page).fill(`limit ${secs}`); await sendBtn(page).click();
       await expect(page.locator(".banner").last()).toContainText(text);
