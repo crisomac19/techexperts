@@ -267,11 +267,11 @@ test("all four levels parse, case-insensitively, with the header dropped", async
 test("a missing header means pro and the text is kept; a header-shaped unknown value means pro and the line is stripped", async () => {
   script({ text: "Just start talking right away without any header at all." });
   let ls = await lines(await post(Q()));
-  assert.deepEqual(ls[0], { type: "level", level: "pro" });
+  assert.deepEqual(ls[0], { type: "level", level: "pro", fallback: true });
   assert.equal(ls.filter((l) => l.type === "text").map((l) => l.text).join(""), "Just start talking right away without any header at all.");
   script({ text: "LEVEL: banana\nWords here." });
   ls = await lines(await post(Q()));
-  assert.deepEqual(ls[0], { type: "level", level: "pro" });
+  assert.deepEqual(ls[0], { type: "level", level: "pro", fallback: true });
   assert.equal(ls.filter((l) => l.type === "text").map((l) => l.text).join(""), "Words here.");
   assert.ok(logs.some((l) => l.includes('"level_missing":true')));
 });
@@ -430,7 +430,27 @@ test("a tool call with no header text at all (missing level means pro) is droppe
   script({ tool_use: { name: "suggest_video_search", input: { query: "replace toilet flapper" } } });
   const ls = await lines(await post(Q()));
   assert.deepEqual(types(ls), ["level", "done"]);
-  assert.equal(ls[0].level, "pro");
+  assert.deepEqual(ls[0], { type: "level", level: "pro", fallback: true });
+});
+
+test("level line fallback field: only when the server chose pro; a real pro, diy, diy_careful and the backstop never carry it", async () => {
+  for (const lv of ["pro", "diy", "diy_careful"]) {
+    script({ text: SAY(lv, "Words.") });
+    const ls = await lines(await post(Q()));
+    assert.deepEqual(ls[0], { type: "level", level: lv }, lv);
+    assert.equal("fallback" in ls[0], false, lv);
+  }
+  script({ text: "No header at all." });
+  assert.deepEqual((await lines(await post(Q())))[0], { type: "level", level: "pro", fallback: true }, "missing");
+  script({ text: "LEVEL: banana\nWords." });
+  assert.deepEqual((await lines(await post(Q())))[0], { type: "level", level: "pro", fallback: true }, "unreadable");
+  // the emergency backstop is a deliberate raise, not a fallback, even if the header is also missing
+  script({ text: "No header here either." });
+  const em = (await lines(await post(Q("I smell gas"))))[0];
+  assert.deepEqual(em, { type: "level", level: "emergency" });
+  // a model-chosen emergency is not a fallback
+  script({ text: SAY("emergency", "Words.") });
+  assert.deepEqual((await lines(await post(Q())))[0], { type: "level", level: "emergency" });
 });
 
 // ---- stop reasons and errors

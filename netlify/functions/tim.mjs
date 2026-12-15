@@ -98,9 +98,15 @@ async function handler(req, ctx) {
       const send = (obj) => { if (closed) return; try { controller.enqueue(enc.encode(line(obj))); } catch { closed = true; } };
       const log = { rid, status: 200, model, emergency, model_not_allowed: modelNotAllowed, video: "none" };
       let level; // the level line is sent once
-      const sendLevel = (l) => { if (level !== undefined) return; level = emergency ? "emergency" : l; log.level = level; send({ type: "level", level }); };
+      // fallback: true only when the server chose pro because the LEVEL header was missing or unreadable. The backstop's emergency is a
+      // deliberate raise, not a fallback, so it never carries the field (docs/api/tim.md). A real "LEVEL: pro" never carries it either.
+      const sendLevel = (l, fallback = false) => {
+        if (level !== undefined) return;
+        level = emergency ? "emergency" : l; log.level = level;
+        send(fallback && !emergency ? { type: "level", level, fallback: true } : { type: "level", level });
+      };
       const apply = (r) => {
-        if (r.level !== undefined) { sendLevel(r.level); if (r.missing) log.level_missing = true; }
+        if (r.level !== undefined) { sendLevel(r.level, !!r.missing); if (r.missing) log.level_missing = true; }
         if (r.text) send({ type: "text", text: r.text });
       };
       try {
@@ -123,7 +129,7 @@ async function handler(req, ctx) {
           log.reason = "declined";
           send({ type: "error", code: "declined" });
         } else {
-          sendLevel("pro"); // a stream that ends in done always has a level line
+          sendLevel("pro", true); // a stream that ends in done always has a level line; reaching here means no header was read
           const tools = (final.content ?? []).filter((b) => b.type === "tool_use");
           if (tools.length > 0) {
             const q = tools.length === 1 && tools[0].name === SUGGEST_VIDEO_SEARCH_TOOL.name && (level === "diy" || level === "diy_careful") &&

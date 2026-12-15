@@ -56,7 +56,7 @@ It is an object with exactly one key, `message`, a string (multi-paragraph, `\n`
 `Content-Type: application/x-ndjson; charset=utf-8`, one JSON object per line:
 | Line | When |
 |---|---|
-| `{"type":"level","level":"diy"}` | first line of every stream that ends in `done`, or that carries text. One of `diy`, `diy_careful`, `pro`, `emergency` |
+| `{"type":"level","level":"diy"}` | first line of every stream that ends in `done`, or that carries text. One of `diy`, `diy_careful`, `pro`, `emergency`. Optional `"fallback": true`, see below |
 | `{"type":"emergency","message":"..."}` | right after `level`, only when the backstop matched (the question; or on the first question of a job chat, the job's title or room). Same text as the JSON field above. Sent **before Claude is called** |
 | `{"type":"text","text":"..."}` | answer deltas, in order, plain text. Never make links from it |
 | `{"type":"video_search","query":"replace kitchen faucet cartridge"}` | at most once, after the last text, only at `diy` or `diy_careful`. The browser builds `https://www.youtube.com/results?search_query=` + `encodeURIComponent(query)` |
@@ -64,6 +64,9 @@ It is an object with exactly one key, `message`, a string (multi-paragraph, `\n`
 | `{"type":"error","code":"..."}` | last line on failure |
 
 Error codes: `declined` (Claude refused), `upstream_error` (Anthropic 429, 5xx, overloaded, connection or other API error), `upstream_timeout` (our 50 s deadline), `server_error` (Anthropic auth error or a bug). A stream with no `done` and no `error` was cut (network, or Netlify's 60 s): show "cut off". An error stream may have no `level` line at all (nothing was said). If an emergency matched, `level` and `emergency` are already out before any error.
+
+### The `fallback` field on the level line
+`{"type":"level","level":"pro","fallback":true}` means the model's `LEVEL:` header was missing or unreadable (unknown value, or no header at all, or a stream that ended with no text) and the **server chose `pro`**. The field is present only then and is omitted otherwise: a real `LEVEL: pro` has no `fallback`, and neither do `diy`, `diy_careful` or a model-chosen `emergency`. It is only ever `true`, never `false`. The emergency backstop raising the level does **not** count: that is a deliberate server decision, so the line is `{"type":"level","level":"emergency"}` even when the header was also missing. The page uses the field to show the fallback wording instead of a confident "call a pro" (flow `docs/design/flows/ask-tim.md` §5.2, TM-75). The log line already has `level_missing` for the same cases.
 
 ### How the level is decided
 Tim's prompt makes the model start with `LEVEL: <level>`. The function buffers to the first newline (or 40 characters), checks it against `LEVELS`, sends the `level` line and **drops the header from the text**. Missing header: `pro`, buffered text kept. Header-shaped line with an unknown value: `pro`, line dropped. The server **only raises**: when the backstop matched, the level is `emergency` whatever the header says; the model may raise to `emergency` itself (then no `emergency` line, because the backstop did not match). A model-supplied level is never lowered.
