@@ -865,3 +865,47 @@ test.describe("what the page asks the server", () => {
     expect(await page.evaluate(() => typeof window.OneSignal + typeof window.OneSignalDeferred)).toBe("undefinedundefined");
   });
 });
+
+// Vera's v2.4 review (docs/security/v2.4-review-ask-tim.md F-9 (a) to (c)).
+test.describe("F-9 the page under its real CSP, and hostile stream lines", () => {
+  test("(a) /app/tim/ is served with the sign-in style CSP (no OneSignal source, worker-src sw.js only); a chat makes no CSP violation and no request to OneSignal", async ({ page, context }) => {
+    const hits = []; context.on("request", (r) => { if (/onesignal/i.test(r.url())) hits.push(r.url()); });
+    const consoleCsp = []; page.on("console", (m) => { if (/Content Security Policy|violates the following/i.test(m.text())) consoleCsp.push(m.text().slice(0, 200)); });
+    await page.addInitScript(() => { window.__csp = []; document.addEventListener("securitypolicyviolation", (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`)); });
+    hydrated(page);
+    const t = await start(page, stub);
+    const [res] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === "/app/tim/" && r.request().resourceType() === "document"), page.goto(TIM_URL(t.cid))]);
+    const csp = res.headers()["content-security-policy"] ?? "";
+    expect(csp, "the page carries a CSP header").toContain("default-src 'self'");
+    expect(csp).not.toMatch(/onesignal/i);
+    expect(csp).toMatch(/script-src 'self'(;|$)/);
+    expect(csp).toMatch(/worker-src [^;]*\/app\/sw\.js(;|$)/);
+    await expect(page.locator(".tim-context")).toBeVisible();
+    await ask(page, "How do I fix the drip?");
+    await expect(page.locator(".tim-link")).toBeVisible();
+    stub.script({ lines: ANSWER.emergency }); await ask(page, "gas"); await expect(page.locator(".tim-safe")).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 640 }); await page.waitForTimeout(300); // the constructed stylesheet repaints on resize
+    expect(await page.evaluate(() => window.__csp), "no securitypolicyviolation event").toEqual([]);
+    expect(consoleCsp).toEqual([]);
+    expect(hits).toEqual([]);
+    expect(await page.evaluate(() => document.adoptedStyleSheets.length), "the paint sheet is in use (so the CSP check above means something)").toBeGreaterThan(0);
+  });
+  test("(b) the hostile text line is literal text: no img and no link in the answer", async ({ page }) => {
+    hydrated(page); const t = await start(page, stub); await page.goto(TIM_URL(t.cid)); await expect(page.locator(".tim-context")).toBeVisible();
+    stub.script({ lines: [[0, { type: "level", level: "diy" }], [0, { type: "text", text: "<img src=x onerror=alert(1)><a href=https://evil.example>x</a>" }], [0, { type: "done", truncated: false }]] });
+    await ask(page, "hostile");
+    const box = answerLast(page).locator(".tim-text");
+    await expect(box).toContainText("<img src=x onerror=alert(1)><a href=https://evil.example>x</a>");
+    expect(await box.locator("img, a").count()).toBe(0);
+  });
+  test("(c) a video phrase of https://evil.example or site:evil.example makes no link", async ({ page }) => {
+    hydrated(page); const t = await start(page, stub); await page.goto(TIM_URL(t.cid)); await expect(page.locator(".tim-context")).toBeVisible();
+    for (const q of ["https://evil.example", "site:evil.example", "evil.example/watch?v=1", "javascript:alert(1)"]) {
+      stub.script({ lines: [[0, { type: "level", level: "diy" }], [0, { type: "text", text: "Try this.\n" }], [0, { type: "video_search", query: q }], [0, { type: "done", truncated: false }]] });
+      await ask(page, `phrase ${q}`);
+      await expect(answerLast(page).locator(".tim-text")).toContainText("Try this.");
+      await expect(answerLast(page).locator(".tim-link"), q).toHaveCount(0);
+    }
+    expect(await page.locator('main a[href*="evil"]').count()).toBe(0);
+  });
+});

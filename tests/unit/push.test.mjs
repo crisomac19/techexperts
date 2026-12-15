@@ -40,7 +40,7 @@ test("kill switch (no app ID): the SDK loader is never called", async () => {
   assert.equal(await t.push.turnOn(ME), "link_failed"); assert.equal(t.loads(), 0);
 });
 test("never loads on the sign-in, sign-up, reset and join pages", async () => {
-  for (const p of ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/callback/", "/app/join/", "/app/start/"]) {
+  for (const p of ["/app/login/", "/app/signup/", "/app/forgot/", "/app/reset/", "/app/auth/callback/", "/app/join/", "/app/start/", "/app/tim/"]) {
     const t = make({ pathname: p }); await assert.rejects(t.push.ready(), /not_here/); assert.equal(t.loads(), 0, p);
   }
 });
@@ -133,11 +133,11 @@ test("no inline style in the new components", () => {
 });
 
 test("N9-1 and N9-2: the no-SDK pages are refused with or without the trailing slash, in any case", async () => {
-  for (const p of ["/app/login", "/app/signup", "/app/forgot", "/app/reset", "/app/join", "/app/start", "/app/start/", "/app/LOGIN", "/app/auth"]) {
+  for (const p of ["/app/login", "/app/signup", "/app/forgot", "/app/reset", "/app/join", "/app/start", "/app/start/", "/app/LOGIN", "/app/auth", "/app/tim/", "/app/tim", "/APP/TIM/", "/app/Tim"]) {
     const t = make({ pathname: p }); assert.equal(t.push.onThisPath(), false, p);
     await assert.rejects(t.push.ready(), /not_here/); assert.equal(t.loads(), 0, p);
   }
-  for (const p of ["/app/account/", "/app/account", "/app/", "/app/jobs/abc", "/app/starting/"]) assert.equal(make({ pathname: p }).push.onThisPath(), true, p);
+  for (const p of ["/app/account/", "/app/account", "/app/", "/app/jobs/abc", "/app/starting/", "/app/timer/", "/app/tim-x/"]) assert.equal(make({ pathname: p }).push.onThisPath(), true, p);
 });
 test("N9-5: the device marker is written BEFORE login(); a login that rejects still leaves it; a token failure does not", async () => {
   const t = make(); await t.push.ready();

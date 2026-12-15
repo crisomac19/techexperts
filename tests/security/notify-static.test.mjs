@@ -120,6 +120,19 @@ test("T-NT-12: public-config reads exactly four names (plus ASK_TIM_ENABLED, ADR
   assert.match(src, /supabaseUrl\(\)/);
   assert.doesNotMatch(src, /REST_API_KEY|IDV_PRIVATE/);
 });
+test("T-NT-12 / F-8: tim.mjs and its libraries read only ASK_TIM_ENABLED, ANTHROPIC_API_KEY, ASK_TIM_MODEL and the dev base URL (through devBaseUrl), never a Supabase secret or the OneSignal keys", () => {
+  const files = ["netlify/functions/tim.mjs", "netlify/lib/tim-common.mjs", "netlify/lib/tim-prompt.mjs", "netlify/lib/anthropic-client.mjs"];
+  const got = new Set(files.flatMap((f) => [...envNames(f)]));
+  const allowed = new Set(["ASK_TIM_ENABLED", "ANTHROPIC_API_KEY", "ASK_TIM_MODEL", "DEV_ANTHROPIC_BASE_URL"]);
+  assert.deepEqual([...got].filter((n) => !allowed.has(n)), [], "a new environment name in Ask Tim's files is a review item");
+  for (const n of ["ASK_TIM_ENABLED", "ANTHROPIC_API_KEY"]) assert.ok(got.has(n), n);
+  const src = files.map((f) => stripComments(read(f))).join("\n");
+  assert.doesNotMatch(src, /SUPABASE_SECRET|sb_secret_|service_role|ONESIGNAL|NOTIFY_ENABLED|GITHUB_TOKEN/);
+});
+test("T-NT-12 / F-8: the env-name scan can fail (a fake tim.mjs with an extra name is caught)", () => {
+  const fake = stripComments('const a = process.env.ASK_TIM_ENABLED; const b = process.env.SUPABASE_SECRET_KEY;');
+  assert.deepEqual([...fake.matchAll(/process\.env\.([A-Z0-9_]+)/g)].map((m) => m[1]), ["ASK_TIM_ENABLED", "SUPABASE_SECRET_KEY"]);
+});
 test("T-NT-12: no console function, console library, console config or console-site file names a OneSignal or notify variable (D13, D16)", () => {
   const files = [...walk(path.join(ROOT, "netlify/functions-console")), ...walk(path.join(ROOT, "netlify/lib/console")), ...walk(path.join(ROOT, "console-site"))].filter((f) => /\.(m?js|html?|toml|json)$/.test(f));
   assert.ok(files.length > 10);

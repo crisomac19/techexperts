@@ -25,12 +25,12 @@ const streamOf = (r) => { expect(r.lines, `status ${r.status}: ${r.text.slice(0,
 const DIY = { rules: [{ match: { systemIncludes: "LEVEL" }, respond: { text: "LEVEL: diy_careful\nA drip is usually a worn cartridge.\n1. Close the shutoff valves.\n2. Swap the cartridge.\n", tool_use: { name: "suggest_video_search", input: { query: "replace kitchen faucet cartridge" } } } }] };
 
 test.describe("the function, called as the browser calls it", () => {
-  // docs/api/tim.md says a wrong method is 405 with Allow: POST. netlify.toml-free config `{ path, method: "POST" }` makes the router answer 404 first,
-  // so the handler's 405 branch is never reached. Open finding for the API owner (fix the doc or drop `method` from config); kept as a failing test.
-  test("a wrong method is 405 with Allow: POST (docs/api/tim.md)", async () => {
+  test("a wrong method is 405 with Allow: POST after the guard; no token on a wrong method is still 401 (docs/api/tim.md)", async () => {
     const t = await household({ status: null });
     const get = await call(t.sam, null, { method: "GET" });
     expect(get.status).toBe(405); expect(get.headers.get("allow")).toBe("POST");
+    expect((await call(null, null, { method: "GET", token: null })).status).toBe(401);
+    expect((await anthropicRequests()).length).toBe(0);
   });
 
   test.beforeEach(async ({}, info) => { test.skip(info.project.name !== "desktop-chromium", "server behaviour; one project is enough (the screen test below runs on both)"); });

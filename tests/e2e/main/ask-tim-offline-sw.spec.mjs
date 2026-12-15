@@ -38,19 +38,20 @@ test("offline: /app/tim/ and /app/tim/?job= open from the worker; the page is wh
   await composer(page).fill("a draft written offline");
   await expect(page.getByText("Back online to send.")).toBeVisible();
   await expect(sendBtn(page)).toHaveAttribute("aria-disabled", "true");
-  await sendBtn(page).click(); await page.waitForTimeout(300);
+  await sendBtn(page).click({ force: true }); await page.waitForTimeout(300);
   expect(calls).toEqual([]);
   await context.setOffline(false);
 });
 
-test("offline: a chat made online is still readable after a reload with no network (sessionStorage), and the search link is not dimmed", async ({ page, context }) => {
+test("offline: a chat made online is still readable after a reload with no network (sessionStorage)", async ({ page, context }) => {
   hydrated(page);
   const t = await household({ status: null, title: "Drip under kitchen sink" }); await logIn(page, t.sam);
-  await page.goto(`/app/job/?id=${t.cid}`); await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.goto("/app/"); await expect(page.getByTestId("job-card").first()).toBeVisible(); // the board fills the offline copy of the jobs; the job chat needs it to show its chip offline
   await page.goto(`/app/tim/?job=${t.cid}`); await controlled(page);
   await expect(page.locator(".tim-context")).toBeVisible();
   await ask(page, "How do I fix the drip?");
   await expect(page.locator("article.msg--tim")).toHaveCount(1, { timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith("hl.tim.")).map(([, v]) => JSON.parse(v).messages.length)), "the finished answer is stored").toEqual([2]);
   expect((await timKeys(page)).length).toBe(1);
   await context.setOffline(true);
   await page.reload();
@@ -70,4 +71,34 @@ test("with the worker running the page still never requests the OneSignal SDK or
   expect(hits).toEqual([]);
   const regs = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL((r.active ?? r.waiting ?? r.installing).scriptURL).pathname));
   expect(regs).toEqual(["/app/sw.js"]);
+});
+
+test("offline: a job chat opened with no offline copy of the job shows 'Couldn't load this job' with Try again, never a broken page (the chat is kept for when she is back online)", async ({ page, context }) => {
+  hydrated(page);
+  const t = await household({ status: null, title: "Drip under kitchen sink" }); await logIn(page, t.sam);
+  await page.goto(`/app/tim/?job=${t.cid}`); await controlled(page);
+  await ask(page, "How do I fix the drip?");
+  await expect(page.locator("article.msg--tim")).toHaveCount(1, { timeout: 15000 });
+  const errors = []; page.on("pageerror", (e) => errors.push(e.message));
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText("Couldn't load this job. Check your connection and try again.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  expect(errors).toEqual([]);
+  expect((await timKeys(page)).length, "the chat is not thrown away").toBe(1);
+  await context.setOffline(false);
+});
+test("offline: a general chat made online is readable after a reload with no network", async ({ page, context }) => {
+  hydrated(page);
+  const t = await household({ status: null }); await logIn(page, t.sam);
+  await page.goto("/app/tim/"); await controlled(page);
+  await ask(page, "Why does my toilet keep running?");
+  await expect(page.locator("article.msg--tim")).toHaveCount(1, { timeout: 15000 });
+  await expect.poll(() => page.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith("hl.tim.")).map(([, v]) => JSON.parse(v).messages.length)), "the finished answer is stored").toEqual([2]);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator("article.msg--you")).toContainText("Why does my toilet keep running?");
+  await expect(page.locator("article.msg--tim")).toHaveCount(1);
+  await expect(page.getByText("You're offline. Tim needs a connection to answer.").first()).toBeVisible();
+  await context.setOffline(false);
 });

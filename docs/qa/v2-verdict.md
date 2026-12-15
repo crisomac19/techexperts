@@ -153,9 +153,27 @@ Servers: mine (ports 9188 and 9288 and their mocks, scratch folders under the se
 
 ## v2.4: Ask Tim (Quinn, 2026-12-15, card T24)
 
-**Verdict: G2 (v2.4): FAIL on 7 findings (below). Everything else that can be run here passes.** Three need a fix before Ask Tim is switched on (F1, F2, F3 are the ones I would block on); the rest are low. Nothing is switched on: `ASK_TIM_ENABLED` is unset by default, Tim is test-accounts-only (D39 (3)), and the model is not adopted until the live eval passes (not run, below).
+**Verdict: G2 (v2.4): PASS on everything that can be run here (re-run on commit 6a76008, see "Re-run" first). It is not a full pass: the live eval, real phones and a real deploy are owed, so Ask Tim stays test-accounts-only.** The first run (below) was FAIL on six findings, all six are now fixed. Nothing is switched on: `ASK_TIM_ENABLED` is unset by default, Tim is test-accounts-only (D39 (3)), and the model is not adopted until the live eval passes (not run, below).
 
-### What was run (own ports: QA_PORT_OFFSET 400, QA_ASK_TIM=1; stopped afterwards; no `.netlify/` in the repo; nothing committed)
+## v2.4 re-run after the fixes (Quinn, 2026-12-15, commit 6a76008)
+
+**Verdict: G2 (v2.4): PASS on everything that can be run here. Owed and not run: the live Anthropic danger-prompt eval (C2, needs the owner's key), real iPhone and Android, and the real CSP on a deploy.** No blocking item.
+
+| Check | Result |
+|---|---|
+| e2e `ask-tim*.spec.mjs`, desktop and phone, runner restarted (fresh copy), `QA_ASK_TIM=1` | 206 listed: **192 pass, 10 skipped** (the desktop-only real-function tests, skipped on the phone project, and one phone skip), 4 fail in the first pass. The 4 were in `ask-tim-offline-sw.spec.mjs` and were my tests' faults (a click on the dimmed Send without `force`, and a chat stored before the answer had finished, so the reload counted as an interrupted question). After fixing them the file runs **12 of 12 pass**. The three a11y and F-9 groups below were run in the same pass or re-run alone |
+| F1 to F6 | **All fixed and verified**: offline open of `/app/tim/` is whole (composer, offline banner, Send dimmed, no page error, nothing sent); Back returns focus to the Ask Tim button; the emergency card is the only `role=alert` with a stream error after it; reflow at 320 and 640 px with a 96-character job title has no sideways scroll, and **the 320 px answer, emergency, pro and fallback states that did not run before now run and pass**; a 400 `bad_input` has Try again; a wrong method is 405 with `Allow: POST` after the guard, and no token on a wrong method is still 401 (the "open finding" comment is removed) |
+| axe, light and dark, 320 / 390 / 1280 px, both projects | 0 violations on every state (as before), plus the 320 px reflow, targets, focus-not-obscured and reduced-motion tests, all pass |
+| Vera's F-9 (a), (b), (c) (new, both projects) | **pass**. (a) `/app/tim/` served with its CSP (script-src `'self'` only, worker-src `/app/sw.js`, no OneSignal), a chat, an emergency and a resize to 320 px produce no `securitypolicyviolation` event and no CSP console message, no request to any OneSignal host, and the constructed stylesheet is in use (so the check can fail). (b) the hostile `<img onerror>` and `<a href=evil>` text line is literal text. (c) a video phrase of `https://evil.example`, `site:evil.example`, `evil.example/watch?v=1` or `javascript:alert(1)` makes no link. (d) the F-1 and F-2 tests were already in the gate |
+| Vera's F-5 | `tests/unit/push.test.mjs`: `/app/tim/`, `/app/tim`, `/APP/TIM/` and `/app/Tim` are refused by `ready()` and `onThisPath()` (not loaded), while `/app/timer/` and `/app/tim-x/` are still allowed |
+| Vera's F-8 | `tests/security/notify-static.test.mjs`: `tim.mjs` and its libraries read only `ASK_TIM_ENABLED`, `ANTHROPIC_API_KEY`, `ASK_TIM_MODEL` and `DEV_ANTHROPIC_BASE_URL`, and name no Supabase secret, `sb_secret_`, `service_role` or OneSignal variable (the scan has its own can-fail test; public-config's five names were done earlier) |
+| `npm test -- --test-concurrency=2` (no e2e running) | 1345 tests: **1340 pass, 0 fail**, 5 skipped (the five owed live-key checks) |
+| `node tests/security/tim-mutation-check.mjs` | 25 of 25 caught |
+| New finding, not blocking (F7, Juno): offline, a job chat whose job is not in the board's offline copy (she never opened the board on this device) shows "Couldn't load this job" with Try again and no chat; the chat is kept (checked). With the board visited first, or in a general chat, the stored chat is readable offline. Judged acceptable; say so if Wren wants the chat shown without the job |
+
+Servers stopped; no `.netlify/`; nothing committed.
+
+### First run (own ports: QA_PORT_OFFSET 400, QA_ASK_TIM=1; stopped afterwards; no `.netlify/` in the repo; nothing committed)
 
 | Check | Result |
 |---|---|
