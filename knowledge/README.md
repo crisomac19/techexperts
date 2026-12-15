@@ -53,6 +53,12 @@ Docs: [Supabase Row Level Security (RLS)](data-auth-engineer/docs/01-supabase-ro
 
 Examples: [Example 1: household RLS and chore-photo storage policies, tested](data-auth-engineer/examples/01-household-rls-pglite/); [Example 2: a pro gets a photo through a short-lived signed URL](data-auth-engineer/examples/02-pro-signed-photo-url/)
 
+### home-repair-expert
+
+Docs: [Smoke alarms and carbon monoxide alarms (USFA, CPSC)](home-repair-expert/docs/01-smoke-and-co-alarms.md); [Mold: when you can clean it, when to stop (EPA)](home-repair-expert/docs/02-epa-mold.md); [Lead paint in older homes (EPA)](home-repair-expert/docs/03-epa-lead-paint.md); [GFCI outlets and breakers (NFPA)](home-repair-expert/docs/04-nfpa-gfci.md); [Household water leaks: toilets and faucets (EPA WaterSense)](home-repair-expert/docs/05-epa-watersense-leaks.md)
+
+Examples: [Example 1: a dripping tap](home-repair-expert/examples/01-dripping-tap.md); [Example 2: a running toilet](home-repair-expert/examples/02-running-toilet.md); [Example 3: a tripped GFCI outlet](home-repair-expert/examples/03-tripped-gfci.md)
+
 ### mobile-pwa-expert
 
 Docs: [Web app manifest](mobile-pwa-expert/docs/01-web-app-manifest.md); [Service worker lifecycle and caching](mobile-pwa-expert/docs/02-service-worker-and-caching.md); [Install prompts on Android and iOS](mobile-pwa-expert/docs/03-install-prompts-ios-android.md)

@@ -9,7 +9,7 @@ Hearthlist is a pre-launch app that helps couples and households track home main
 - `docs/deployment-netlify.md`: how the site is deployed and configured.
 - `docs/README.md`: index of the app research (01 use case and scoring, 02 PWA installability, 03 architecture, 04 Agent Console, 05 testing and accessibility, 06 existing-repo review) and `docs/chore-app-agent-build-plan.md`. Read the relevant file before building the PWA (`site/app/`) or the Agent Console (`console-site/`).
 - `docs/decisions.md`: owner decisions every agent follows (read it first).
-- `docs/expert-roster.md`: the agent team, its write areas and skills matrix. `.claude/agents/` holds the 13 subagents, `.claude/skills/` the 34 skills.
+- `docs/expert-roster.md`: the agent team, its write areas and skills matrix. `.claude/agents/` holds the 14 subagents, `.claude/skills/` the 35 skills.
 - `knowledge/<agent-name>/`: each agent's own knowledge: `docs/` (reference notes from the official documentation, each with its source link) and `examples/` (small worked examples, run-tested where they can be). Index: `knowledge/README.md`.
 - `site/`: the static landing page that ships (plain HTML/CSS/JS, no build step).
 - `console-site/` + `netlify/functions-console/`: the Agent Console (planned), on its own Netlify site and host (`<console-host>`), with its own `console-site/netlify.toml`; never served by the main site (`docs/decisions.md` D13, D16).
@@ -44,6 +44,7 @@ Hearthlist is built by a team of Claude Code subagents defined in `.claude/agent
 | `netlify-engineer` | Nico, haiku | `netlify.toml`, headers, function config, env vars, deploys |
 | `data-auth-engineer` | Ada, sonnet | Sole owner of the Supabase schema, RLS, storage policies, the `profiles` table and its role lock, the signup trigger and `security definer` RPCs (sign-in flows are Iris's) |
 | `supabase-auth-engineer` | Iris, sonnet | Sign-in with Supabase Auth: sign up, log in, log out, password reset, Google, TOTP MFA for `super_admin`; the browser auth module in `site/app/js/auth/` and the guards in `netlify/lib/auth/` that every function uses (schema, RLS and the role lock stay with Ada) |
+| `home-repair-expert` | Tim, sonnet | Home-repair content of the in-app "Ask Tim" helper: the Claude prompt, safety and call-a-pro rules, answer review (`netlify/lib/tim-prompt.mjs`, `docs/repair/**`) |
 
 Names, models and personalities: `docs/agent-brains.md`.
 

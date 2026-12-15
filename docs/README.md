@@ -12,7 +12,7 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | [chore-app-agent-build-plan.md](chore-app-agent-build-plan.md) | The owner's plan: APIs (from the [Vibe Coding API Directory](https://mcp-api.netlify.app/)), five agents, four phases, data model, rules for all agents |
 | [deployment-netlify.md](deployment-netlify.md) | How this repo deploys to Netlify today (manual deploys, env vars, the chat function) |
 | [decisions.md](decisions.md) | **Owner decisions** every agent follows (Supabase, Netlify Free plan, Approve straight to `main`, fine-grained token, no rip-current proxy, OneSignal; since 2026-12-07 Supabase Auth with email and Google, publishable key only, the locked `super_admin` role, the MFA-protected console on its own site, the auth ownership split: D10 to D14; ADR 0002 accepted, console layout in `console-site/` + `netlify/functions-console/`, no secret key in Edge Functions either, public but bounded `/api/chat`, a second Supabase project, the console account and recovery, Supabase Pro before real households: D15 to D21; the `CONSOLE_ADMIN_USER_IDS` allow-list, fail closed, and Approve auto-publishing both sites: D22, D23) and the questions still open |
-| [expert-roster.md](expert-roster.md) and [../knowledge/README.md](../knowledge/README.md) | The agent team (13 agents, 34 skills), and each agent's knowledge folder (official-doc notes with sources, run-tested examples) |
+| [expert-roster.md](expert-roster.md) and [../knowledge/README.md](../knowledge/README.md) | The agent team (14 agents, 35 skills), and each agent's knowledge folder (official-doc notes with sources, run-tested examples) |
 | [agent-brains.md](agent-brains.md) | Each agent's first name, model (opus, sonnet or haiku) and why, personality, and knowledge folder |
 
 ## Research set
@@ -25,7 +25,7 @@ Research date for files 01 to 06: **December 2026**. Each file lists its sources
 | 04 | [04-agent-console.md](04-agent-console.md) | The Agent Console on its own Netlify site (pages in `console-site/`, functions in `netlify/functions-console/`, D16): listing `.claude/agents`, chatting via a function, propose → Approve → GitHub commit → Netlify redeploy; Supabase sign-in, `super_admin` only, required TOTP MFA with a fresh check on Approve, fine-grained token, path allow-list and deny-list, rate limits; long jobs with background functions + Blobs |
 | 05 | [05-testing-and-accessibility.md](05-testing-and-accessibility.md) | Test layers, Playwright for PWAs (service workers, offline, devices), axe scans, WCAG 2.2 AA checks, console security tests, real-device checklist |
 | 06 | [06-existing-repo-review.md](06-existing-repo-review.md) | What to do with the files already in the repo (keep all; how they fit) |
-| — | [expert-roster.md](expert-roster.md) | The agent team: 13 roles, one-line jobs, write areas, and a skills matrix showing who shares each skill. Built as `.claude/agents/` (13 subagents) and `.claude/skills/` (34 skills) |
+| — | [expert-roster.md](expert-roster.md) | The agent team: 14 roles, one-line jobs, write areas, and a skills matrix showing who shares each skill. Built as `.claude/agents/` (14 subagents) and `.claude/skills/` (35 skills) |
 
 ## Decisions, reviews, specs and flows
 
