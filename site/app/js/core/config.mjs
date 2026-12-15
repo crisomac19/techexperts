@@ -8,6 +8,10 @@ const PUSH_KEY = "hl.config.push"; // the OneSignal app ID, kept apart because t
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let appId = null;
 let serverSaysOff = false;
+let askTim = false;
+
+/** Ask Tim is on only when the config said askTimEnabled: true. Missing, offline with nothing saved, or any other value reads as off (ADR 0008). */
+export const getAskTimEnabled = () => askTim;
 
 /** The public OneSignal app ID, or null when job notifications are not live (feature off, not configured, or not known yet). */
 export const getOnesignalAppId = () => appId;
@@ -40,6 +44,7 @@ async function fetchConfig() {
   let cfg;
   try { cfg = validateConfig(base, location.hostname); } catch { throw new StartError("bad_answer", res.status); }
   appId = id;
+  askTim = cfg.askTimEnabled === true;
   serverSaysOff = json.onesignalAppId === null;
   try { if (id) localStorage.setItem(PUSH_KEY, id); else localStorage.removeItem(PUSH_KEY); } catch { /* blocked */ }
   return cfg;
@@ -51,6 +56,7 @@ function readSaved() {
     if (!raw) return null;
     const cfg = validateConfig(JSON.parse(raw), location.hostname);
     appId = cleanAppId(localStorage.getItem(PUSH_KEY));
+    askTim = cfg.askTimEnabled === true; // offline: the last answer we got
     return cfg;
   } catch { return null; }
 }
