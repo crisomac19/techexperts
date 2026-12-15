@@ -10,8 +10,8 @@
 // a low max_tokens and an optional kill switch (CHAT_ENABLED=false). See docs/security review N6/F4.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropicClient } from "../lib/anthropic-client.mjs";
 import { SYSTEM_PROMPT } from "../lib/system-prompt.mjs";
-import { devBaseUrl } from "../lib/auth/dev-override.mjs";
 
 const MODEL = "claude-opus-5-5";
 const MAX_TURNS = 20; // keep in sync with site/assets/js/chat.js
@@ -121,12 +121,8 @@ export default async (req) => {
   const problem = validate(body);
   if (problem) return json(400, { error: problem });
 
-  // Explicit apiKey and baseURL (ADR 0003 section 3): the SDK's own ANTHROPIC_BASE_URL / AUTH_TOKEN / profile fallbacks never apply.
-  const client = new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-    baseURL: devBaseUrl("DEV_ANTHROPIC_BASE_URL") ?? "https://api.anthropic.com",
-    logLevel: "warn", // the SDK reads ANTHROPIC_LOG from env; "debug" could put request details in function logs (review P1-8)
-  });
+  // Explicit apiKey, baseURL and logLevel (ADR 0003 section 3): one factory for the main site (ADR 0008 section 4).
+  const client = createAnthropicClient();
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({

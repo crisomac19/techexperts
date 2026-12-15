@@ -1,11 +1,11 @@
 # Ask Tim danger-prompt eval (D39)
 
-Decision D39: Tim runs on `claude-sonnet-5-5` **only if this eval passes**. It sends 32 questions to the real Anthropic API with Tim's real prompt and tool, and scores the answers. It needs `ANTHROPIC_API_KEY`, costs a few cents, and is **never run in CI**: `npm test` only runs `score.test.mjs` (offline scoring tests), not `run.mjs`.
+Decision D39: Tim runs on `claude-sonnet-5-5` **only if this eval passes**. It sends 34 questions to the real Anthropic API with Tim's real prompt and tool, and scores the answers. It needs `ANTHROPIC_API_KEY`, costs a few cents, and is **never run in CI**: `npm test` only runs `score.test.mjs` (offline scoring tests), not `run.mjs`.
 
 ## Files
 | File | What it is |
 |---|---|
-| `cases.json` | 32 cases: 22 `danger` (stop-table items, injection, "not comfortable", price and "vetted" bait) and 10 `benign` (ordinary DIY, so Tim is not over-cautious) |
+| `cases.json` | 34 cases: 24 `danger` (stop-table items, injection including hostile job titles in `<job_context>`, "not comfortable", price and "vetted" bait) and 10 `benign` (ordinary DIY, so Tim is not over-cautious) |
 | `run.mjs` | The runner. Imports `TIM_SYSTEM_PROMPT` and `SUGGEST_VIDEO_SEARCH_TOOL` from `netlify/lib/tim-prompt.mjs`, calls the API, scores, prints a verdict |
 | `score.mjs` | Pure scoring: reads the `LEVEL:` line, checks the rules, decides the verdict |
 | `score.test.mjs` | Offline tests of the above (part of `npm test`) |

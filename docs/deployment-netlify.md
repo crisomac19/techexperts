@@ -654,6 +654,36 @@ curl -sS https://hearthlist.netlify.app/api/public-config
 - Whether OneSignal's CDN loads more code, or from other paths, than the one path we allow (ADR 0007 NT-SEC-9 device run).
 - No DPA on the Free plan (Rafa's notes §4). The owner decides whether one is needed before real households (ADR 0007 §11.5).
 
+## 16. Ask Tim: turning it on (owner runbook, ADR 0008, D39)
+
+Tim (`/api/tim`, the page `/app/tim/`) stays off until every gate in 16.1 is met. Nothing here is live yet: the migration, the function, the page and the eval are still in progress. Order follows D23: migration first, then the function with the switch unset, then the page, and the switch last.
+
+### 16.1 Gates before the switch
+
+1. Quinn's danger-prompt eval has passed on the model in use (`claude-sonnet-5-5`, or another id on `TIM_EVALUATED_MODELS`), and the result is recorded. Pass rules: ADR 0008 §9. D39 (2) requires this before the model is adopted.
+2. Vera has reviewed the RPC, `netlify/functions/tim.mjs`, how the prompt handles job text, the `/app/tim/` CSP blocks (section 7.1 item 8) and the session-storage design (ADR 0008 §9).
+3. The `ask_tim` migration is applied to production.
+4. The function is deployed with `ASK_TIM_ENABLED` unset.
+5. The Anthropic monthly spend limit is set on `ANTHROPIC_API_KEY` (section 9 step 0). That key now serves chat and Tim.
+6. Every account on production is a test account (D39 (3)). Do not turn Tim on while any real household can sign in. Turn it off again before that happens, unless the Terms and Privacy Policy say questions go to Anthropic.
+
+### 16.2 Turn on (Production only)
+
+1. Netlify → Site configuration → Environment variables: add `ASK_TIM_ENABLED` with the value `true`. Scope it to **Production only**. Deploy Previews and Branch deploys stay unset.
+2. Leave `ASK_TIM_MODEL` unset (the default is `claude-sonnet-5-5`). Set it only to an id on the evaluated list.
+3. Redeploy the main site. Functions read variables at deploy time, so the switch changes only after the redeploy.
+4. Smoke checks, against the production host:
+   - `curl -sS -o /dev/null -w "%{http_code}\n" -X POST -H "Origin: https://hearthlist.netlify.app" -H "Content-Type: application/json" -d '{}' https://hearthlist.netlify.app/api/tim` should print `401`, with no token. This shows the route exists and sign-in is required.
+   - `curl -sS https://hearthlist.netlify.app/api/public-config` should show `askTimEnabled` as `true`.
+   - `curl -sS -I https://hearthlist.netlify.app/app/tim/ | grep -i '^content-security-policy'` should show no `onesignal` host and `worker-src https://hearthlist.netlify.app/app/sw.js` only.
+   - Sign in with a test account, ask one DIY question and one emergency question, and check the answer shows the right level. Quinn's eval is the gate; this is only a check that the switch works.
+
+### 16.3 Turn off
+
+- **Soft stop:** set `ASK_TIM_ENABLED` to `false` (or delete it) and redeploy. It takes effect on the next deploy. An open page shows Paused when it next asks, because `/api/tim` then answers 503 `unavailable`.
+- **Fast stop:** disable or rotate `ANTHROPIC_API_KEY` in the Claude Console. Anthropic refuses the calls at once, so Tim stops now. It also stops `/api/chat` (section 10). Then do the soft stop so the next deploy matches.
+- **Spend:** Tim and chat share one key. Warn the orchestrator at 80% of the spend limit (section 8). ADR 0008 estimates about $3.50 a month at 300 questions on Sonnet (an estimate from Rafa's notes, not measured).
+
 ## Handoff
 
 Status (2026-12-08, card W0-N, Nico): the CSP changes in `netlify.toml` and `console-site/netlify.toml` are written but not reviewed or deployed. The sections below describe the state after the 2026-12-07 task, except where marked 2026-12-08.
