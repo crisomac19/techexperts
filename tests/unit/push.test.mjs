@@ -117,9 +117,9 @@ test("the OneSignal worker file is exactly one importScripts line (NT-SEC-2 a), 
   assert.deepEqual(files, ["site/push/onesignal/OneSignalSDKWorker.js"]);
   assert.equal(fs.readFileSync(path.join(root, files[0]), "utf8"), 'importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");\n');
 });
-test("the service worker precaches every new file and is on 2.3.2; no new file is missing from disk", () => {
+test("the service worker precaches every new file and is on 2.4.0; no new file is missing from disk", () => {
   const sw = fs.readFileSync(path.join(root, "site/app/sw.js"), "utf8");
-  assert.match(sw, /const VERSION = "2\.3\.2"/);
+  assert.match(sw, /const VERSION = "2\.4\.0"/);
   const list = [...sw.slice(sw.indexOf("const PRECACHE"), sw.indexOf("];", sw.indexOf("const PRECACHE"))).matchAll(/"(\/app\/[^"]+)"/g)].map((m) => m[1]);
   for (const f of ["/app/css/notify.css", "/app/js/core/push.mjs", "/app/js/lib/push-model.mjs", "/app/js/lib/notify-api.mjs", "/app/js/lib/notify-copy.mjs", "/app/js/lib/notify-prefs.mjs", "/app/js/components/notify-section.mjs", "/app/js/components/notify-card.mjs", "/app/js/components/install-help.mjs", "/app/js/data/notify-prefs.mjs"]) assert.ok(list.includes(f), f);
   for (const f of list.filter((f) => !f.endsWith("/"))) assert.ok(fs.existsSync(path.join(root, "site", f)), `${f} is precached but missing`);

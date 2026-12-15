@@ -1,6 +1,7 @@
 // B1 The Jobs board (flow spec 6): groups, filters, quick Claim and Mark done, Add job, invite and install cards.
 // Reads come from the household's chore_board view (RLS) and are cached for offline; every write is an RPC (lib/board-data.mjs).
 import { boot } from "../core/boot.mjs";
+import { getAskTimEnabled } from "../core/config.mjs";
 import { h, icon, enterScreen, announce, isOnline } from "../core/dom.mjs";
 import { setBanner, clearBanner } from "../core/banner.mjs";
 import { requireSession, watchSession } from "../core/session.mjs";
@@ -31,6 +32,9 @@ if (auth && (await requireSession(auth))) {
   const INVITE_KEY = "hl.ui.inviteCardUntil";
 
   watchOffline({ onChange: (online) => { if (online && S.loaded) load({ silent: true }); } });
+
+  // Ask Tim (flow E2): a trailing button in the navigation bar, only when the config says askTimEnabled is true. Off means not rendered at all.
+  if (getAskTimEnabled()) $(".navbar")?.append(h("a", { class: "navbar__action navbar__action--tim", href: "/app/tim/", "aria-label": "Ask Tim, a home repair helper" }, icon("wrench-screwdriver"), "Ask Tim"));
 
   // ---------------------------------------------------------------- loading
   async function load({ silent = false } = {}) {

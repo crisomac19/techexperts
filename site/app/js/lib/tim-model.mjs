@@ -17,7 +17,7 @@ export const askTimOn = (cfg) => cfg?.askTimEnabled === true;
 export const showEntries = (cfg, { jobStatus } = {}) => askTimOn(cfg) && (jobStatus === undefined || !["done", "verified", "cancelled"].includes(jobStatus));
 
 // ---- the question
-export const questionLength = (s) => [...String(s ?? "").normalize("NFC")].length; // the server counts characters after NFC
+export const questionLength = (s) => String(s ?? "").normalize("NFC").length; // the server counts .length after NFC (UTF-16 units), so we do too
 export function checkQuestion(s) {
   const n = questionLength(s);
   if (!String(s ?? "").trim()) return { ok: false, reason: "empty", n };
@@ -42,7 +42,8 @@ export function titleFromQuestion(q) {
 
 // ---- the YouTube link, built here from a phrase the server already checked (never from model text)
 export const YOUTUBE_SEARCH = "https://www.youtube.com/results?search_query=";
-export const validQuery = (q) => typeof q === "string" && q.trim().length >= 3 && q.trim().length <= 80;
+const QUERY_RE = /^[\p{L}\p{N} '\-,]+$/u; // the server's own rule (tim-common.mjs validVideoQuery), applied again here
+export const validQuery = (q) => { if (typeof q !== "string") return false; const t = q.trim(); return t.length >= 3 && t.length <= 80 && !t.startsWith("-") && QUERY_RE.test(t); };
 export const youtubeUrl = (query) => (validQuery(query) ? YOUTUBE_SEARCH + encodeURIComponent(query.trim()) : null);
 
 // ---- NDJSON

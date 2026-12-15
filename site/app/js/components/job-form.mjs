@@ -27,14 +27,15 @@ const select = (id, options, value) => {
  * @param {object} o  sb, household ({household_id, timezone}), members ([{user_id, display_name}]), me, job (to edit), title (prefill), opener,
  *                    onSaved(job: {id, title}, {photoFailed}), retryPhoto(job, photo)
  */
-export function openJobForm({ sb, household, members, me, job = null, title = "", opener, onSaved, onPhotoRetry }) {
+export function openJobForm({ sb, household, members, me, job = null, title = "", titleNote = "", opener, onSaved, onPhotoRetry }) {
   const edit = !!job;
   const id = `jf${++n}`;
   const s = makeSheet({ title: edit ? "Edit job" : "Add a job", save: { label: "Save", form: id, write: "save" }, opener });
   const alert = h("div", { role: "alert" });
   const f = {};
   f.title = input(`${id}-title`, { type: "text", maxlength: 120, autocomplete: "off", enterkeyhint: "done", placeholder: "e.g. Fix the dripping faucet", value: job?.title ?? title });
-  const titleField = field("What needs doing?", f.title, { id: `${id}-title` });
+  const titleField = field("What needs doing?", f.title, { id: `${id}-title`, hint: titleNote || undefined }); // titleNote: "Started from your question..." (Ask Tim, TM-38)
+  if (titleNote) f.title.setAttribute("aria-describedby", `${id}-title-hint`);
   const picker = edit ? null : photoPicker({ label: "Photo (optional)", hint: "A before photo helps whoever takes it on." });
 
   // Who's on it (add only; editing never changes people)

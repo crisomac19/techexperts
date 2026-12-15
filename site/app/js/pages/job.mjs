@@ -1,6 +1,7 @@
 // B4 Job detail (flow spec 8): status, who has it, the actions each person may take, details, photos and History.
 // Photos load here only (download() with the member's own session, shown as object URLs, revoked when the screen goes away).
 import { boot } from "../core/boot.mjs";
+import { getAskTimEnabled } from "../core/config.mjs";
 import { h, icon, enterScreen, announce, isOnline } from "../core/dom.mjs";
 import { setBanner, clearBanner } from "../core/banner.mjs";
 import { requireSession, watchSession } from "../core/session.mjs";
@@ -132,6 +133,11 @@ if (auth && (await requireSession(auth))) {
     nodes.push(h("div", { id: "pro-slot" }, proSection(j, names, tz)));
     const offer = offerCard(j, names);
     if (offer) nodes.push(offer);
+    if (getAskTimEnabled() && ACTIVE.has(j.status)) { // Ask Tim row (flow E1): not on Done, Checked or removed jobs, and not at all when the feature is off
+      nodes.push(h("section", { class: "card tim-row", "aria-labelledby": "tim-row-t" },
+        h("div", { class: "tim-row__head" }, h("span", { class: "tim-row__mark", "aria-hidden": "true" }, icon("wrench-screwdriver")), h("p", { class: "tim-row__text", id: "tim-row-t", text: "Not sure how to fix it?" })),
+        h("a", { class: "btn btn--secondary tim-row__go", href: `/app/tim/?job=${encodeURIComponent(j.id)}`, "aria-label": `Ask Tim about: ${j.title}`, text: "Ask Tim" })));
+    }
     const photosSection = () => h("section", { "aria-labelledby": "p-t" }, h("h2", { class: "section-title", id: "p-t", text: "Photos" }), h("div", { class: review ? "photo-pair photo-pair--review" : "photo-pair", id: "photos" }));
     if (review) nodes.push(photosSection()); // Photos, then Details: the person came to look at the after photo
 
