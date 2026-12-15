@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const PARTS = "site/app/js/components/tim-parts.mjs", MODEL = "site/app/js/lib/tim-model.mjs", CFG = "site/app/js/core/config.mjs", JOB = "site/app/js/pages/job.mjs", PAGE = "site/app/js/pages/tim.mjs", PUSH = "site/app/js/core/push.mjs", SW = "site/app/sw.js", API = "site/app/js/lib/tim-api.mjs";
+const CTX = "site/app/js/lib/context.mjs", SESS = "site/app/js/core/session.mjs";
 const M = (name, file, find, replace) => ({ name, file, find, replace });
 export const MUTATIONS = [
   M("renderer: paragraphs written with innerHTML", PARTS, "if (el.textContent !== b.text) el.textContent = b.text;", "if (el.textContent !== b.text) el.innerHTML = b.text;"),
@@ -31,8 +32,12 @@ export const MUTATIONS = [
   M("the worker caches /api/tim", SW, '"/app/tim/", "/app/start/", "/app/account/", "/app/offline/"]);', '"/app/tim/", "/app/start/", "/app/account/", "/app/offline/", "/api/tim"]);'),
   M("the token goes in the address", API, 'fetchImpl("/api/tim", {', 'fetchImpl("/api/tim?t=" + token, {'),
   M("a missing done and error counts as finished", MODEL, 'if (!a.done) return "cut";', 'if (!a.done) return "ok";'),
+  M("no household found: the chats are kept", CTX, "dropHousehold(me); clearTimKeys(globalThis.sessionStorage);", "dropHousehold(me);"),
+  M("a dead session keeps the chats", SESS, "dropBoardCache(); clearTimKeys(sessionStorage); }", "dropBoardCache(); }"),
+  M("a thread of another user is loaded", MODEL, "if (!ownsThread(t, uid)) { clearThread(storage, jobId); return emptyThread(uid); }", ""),
+  M("send does not re-check the owner", PAGE, "if (!M.ownsThread(S.thread, now)) {", "if (false) {"),
 ];
-const TESTS = ["tests/unit/tim-model.test.mjs", "tests/security/tim-static.test.mjs", "tests/security/v2-static.test.mjs"];
+const TESTS = ["tests/unit/tim-model.test.mjs", "tests/unit/load-household.test.mjs", "tests/unit/session-redirect.test.mjs", "tests/security/tim-static.test.mjs", "tests/security/v2-static.test.mjs"];
 const only = process.argv[2];
 const scratch = await mkdtemp(path.join(tmpdir(), "hl-tim-mut-"));
 try {

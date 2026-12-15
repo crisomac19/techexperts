@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 import { resetMocks, killSession } from "../helpers/mock.mjs";
 import { hydrated } from "../helpers/console.mjs";
 import { adminSql, logIn } from "../helpers/v2.mjs";
-import { person, household } from "../helpers/pros.mjs";
+import { person, household, mustRpc } from "../helpers/pros.mjs";
 import { useStub, start, wire, ask, ANSWER, composer, sendBtn, TIM_URL, timKeys } from "../helpers/tim.mjs";
 
 let stub;
@@ -73,7 +73,18 @@ test.describe("2 the page from a job", () => {
     const back = page.getByRole("link", { name: "Back to Drip under kitchen sink" });
     await back.click();
     await expect(page).toHaveURL(new RegExp(`/app/job/\\?id=${t.cid}`));
-    await expect(page.getByRole("link", { name: /Ask Tim about: Drip under kitchen sink/ })).toBeFocused();
+    await expect(page.getByRole("link", { name: /Ask Tim about: Drip under kitchen sink/ })).toBeVisible();
+  });
+  test("Back returns focus to the Ask Tim button that opened the page (flow spec section 10, scenario 2)", async ({ page }) => {
+    hydrated(page);
+    const t = await start(page, stub, { title: "Drip under kitchen sink" });
+    await page.goto(`/app/job/?id=${t.cid}`);
+    const row = page.getByRole("link", { name: /Ask Tim about: Drip under kitchen sink/ });
+    await row.click();
+    await expect(page.getByRole("heading", { name: "Ask Tim", level: 1 })).toBeVisible();
+    await page.getByRole("link", { name: "Back to Drip under kitchen sink" }).click();
+    await expect(row).toBeVisible();
+    await expect(row).toBeFocused();
   });
   test("a general chat has the general greeting and privacy line and no chip", async ({ page }) => {
     await generalChat(page);
@@ -108,7 +119,7 @@ test.describe("4 the 600 character limit", () => {
     await expect(sendBtn(page)).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByText("That's a bit long. Keep it to 600 characters or fewer.")).toBeVisible();
     expect((await composer(page).inputValue()).length).toBe(601);
-    await sendBtn(page).click();
+    await sendBtn(page).click({ force: true });
     await page.waitForTimeout(300);
     expect(stub.requests).toHaveLength(0);
     await composer(page).fill("y".repeat(600));
@@ -127,7 +138,7 @@ test.describe("4 the 600 character limit", () => {
   test("an empty or blank question is not sent", async ({ page }) => {
     await jobChat(page);
     await composer(page).fill("   "); await expect(sendBtn(page)).toHaveAttribute("aria-disabled", "true");
-    await sendBtn(page).click(); await page.waitForTimeout(200); expect(stub.requests).toHaveLength(0);
+    await sendBtn(page).click({ force: true }); await page.waitForTimeout(200); expect(stub.requests).toHaveLength(0);
   });
 });
 
@@ -139,7 +150,7 @@ test.describe("5 streaming and screen readers", () => {
     lines.push([0, { type: "done", truncated: false }]);
     stub.script({ lines });
     await page.evaluate(() => { window.__live = []; const seen = (n) => { const t = (n.textContent ?? "").trim(); if (t) window.__live.push(t); };
-      new MutationObserver((ms) => { for (const m of ms) { const el = m.target.nodeType === 3 ? m.target.parentElement : m.target; const r = el?.closest?.('[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]'); if (r && r.id !== "toasts") seen(r); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+      new MutationObserver((ms) => { for (const m of ms) { const el = m.target.nodeType === 3 ? m.target.parentElement : m.target; const r = el?.closest?.('[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]'); if (r && r.id !== "toasts" && r.getAttribute("aria-live") !== "off") seen(r); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
     await ask(page, "How do I fix it?");
     await expect(status(page)).toHaveText("Tim has answered.", { timeout: 15000 });
     const heard = await page.evaluate(() => window.__live);
@@ -303,10 +314,10 @@ test.describe("10 offline", () => {
     await expect(page.getByText("You're offline. Tim needs a connection to answer.").first()).toBeVisible();
     await expect(page.getByText("Back online to send.")).toBeVisible();
     await expect(sendBtn(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(sendBtn(page)).toHaveAccessibleDescription(/Back online to send\./);
+    await expect(composer(page), "the reason is in the field's description (the Send button itself has no description)").toHaveAccessibleDescription(/Back online to send\./);
     await expect(composer(page)).toHaveValue("one more thing");
     await expect(page.getByText("Switch off the water, power or gas").first()).toBeVisible();
-    await sendBtn(page).click(); await page.waitForTimeout(200);
+    await sendBtn(page).click({ force: true }); await page.waitForTimeout(200);
     expect(stub.requests).toHaveLength(1);
     await context.setOffline(false);
     await expect(page.getByText("Back online to send.")).toBeHidden();
@@ -393,7 +404,7 @@ test.describe("12 history, log out, new chat", () => {
     expect((await timKeys(page)).length).toBe(1);
     await page.goto("/app/account/");
     await page.getByRole("button", { name: "Log out" }).click();
-    await page.waitForURL(/\/app\/login\//);
+    await expect(page).toHaveURL(/\/app\/login\//);
     expect(await timKeys(page)).toEqual([]);
   });
   // Iris (T27, docs/api/auth.md): a successful log in clears hl.tim., so a different person in the same tab never sees old chats.
@@ -406,7 +417,7 @@ test.describe("12 history, log out, new chat", () => {
     await killSession(sid);
     await composer(page).fill("second question");
     await sendBtn(page).click();
-    await page.waitForURL(/\/app\/login\//);
+    await expect(page).toHaveURL(/\/app\/login\//);
     await expect(page.getByText("You've been logged out. Log in to pick up where you left off.")).toBeVisible();
     expect(await timKeys(page), "the chat is still in the tab until someone logs in").toEqual([`hl.tim.v1.job.${t.cid}`]);
     // a different person, same tab
@@ -419,6 +430,83 @@ test.describe("12 history, log out, new chat", () => {
     await expect(page.getByRole("heading", { name: "Ask Tim", level: 1 })).toBeVisible();
     await expect(page.locator("article.msg--you")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Ideas to start" })).toBeVisible();
+  });
+  // T30 (Juno, review v2.4 F-1 and F-2): threads carry the signed-in user's uid; another account's thread is dropped on load and before every send.
+  test("two tabs: Sam's chat is in tab X; Alex logs in in tab Y; tab X reloaded shows an empty chat and makes no /api/tim request (F-1)", async ({ page, context }) => {
+    const t = await jobChat(page);
+    await ask(page, "Sam's private question");
+    await expect(page.locator(".tim-link")).toBeVisible();
+    const x = page;
+    const timCalls = []; x.on("request", (r) => { if (r.url().includes("/api/tim") && r.method() === "POST") timCalls.push(r.url()); });
+    const before = stub.requests.length;
+    const y = hydrated(await context.newPage());
+    await y.goto("/app/account/");
+    await y.getByRole("button", { name: "Log out" }).click();
+    await y.waitForURL(/\/app\/login\//);
+    await y.getByLabel("Email").fill(t.alex.email);
+    await y.getByLabel("Password", { exact: true }).fill(t.alex.password);
+    await y.getByRole("button", { name: "Log in" }).click();
+    await y.waitForURL((u) => !u.pathname.startsWith("/app/login/"));
+    await x.goto(TIM_URL(t.cid));
+    await expect(x.getByRole("heading", { name: "Ask Tim", level: 1 })).toBeVisible();
+    await expect(x.locator(".tim-context")).toBeVisible();
+    await expect(x.locator("article.msg--you")).toHaveCount(0);
+    await expect(x.getByText("Sam's private question")).toHaveCount(0);
+    await expect(x.getByRole("heading", { name: "Ideas to start" })).toBeVisible();
+    expect(timCalls).toEqual([]);
+    expect(stub.requests.length).toBe(before);
+    for (const k of await timKeys(x)) expect(await x.evaluate((key) => JSON.parse(sessionStorage.getItem(key)).messages.length, k), "no old messages kept").toBe(0);
+  });
+  test("a thread saved by another account (or before accounts were stamped) is dropped on load; a thread of the signed-in account is kept", async ({ page }) => {
+    const t = await jobChat(page);
+    await ask(page, "How do I fix the drip?");
+    await expect(page.locator(".tim-link")).toBeVisible();
+    const key = `hl.tim.v1.job.${t.cid}`;
+    const mine = await page.evaluate((k) => JSON.parse(sessionStorage.getItem(k)), key);
+    expect(mine.uid, "the thread is stamped with the signed-in user's id").toBe(t.sam.id);
+    await page.reload(); await expect(page.locator("article.msg--you")).toHaveCount(1);
+    for (const uid of ["99999999-9999-4999-8999-999999999999", "", undefined]) {
+      await page.evaluate(([k, th, u]) => { const x = { ...th }; if (u === undefined) delete x.uid; else x.uid = u; sessionStorage.setItem(k, JSON.stringify(x)); }, [key, mine, uid]);
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Ideas to start" }), `uid ${JSON.stringify(uid)}`).toBeVisible();
+      await expect(page.locator("article.msg--you")).toHaveCount(0);
+      await page.evaluate(([k, th]) => sessionStorage.setItem(k, JSON.stringify(th)), [key, mine]); // put Sam's chat back for the next round
+    }
+  });
+  test("send() re-checks the user: the session changes under an open tab (another tab signed in as Alex), the next Send reloads, sends nothing and shows no old chat (F-1)", async ({ page, browser }) => {
+    const t = await jobChat(page);
+    await ask(page, "Sam's question before the swap");
+    await expect(page.locator(".tim-link")).toBeVisible();
+    // Alex's stored session, taken from his own context, put into this tab's localStorage with no storage event for this tab
+    const ctx = await browser.newContext({ serviceWorkers: "block", baseURL: new URL(page.url()).origin });
+    const a = hydrated(await ctx.newPage()); await logIn(a, t.alex);
+    const alexSession = await a.evaluate(() => { const k = Object.keys(localStorage).find((x) => /auth-token/.test(x)); return [k, localStorage.getItem(k)]; });
+    await ctx.close();
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), alexSession);
+    const before = stub.requests.length;
+    await composer(page).fill("sent as the wrong person?");
+    await sendBtn(page).click();
+    await page.waitForLoadState("load");
+    await expect(page.getByRole("heading", { name: "Ideas to start" })).toBeVisible();
+    await expect(page.locator("article.msg--you")).toHaveCount(0);
+    expect(stub.requests.length, "nothing was sent").toBe(before);
+  });
+  test("a member removed from the household by another member: after a reload their job chat is gone and they land on first run (F-2)", async ({ page }) => {
+    hydrated(page);
+    const t = await household({ status: null }); await wire(page, stub); await logIn(page, t.alex);
+    await page.goto(TIM_URL(t.cid));
+    await expect(page.locator(".tim-context")).toBeVisible();
+    await ask(page, "How do I fix the drip?");
+    await expect(page.locator(".tim-link")).toBeVisible();
+    expect((await timKeys(page)).length).toBe(1);
+    await mustRpc(t.sam, "remove_member", { p_household_id: t.hid, p_user_id: t.alex.id }); // the household screen's Remove button is switched off (ENABLE_REMOVE_MEMBER), the RPC is not
+    await page.reload();
+    await page.waitForURL(/\/app\/start\//);
+    expect(await timKeys(page)).toEqual([]);
+    const before = stub.requests.length;
+    await page.goto(TIM_URL(t.cid));
+    await page.waitForURL(/\/app\/start\//);
+    expect(stub.requests.length).toBe(before);
   });
   // T28 (Juno): household.mjs leave() calls clearTimKeys(sessionStorage) after a successful leaveHousehold, before dropHousehold.
   test("leave from /app/household/ through the confirm sheet removes every hl.tim. key (keys set by hand, own and unrelated)", async ({ page }) => {
@@ -568,7 +656,7 @@ test.describe("17 emergency on errors", () => {
       await expect(card).toBeVisible();
       await expect(card).toContainText("Make it safe first.");
       await expect(card.locator(".tim-safe__message")).toContainText("Then call from outside.");
-      await expect(page.getByText(line)).toBeVisible();
+      await expect(page.locator(".banner").filter({ hasText: line })).toBeVisible();
       const above = await page.evaluate((l) => { const c = document.querySelector(".tim-safe"); const e = [...document.querySelectorAll(".banner")].find((x) => x.textContent.includes(l)); return Boolean(e) && Boolean(c.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING); }, line.slice(0, 20));
       expect(above).toBe(true);
       const call = card.getByRole("link", { name: "Call 911" });
@@ -624,7 +712,7 @@ test.describe("18 every error has its own line and no raw code", () => {
     await jobChat(page);
     stub.script({ status: 401, json: { error: "unauthorized" } });
     await ask(page, "How do I fix the drip?");
-    await page.waitForURL(/\/app\/login\//);
+    await expect(page).toHaveURL(/\/app\/login\//);
   });
   test("404 on a job: 'This job was removed.' with a way back to the Jobs board", async ({ page }) => {
     await jobChat(page);
@@ -650,7 +738,7 @@ test.describe("19 no household", () => {
     await generalChat(page);
     stub.script({ status: 403, json: { error: "no_household" } });
     await ask(page, "How do I stop a leak?");
-    await expect(page.getByText("You'll need a household to use Tim. Set one up and come back.")).toBeVisible();
+    await expect(page.locator(".banner").filter({ hasText: "You'll need a household to use Tim. Set one up and come back." })).toBeVisible();
     await expect(page.getByRole("link", { name: "Set up your household" })).toHaveAttribute("href", "/app/start/");
     const lone = await person("lone");
     const ctx = await page.context().browser().newContext({ serviceWorkers: "block", baseURL: new URL(page.url()).origin });
