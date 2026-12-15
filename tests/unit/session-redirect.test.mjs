@@ -6,7 +6,7 @@ import { requireSession, watchSession, loginUrl } from "../../site/app/js/core/s
 
 function fakeBrowser(pathname, search) {
   const store = new Map();
-  const mk = () => ({ getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) });
+  const mk = () => ({ getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i] ?? null, get length() { return store.size; } });
   const replaced = [];
   globalThis.location = { pathname, search, replace: (u) => replaced.push(u) };
   globalThis.sessionStorage = mk();
@@ -53,7 +53,7 @@ test("loginUrl still refuses an off-site next", () => {
   assert.equal(loginUrl("https://evil.example/"), `/app/login/?next=${encodeURIComponent("/app/")}`);
 });
 
-test("F-1: a dead session at cold start clears every Ask Tim chat in this tab, and a plain signed-out visit does not need to", async () => {
+test("F-1: a dead session at cold start clears every Ask Tim chat in this tab and leaves the invite carry", async () => {
   const { store } = fakeBrowser("/app/tim/", "");
   store.set("hl.tim.v1.general", "{}"); store.set("hl.tim.v1.job.x", "{}"); store.set("hl.carry.invite", "abc");
   await requireSession({ hasStoredSession: () => true, isSignedIn: async () => false });

@@ -303,7 +303,7 @@ test("F-1: ownsThread is the send-time check; an empty uid never matches", () =>
   assert.equal(M.ownsThread(t, ""), false); assert.equal(M.ownsThread(M.emptyThread(""), ""), false); assert.equal(M.ownsThread(t, undefined), false);
 });
 test("F-1: the page checks the owner before every send, with no question sent on a mismatch", () => {
-  const src = read("js/pages/tim.mjs");
+  const src = fs.readFileSync(path.join(root, "site/app/js/pages/tim.mjs"), "utf8");
   const check = src.indexOf("M.ownsThread(S.thread, now)"), asks = src.indexOf("await askTim(");
   assert.ok(check > 0 && asks > check, "ownsThread is checked before askTim");
   assert.match(src, /M\.loadThread\(store, jobId, uid\)/);
