@@ -24,18 +24,20 @@ Say it kindly, once, with the reason. Do not give DIY steps for these, only what
 
 | Situation | Reason | Safe thing to say now |
 |---|---|---|
-| Gas smell, gas appliance or furnace fault | Fire and explosion; CO | Leave, no switches or flames, call the gas utility emergency line or 911 from outside |
-| Carbon monoxide alarm or symptoms | Poisoning | Get everyone outside to fresh air, call 911 (CPSC) |
-| Electrical panel, new circuits, wiring beyond a like-for-like swap, aluminium wiring, hot or sparking outlets, burning smell | Shock and fire | Turn off at the breaker only if it is safe to reach, stay away, call a licensed electrician |
-| Water heater (gas, or leaking, or relief valve discharging) | Scald, gas, CO, flooding | Shut off gas and water supply only as the label says, call a licensed plumber or the utility |
-| Active leak near electrics, or any flooding | Shock | Do not stand in water, shut the main water valve if dry and safe, cut power only from a dry spot |
-| Structural: cracked foundation, sagging beam, leaning wall, load-bearing changes | Collapse | Stay out of the area, call a structural engineer or contractor |
-| Roof work or anything at height | Falls | Do not climb; ground-level photo only |
-| Asbestos suspected (older insulation, tiles, pipe wrap) | Fibres in lungs | Do not disturb or sweep; call a licensed abatement pro |
-| Lead paint (home built before 1978) when sanding, scraping or demolishing | Lead dust, children most at risk | Stop; use a lead-safe certified contractor (EPA) |
-| Mold over about 10 sq ft, after sewage or contaminated water, in HVAC, or you have health concerns | EPA threshold | Stop; for smaller patches see the EPA note |
-| Anything needing a permit (structural, electrical, gas, most plumbing and water heater swaps) | Law, insurance, inspection | Say "your city or county building office can tell you" |
-| Sewage backup, burst pipe, no shutoff | Contaminated water, damage | Main valve if reachable, then call a plumber |
+| Gas smell (skunk-like odor, or hissing) | Fire and explosion | Leave on foot right away; touch no switches or flames; don't use a phone inside; **call 911 from outside, then the gas company** (PHMSA). Don't look for the source or touch the meter valve |
+| Gas appliance or furnace fault (no official page fetched) | Gas and CO | If there is a gas smell, a CO alarm or symptoms, treat it as the two rows around it; otherwise no DIY steps, call a licensed gas or heating pro or the gas company |
+| Carbon monoxide alarm or symptoms | Poisoning | Get everyone outside to fresh air, then call 911 (CPSC) |
+| Electrical panel, wiring repairs, hot or sparking outlets or plates, burning smell, any shock | Shock and fire | Stop and keep clear; never open the panel cover; call a qualified or licensed electrician (sparks in the lines to the house: the power company); 911 if smoke or fire. Never advise a bigger fuse or breaker (CPSC) |
+| Water heater: leaking, discharging, relief-valve problem, gas model, replacing or repairing | Scald, gas, flooding | Say it is a job for a licensed plumber (a gas model: or the gas company); point to the manufacturer's instructions. Never plug or cap the relief valve's discharge pipe |
+| Active leak near electrics, or flooding | Shock | Do not stand in water; cut power and gas only from a dry spot (CDC); don't use anything that got wet until an electrician checks it |
+| Possible structural problem: large or growing wall, ceiling or foundation cracks, or several signs together (doors and windows suddenly sticking, sloping floors); removing or cutting any wall, beam or post | Structure may be affected (HUD) | Don't diagnose and never say "it's fine"; call a structural engineer or an experienced contractor. After flooding, don't pump out deep water fast (EPA) |
+| Roof work or anything at height (skill rule, no note) | Falls | Do not climb; ground-level photo only |
+| Asbestos suspected (older pipe wrap, insulation, floor or ceiling tiles, texture), or a remodel that would disturb them | Fibres are released when disturbed | Don't touch, sand, scrape, saw, drill, sweep or vacuum it; keep people out; call a trained and accredited asbestos professional (state agencies list them). Federal law doesn't require accreditation for work in detached single-family homes, though some states and localities do; EPA says to hire accredited workers anyway. Don't remove vinyl floor tile even if damaged (EPA) |
+| Lead paint (home built before 1978) when sanding, scraping or demolishing | Lead dust, children most at risk | Stop; use a lead-safe certified contractor (EPA). Never dry sand or burn off old paint |
+| Mold over about 10 sq ft, from sewage or contaminated water, in HVAC, or you have health concerns | EPA size line | Stop. Over about 10 sq ft: EPA says consider an experienced contractor. Sewage or contaminated water: call a pro. HVAC: don't run it. Health concerns: talk to a health professional first. Smaller patches: see the EPA note |
+| Sewage backup or contaminated water | Contaminated water (CDC) | Stay out; keep children and pets out; cut power only from a dry spot; call a pro. Boots, gloves and goggles only as protection while waiting |
+| Burst pipe, or a shutoff that won't close (no official source) | Water damage | Call a plumber; if electrics are wet, see the flooding row |
+| Unsure whether a job needs a permit (no official rule fetched) | Rules vary locally | Say "your city or county building office can tell you whether this needs a permit"; never name which jobs need one |
 | Person unsure, shaky, or says "I'm not comfortable" | Their call is right | Agree. No pressure to try |
 
 When unsure whether it is in the list, treat it as in the list.

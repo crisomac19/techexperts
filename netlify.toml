@@ -118,6 +118,20 @@
   [headers.values]
     Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 
+# Ask Tim page (ADR 0008 §8, D39, card T14): people type free text about their home here, so it gets the sign-in policy,
+# the same pattern as /app/start/: the /app/* policy without the two OneSignal sources, and only /app/sw.js in worker-src.
+# connect-src keeps 'self' for POST /api/tim and the Supabase host. YouTube search links are plain navigations
+# (target _blank, rel noreferrer), so they need no CSP host. The page must not import js/core/push.mjs.
+[[headers]]
+  for = "/app/tim/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
+[[headers]]
+  for = "/app/tim/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; img-src 'self' data: blob:; font-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+
 # The installable app's auth return pages get a code or token_hash in the URL: send no referrer.
 # Harmless until /app/auth/callback/ and /app/reset/ exist (security-expert review §18.3, R1).
 [[headers]]

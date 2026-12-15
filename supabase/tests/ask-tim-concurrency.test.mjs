@@ -72,6 +72,7 @@ describe("two connections at the same instant", () => {
 
   test("a person with no household takes no lock: no_household comes back while another call holds the household lock", async (t) => {
     if (skip()) return t.skip(String(skip()));
+    sql("delete from private.ask_tim_uses");
     const holder = pg.session("hl", `begin; select 1 from public.households where id = '${H}' for no key update; select pg_sleep(2.5); commit;`);
     await sleep(500);
     const t0 = Date.now();

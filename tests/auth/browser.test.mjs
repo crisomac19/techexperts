@@ -37,7 +37,7 @@ function fake({ fail = {}, factors = { totp: [], all: [] }, aal = { currentLevel
 const names = (s) => s.calls.map((c) => c[0]);
 const loc = (href) => ({ href });
 const hist = () => { const h = { urls: [], replaceState: (_a, _b, u) => h.urls.push(u) }; return h; };
-const store = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m }; };
+const store = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, m }; };
 
 // ---- safeNext ---------------------------------------------------------------------------------------------------
 test("T-OAUTH-1: safeNext keeps plain /app/ paths and sends everything else to /app/", () => {
@@ -55,12 +55,28 @@ test("safeNext: the v2 destinations pass; the sign-in screens themselves never d
 // ---- config -----------------------------------------------------------------------------------------------------
 test("config: exactly { supabaseUrl, publishableKey }; refuses secret keys, legacy keys, http, extra fields", () => {
   const okc = { supabaseUrl: "https://abc.supabase.co", publishableKey: PUB };
-  assert.deepEqual(validateConfig(okc, "hearthlist.example"), okc);
+  assert.deepEqual(validateConfig(okc, "hearthlist.example"), { ...okc, askTimEnabled: false }, "absent (old server during a rollout) reads as false");
   const secret = ["sb", "secret"].join("_") + "_dummy";
   for (const bad of [{ ...okc, publishableKey: secret }, { ...okc, publishableKey: "eyJhbGciOiJIUzI1NiJ9.e30.x" }, { ...okc, supabaseUrl: "http://abc.supabase.co" },
     { ...okc, extra: 1 }, { supabaseUrl: okc.supabaseUrl }, null, "x", { supabaseUrl: 5, publishableKey: PUB }]) assert.throws(() => validateConfig(bad, "hearthlist.example"), /config_invalid/);
   assert.equal(validateConfig({ supabaseUrl: "http://127.0.0.1:54321", publishableKey: PUB }, "localhost").supabaseUrl, "http://127.0.0.1:54321");
   assert.throws(() => validateConfig({ supabaseUrl: "http://127.0.0.1:54321", publishableKey: PUB }, "hearthlist.example"), /config_invalid/, "loopback http only when the page is on loopback");
+});
+test("config (ADR 0008 T13): askTimEnabled is an optional fourth key, exactly a boolean, and is exposed", () => {
+  const okc = { supabaseUrl: "https://abc.supabase.co", publishableKey: PUB };
+  assert.deepEqual(validateConfig({ ...okc, askTimEnabled: true }, "hearthlist.example"), { ...okc, askTimEnabled: true });
+  assert.deepEqual(validateConfig({ ...okc, askTimEnabled: false }, "hearthlist.example"), { ...okc, askTimEnabled: false });
+  for (const bad of ["true", "false", 1, 0, null, undefined, {}, []]) assert.throws(() => validateConfig({ ...okc, askTimEnabled: bad }, "hearthlist.example"), /config_invalid/, String(bad));
+  assert.throws(() => validateConfig({ ...okc, askTimEnabled: true, extra: 1 }, "hearthlist.example"), /config_invalid/, "other extra keys are still refused");
+  assert.throws(() => validateConfig({ ...okc, askTimEnabled: true, onesignalAppId: null }, "hearthlist.example"), /config_invalid/, "onesignalAppId is split off by core/config.mjs, not accepted here");
+  assert.throws(() => validateConfig({ supabaseUrl: okc.supabaseUrl, askTimEnabled: true }, "hearthlist.example"), /config_invalid/, "the two base keys stay required");
+  assert.throws(() => validateConfig({ ...okc, publishableKey: "eyJhbGciOiJIUzI1NiJ9.e30.x", askTimEnabled: true }, "hearthlist.example"), /config_invalid/, "key rules unchanged");
+});
+test("loadPublicConfig: passes askTimEnabled through from the server answer", async () => {
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ supabaseUrl: "https://abc.supabase.co", publishableKey: PUB, askTimEnabled: true }) });
+  assert.equal((await loadPublicConfig({ fetchImpl, pageHostname: "x" })).askTimEnabled, true);
+  const bad = async () => ({ ok: true, json: async () => ({ supabaseUrl: "https://abc.supabase.co", publishableKey: PUB, askTimEnabled: "yes" }) });
+  await assert.rejects(loadPublicConfig({ fetchImpl: bad, pageHostname: "x" }), /config_invalid/);
 });
 test("loadPublicConfig: GET, no cookies, errors become one generic code", async () => {
   let seen;
@@ -394,4 +410,46 @@ test("hasStoredSession: sync, existence only (key names, never getItem), uses th
   function client0() { return createAuth({ supabase: { auth: { storageKey: "k", storage: { getItem: () => "x" }, onAuthStateChange() {} } }, origin: ORIGIN }); }
   const throwing = createAuth({ supabase: { auth: { storageKey: "k", get storage() { throw new Error("blocked"); }, onAuthStateChange() {} } }, origin: ORIGIN });
   assert.equal(throwing.hasStoredSession(), false);
+});
+
+// ---- Ask Tim (ADR 0008 T13): log out removes every hl.tim. sessionStorage key, on every sign-out path ------------------------------------
+const TIM = () => store({ "hl.tim.v1.job.0b3c1c1e-1111-4222-8333-444455556666": "[]", "hl.tim.v1.job.aaaaaaaa-1111-4222-8333-444455556666": "[]", "hl.tim.v1.general": "[]", "hl.tim.v1.draft": "x",
+  "hl.tim.": "bare prefix", "hl.auth.next": "/app/", "hl.carry.email": "keep-me-for-other-cleanups", "hl.timx": "not tim", "other.hl.tim.v1": "not tim", "HL.TIM.v1.general": "case differs" });
+const left = (st) => [...st.m.keys()].sort();
+const KEEP = ["HL.TIM.v1.general", "hl.auth.next", "hl.carry.email", "hl.timx", "other.hl.tim.v1"];
+test("clearTimKeys: removes every key that starts with hl.tim. and nothing else, including a run of adjacent keys", () => {
+  const st = TIM(); flows.clearTimKeys(st); assert.deepEqual(left(st), KEEP);
+  flows.clearTimKeys(st); assert.deepEqual(left(st), KEEP, "idempotent");
+  for (const bad of [undefined, null, {}, { key() { throw new Error("blocked"); }, length: 1 }, { length: 1, key: () => "hl.tim.x", removeItem() { throw new Error("blocked"); } }]) assert.doesNotThrow(() => flows.clearTimKeys(bad));
+});
+test("signOut (local, global): removes the hl.tim. keys, also when the call errors or throws, and before the network call", async () => {
+  for (const scope of ["local", "global"]) for (const fail of [{}, { signOut: 1 }, { signOut: 500 }]) {
+    const st = TIM(), s = fake({ fail });
+    const r = await flows.signOut({ supabase: s, scope, storage: st });
+    assert.deepEqual(left(st), KEEP, `${scope} ${JSON.stringify(fail)}`); assert.ok(r.status.startsWith("signed_out"));
+  }
+  const st = TIM(), s = fake(); s.auth.signOut = async () => { throw new Error("offline"); };
+  assert.equal((await flows.signOut({ supabase: s, scope: "local", storage: st })).status, "signed_out_locally_only"); assert.deepEqual(left(st), KEEP);
+  const seen = TIM(), t = fake(); let during; t.auth.signOut = async () => { during = left(seen); return { error: null }; };
+  await flows.signOut({ supabase: t, scope: "local", storage: seen }); assert.deepEqual(during, KEEP, "cleared before signOut is called, so a hung request can't leave chats behind");
+  const c = TIM(); let ran = 0;
+  await flows.signOut({ supabase: fake(), storage: c, cleanups: [() => { throw new Error("x"); }, () => { ran += 1; }] }); assert.equal(ran, 1); assert.deepEqual(left(c), KEEP, "a failing cleanup doesn't matter");
+});
+test("createAuth: signOut, signOutEverywhere and a SIGNED_OUT event (another tab, expired refresh token) each remove the hl.tim. keys", async () => {
+  const run = async (act) => { const st = TIM(), s = fake(); const auth = createAuth({ supabase: s, origin: ORIGIN, location: loc(CB), history: hist(), storage: st }); await act(auth, s); await new Promise((r) => setImmediate(r)); return left(st); };
+  assert.deepEqual(await run((a) => a.signOut()), KEEP);
+  assert.deepEqual(await run((a) => a.signOutEverywhere()), KEEP);
+  assert.deepEqual(await run((a, s) => s.emit("SIGNED_OUT")), KEEP);
+  assert.deepEqual(await run((a, s) => s.emit("SIGNED_IN")), left(TIM()), "SIGNED_IN (fires on every tab refocus) removes nothing");
+  assert.deepEqual(await run((a, s) => s.emit("TOKEN_REFRESHED")), left(TIM()));
+});
+test("recovery sweep and abandonRecovery (the boot-time sign-out) remove the hl.tim. keys; a sweep with nothing to do keeps them", async () => {
+  let st = TIM(); st.setItem(flows.RECOVERY_KEY, "1");
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: fake(), storage: st, pathname: "/app/" })).status, "signed_out"); assert.deepEqual(left(st), KEEP);
+  st = TIM(); st.setItem(flows.RECOVERY_KEY, "1");
+  assert.equal((await flows.sweepAbandonedRecovery({ supabase: fake(), storage: st, pathname: "/app/reset/" })).status, "nothing_to_do"); assert.ok(left(st).includes("hl.tim.v1.general"), "still on the reset page: nothing signed out");
+  st = TIM(); await flows.abandonRecovery({ supabase: fake(), storage: st }); assert.deepEqual(left(st), KEEP);
+  st = TIM(); const s = fake(); s.auth.signOut = async () => { throw new Error("offline"); }; await flows.abandonRecovery({ supabase: s, storage: st }); assert.deepEqual(left(st), KEEP);
+  st = TIM(); const auth = createAuth({ supabase: fake(), origin: ORIGIN, location: { href: `${ORIGIN}/app/`, pathname: "/app/" }, history: hist(), storage: st });
+  st.setItem(flows.RECOVERY_KEY, "1"); await auth.sweepAbandonedRecovery(); assert.deepEqual(left(st), KEEP);
 });

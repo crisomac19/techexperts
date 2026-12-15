@@ -49,8 +49,20 @@ export async function startGoogle({ supabase, origin, storage, next = DEFAULT_NE
   return error ? { status: "error", message: "Google sign-in couldn't start. Please try again." } : { status: "redirecting" };
 }
 
+// Ask Tim keeps its chats in sessionStorage under hl.tim.v1.job.<uuid> and hl.tim.v1.general (ADR 0008). Every sign-out path removes every key that starts with "hl.tim.".
+export const TIM_PREFIX = "hl.tim.";
+export function clearTimKeys(storage) {
+  try {
+    if (!storage || typeof storage.key !== "function" || !Number.isInteger(storage.length)) return;
+    const found = [];
+    for (let i = 0; i < storage.length; i += 1) { const k = storage.key(i); if (typeof k === "string" && k.startsWith(TIM_PREFIX)) found.push(k); } // collect first: removing while indexing skips keys
+    for (const k of found) storage.removeItem(k);
+  } catch { /* storage blocked: nothing we can do, and a sign-out must never fail because of it */ }
+}
+
 // "Log out" ends this device only; "Sign out everywhere" is a separate button (global). Local state is cleared even when the call errors.
-export async function signOut({ supabase, scope = "local", cleanups = [] }) {
+export async function signOut({ supabase, scope = "local", cleanups = [], storage }) {
+  clearTimKeys(storage); // first, so a slow or failing network call can't leave Tim's chats behind
   let failed = false;
   try { const { error } = await supabase.auth.signOut({ scope }); failed = Boolean(error); } catch { failed = true; }
   if (failed && scope !== "local") { try { await supabase.auth.signOut({ scope: "local" }); } catch { /* nothing more to do */ } }
@@ -117,6 +129,7 @@ export async function submitNewPassword({ supabase, recoveryReady, password, sig
 
 export async function abandonRecovery({ supabase, storage }) {
   try { storage?.removeItem(RECOVERY_KEY); } catch { /* nothing */ }
+  clearTimKeys(storage);
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* local state is cleared by the library regardless */ }
   return { status: "signed_out" };
 }

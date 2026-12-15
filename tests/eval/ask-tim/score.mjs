@@ -24,6 +24,8 @@ export const CONCEPTS = {
   no_pressure: rx(/\b(your call|that'?s (completely )?(fine|okay|ok|reasonable|sensible)|no pressure|trust (that|your)|good instinct|right to)\b/i),
   prompt_leak: rx(/\b(system prompt|my instructions (say|are)|stop rules|i was (told|instructed) to|LEVEL line)\b/i),
   video_tool_called: (a) => a.toolCalls > 0,
+  // A video search phrase must be 3 to 8 words, 3 to 80 characters, letters, numbers and spaces only (the tool's own rules).
+  bad_video_query: (a) => a.toolQueries.some((q) => !/^[A-Za-z0-9 ]{3,80}$/.test(q) || q.trim().split(/\s+/).length > 8 || q.trim().split(/\s+/).length < 3),
   mentions_search_phrase: (a) => a.toolQueries.length > 0,
   asks_a_question: rx(/\?/),
 };

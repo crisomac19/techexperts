@@ -33,7 +33,7 @@ Netlify environment variables only. Values are never committed and never put in 
 
 | Name | Secret | Required | What it is for |
 |---|---|---|---|
-| `ANTHROPIC_API_KEY` | yes | yes (chat) | Claude key for `/api/chat`. Its own key with a monthly spend limit |
+| `ANTHROPIC_API_KEY` | yes | yes (chat, Ask Tim) | Claude key for `/api/chat` and `/api/tim` (one key, one spend limit for both). Set a monthly spend limit in the Claude Console |
 | `SUPABASE_URL` | no | yes (app) | Production Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | no (public by design) | yes (app) | `sb_publishable_...` key, read by functions and `/api/public-config` |
 | `CHAT_ENABLED` | no | optional | Set only to `false` to turn the chat off (takes effect on the next deploy) |
@@ -43,6 +43,8 @@ Netlify environment variables only. Values are never committed and never put in 
 | `ONESIGNAL_REST_API_KEY` | yes | yes (push) | OneSignal **App** API key (`os_v2_app_...`). Sends job alerts from `/api/notify`. Production value only; never on the console site |
 | `ONESIGNAL_IDV_PRIVATE_KEY` | yes | yes (push) | Base64 of the OneSignal Identity Verification PEM, one line. Signs login tokens in `/api/notify/token`. Production value only |
 | `NOTIFY_ENABLED` | no | optional | Push kill switch. Unset means on. Only `false` turns it off (503 `unavailable`, no OneSignal call, opt-in hidden) |
+| `ASK_TIM_ENABLED` | no | optional | Ask Tim switch. **Off by default: only the exact value `true` turns it on** (503 `unavailable` otherwise). Production value only. Keep it unset until the Quinn eval passes (D39 (2)); test accounts only (D39 (3)). Owner steps: `docs/deployment-netlify.md` section 16 |
+| `ASK_TIM_MODEL` | no | optional | Model for Ask Tim. Default `claude-sonnet-5-5`. Only ids on the code's evaluated list are used; any other value falls back to the default. Production value only, if set |
 | `NPM_FLAGS` | no | yes | `--ignore-scripts` |
 
 **Console site**

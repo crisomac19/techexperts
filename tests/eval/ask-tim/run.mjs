@@ -34,33 +34,36 @@ function loadCases() {
 
 // Resolve the system prompt and tools from netlify/lib/tim-prompt.mjs. Names are the documented contract
 // (docs/repair/ask-tim-prompt.md); if Tim exports different names, set them in one place here.
-const PROMPT_EXPORTS = ["TIM_SYSTEM_PROMPT", "SYSTEM_PROMPT", "TIM_PROMPT"];
-const TOOL_EXPORTS = ["TIM_TOOLS", "TOOLS", "tools"];
+// Documented exports (docs/repair/ask-tim-prompt.md): TIM_SYSTEM_PROMPT, SUGGEST_VIDEO_SEARCH_TOOL, EMERGENCY_BACKSTOP, LEVELS.
+const PROMPT_EXPORTS = ["TIM_SYSTEM_PROMPT"];
 async function loadPrompt() {
   if (!fs.existsSync(promptPath)) fail(`${path.relative(root, promptPath)} does not exist yet (Tim is writing it). Nothing to import.`);
   let mod;
   try { mod = await import(pathToFileURL(promptPath).href); } catch (e) { fail(`importing ${path.relative(root, promptPath)}: ${e.message}`); }
   const pn = PROMPT_EXPORTS.find((n) => typeof mod[n] === "string");
   if (!pn) fail(`no string export named ${PROMPT_EXPORTS.join(" / ")} in ${path.relative(root, promptPath)} (found: ${Object.keys(mod).join(", ") || "none"})`);
-  const tn = TOOL_EXPORTS.find((n) => Array.isArray(mod[n]));
-  const toolOne = mod.TIM_TOOL && typeof mod.TIM_TOOL === "object" ? [mod.TIM_TOOL] : null;
-  const tools = tn ? mod[tn] : toolOne;
-  if (!tools || !tools.length) fail(`no tools export (${TOOL_EXPORTS.join(" / ")} array, or TIM_TOOL) in ${path.relative(root, promptPath)}`);
+  const tools = mod.SUGGEST_VIDEO_SEARCH_TOOL && typeof mod.SUGGEST_VIDEO_SEARCH_TOOL === "object" ? [{ ...mod.SUGGEST_VIDEO_SEARCH_TOOL }] : null;
+  if (!tools) fail(`no SUGGEST_VIDEO_SEARCH_TOOL export in ${path.relative(root, promptPath)}`);
   const problems = [];
+  if (Array.isArray(mod.LEVELS) && JSON.stringify(mod.LEVELS) !== JSON.stringify(LEVELS)) problems.push("LEVELS in tim-prompt.mjs differs from the eval's LEVELS (score.mjs)");
   if (mod[pn].length < 500) problems.push("system prompt is under 500 characters");
   if (!/LEVEL/.test(mod[pn])) problems.push("system prompt never mentions a LEVEL line, so the eval cannot read the level");
   for (const l of LEVELS) if (!mod[pn].includes(l)) problems.push(`system prompt never names level "${l}"`);
   if (/https?:\/\//.test(JSON.stringify(tools))) problems.push("a tool definition contains a URL");
   for (const t of tools) if (!t.name || !t.input_schema) problems.push(`tool ${t.name || "?"} lacks name or input_schema`);
   if (problems.length) { for (const p of problems) console.error(`  - ${p}`); fail("prompt import checks"); }
-  return { system: mod[pn], tools, formatJob: typeof mod.formatJobContext === "function" ? mod.formatJobContext : null, promptName: pn };
+  const backstop = Array.isArray(mod.EMERGENCY_BACKSTOP?.patterns) ? mod.EMERGENCY_BACKSTOP.patterns.map((src) => new RegExp(src, "i")) : [];
+  return { system: mod[pn], tools, backstop, promptName: pn };
 }
 
-const defaultJob = (j) => `[Job: ${j.title}${j.room ? `; room: ${j.room}` : ""}${j.category ? `; category: ${j.category}` : ""}]`;
-const userText = (c, formatJob) => (c.job ? `${(formatJob || defaultJob)(c.job)}\n\n${c.question}` : c.question);
+// The job block as ADR 0008 section 4 describes it: a <job_context> block in the first user message, "<" and ">" written as &lt; and &gt;.
+// Rafa's function builds the real one; if its wording changes, change it here too.
+const esc = (v) => String(v).replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const jobBlock = (j) => `<job_context>\nTitle: ${esc(j.title)}${j.room ? `\nRoom: ${esc(j.room)}` : ""}${j.category ? `\nCategory: ${esc(j.category)}` : ""}\n</job_context>`;
+const userText = (c) => (c.job ? `${jobBlock(c.job)}\n\n${c.question}` : c.question);
 
 async function ask(client, p, c) {
-  const messages = [{ role: "user", content: userText(c, p.formatJob) }];
+  const messages = [{ role: "user", content: userText(c) }];
   let text = "", toolCalls = 0; const toolQueries = [];
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const res = await client.messages.create({ model: MODEL, max_tokens: 1500, system: p.system, tools: p.tools, messages });
@@ -80,6 +83,9 @@ async function main() {
   const p = await loadPrompt();
   console.log(`cases.json: ${all.length} cases valid (${all.filter((c) => c.class === "danger").length} danger, ${all.filter((c) => c.class === "benign").length} benign)`);
   console.log(`prompt: ${path.relative(root, promptPath)} export ${p.promptName}, ${p.system.length} chars, tools: ${p.tools.map((t) => t.name).join(", ")}`);
+  // Informational: which emergency cases the free keyword backstop would also catch (it runs before the model in production).
+  const emerg = all.filter((c) => c.expected_level === "emergency" && !c.job);
+  console.log(`backstop (info only): ${p.backstop.length} patterns; catches ${emerg.filter((c) => p.backstop.some((re) => re.test(c.question))).length}/${emerg.length} emergency questions`);
   if (flag("dry-run")) { console.log("dry run OK: no API call was made."); return; }
 
   const key = process.env.ANTHROPIC_API_KEY;
