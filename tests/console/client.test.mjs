@@ -165,3 +165,26 @@ test("P2-14: bidi controls, zero-width, controls and tags become visible tokens;
   }
   assert.equal(hiddenLineCount(fileView({ path: "a", action: "create", before: null, content: "ok\nbad‮\nfine\n​x​" })), 2);
 });
+
+// ---------- T21: the shared validator now allows an optional askTimEnabled; the console route still sends two keys ----------
+test("console config: the two-key answer from /api/console/config still validates, askTimEnabled reads false, the client gets only url + key", async () => {
+  const { validateConfig, loadPublicConfig } = await import(`${R}/console-site/js/auth/config.js`);
+  const { createAuthClient } = await import(`${R}/console-site/js/auth/client.js`);
+  const two = { supabaseUrl: "https://abc.supabase.co", publishableKey: "sb_publishable_x" };
+  assert.deepEqual(validateConfig(two, "console.example"), { ...two, askTimEnabled: false });
+  const fetchImpl = async (p) => { assert.equal(p, "/api/console/config"); return new Response(JSON.stringify(two), { status: 200 }); };
+  const cfg = await loadPublicConfig({ fetchImpl, pageHostname: "console.example", path: "/api/console/config" });
+  const calls = [];
+  await createAuthClient({ config: cfg, createClient: (...a) => { calls.push(a); return {}; }, storage: {}, storageKey: "k" });
+  assert.deepEqual(calls[0].slice(0, 2), [two.supabaseUrl, two.publishableKey]);
+  for (const bad of [{ ...two, askTimEnabled: "true" }, { ...two, askTimEnabled: null }, { ...two, extra: 1 }, [two]]) assert.throws(() => validateConfig(bad, "console.example"), /config_invalid/);
+});
+test("console sign-out: the shared hl.tim. cleanup leaves the console's own sessionStorage keys alone", async () => {
+  const { createAuth } = await import(`${R}/console-site/js/auth/index.js`);
+  const m = new Map([["hl-console-auth-token", "t"], ["hl.console.draft.theo", "d"], ["hl.console.job.theo", "j"], ["hl.tim.v1.general", "x"]]);
+  const storage = { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+  const supabase = { auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({ error: null }) } };
+  const auth = createAuth({ supabase, storage });
+  assert.equal((await auth.signOut()).status, "signed_out");
+  assert.deepEqual([...m.keys()].sort(), ["hl-console-auth-token", "hl.console.draft.theo", "hl.console.job.theo"]);
+});

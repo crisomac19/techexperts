@@ -276,6 +276,8 @@ Rules the page enforces whatever Tim writes:
 
 When the person says she is unsure ("I'm not comfortable doing this"), Tim agrees with no pressure, and the page shows the Pro card (the person's call is right).
 
+**When Tim didn't rate the answer (fallback to `pro`).** If the server could not read Tim's level, it sends `pro` with `"fallback":true` on the `level` line (the field I need from Rafa, see Handoff). The answer text may then contain DIY-looking steps, and "best left to a pro" above them would contradict itself. So, for this case only: (1) the Pro card keeps its fixed heading and body (TM-30), and **TM-75** is added as one more fixed line directly under the heading, before the buttons: "Tim didn't rate this answer, so we're playing it safe. Check with a pro before you start."; (2) the level chip is **not shown**, because its hidden prefix "Tim's rating:" (TM-74) would be untrue; (3) no search link, as for any `pro`; (4) the polite status says TM-75 instead of "Tim says this one is best left to a pro." The page treats a missing `fallback` as false, and never decides this from the text or from the level alone (a real `pro` has no TM-75). Same for a level line the server could not read at all (unknown value).
+
 ### 5.3 The Pro card (T3)
 
 | Where | Heading | Body | Button |
@@ -291,7 +293,7 @@ The card's body never says the businesses are checked. The "Hearthlist doesn't c
 
 Heading **Make it safe first.** First the fixed line: "If this is an emergency, call 911 or your gas or electric company first." (the line already used on the Add job sheet and B11). Under it, **the server's emergency message**, shown as plain text exactly as sent (it is Tim's fixed text, ADR 0008 section 5). Then a **Call 911** link (`tel:911`) on touch screens only. On a desktop the link would do nothing, so it isn't there; the sentence is. The page never dials by itself.
 
-When it shows: the server sent an `emergency` line, or the level is `emergency`, or a JSON error (including a 429, a 403 `no_household` and a 503) carries an emergency message. It comes **first, above any error line and any text**, and an error never hides it. The fixed line is always shown, even if the message is missing; Tim should check that his message does not repeat it (Handoff). Whether to keep the **Call 911** link is the owner's call (Q3); the default is to keep it.
+When it shows: the server sent an `emergency` line, or the level is `emergency`, or a JSON error (including a 429, a 403 `no_household` and a 503) carries an emergency message. It comes **first, above any error line and any text**, and an error never hides it. The fixed line is always shown, even if the message is missing; Tim should check that his message does not repeat it (Handoff). The owner kept the **Call 911** link, touch screens only (D39 (6); Q3 answered); Vera reviews it before release.
 
 ### 5.5 The search link (D39 (1): one link, no video rows)
 
@@ -316,7 +318,7 @@ Rules: the row is one link, at least 44 px tall, opens in a new tab with `rel="n
 | `pro` | Best for a pro | **Best left to a pro** (matches the Pro card's heading) | TM-72 |
 | `emergency` | Safety first | **Safety first** (unchanged) | TM-73 |
 
-Rules: a visually hidden prefix "Tim's rating:" (TM-74) comes before the words. The chip shows only once the `level` line has arrived, never on a stopped or errored answer that has no level, and never on the user's own messages. When the server falls back to `pro` because the level was missing, the chip says "Best left to a pro" like the card. Text and icon, never colour alone.
+Rules: a visually hidden prefix "Tim's rating:" (TM-74) comes before the words. The chip shows only once the `level` line has arrived, never on a stopped or errored answer that has no level, and never on the user's own messages. When the server falls back to `pro` because the level was missing or unreadable (`"fallback":true`), there is **no chip** and the Pro card carries TM-75 (see 5.2). Text and icon, never colour alone.
 
 **(2) Videos.** Yes: D39 (1) replaces my section 5.5 video rows with the single "Search YouTube for: {query}" row. Titles, channels, "{Channel} · YouTube" and the per-video link names are retired (TM-40, TM-42, TM-43).
 
@@ -467,6 +469,7 @@ Sentence case, "job" never "task", "pro" never "contractor", no "oops", no blame
 | TM-72 | `pro` | Best left to a pro | TM-74 |
 | TM-73 | `emergency` | Safety first | TM-74 |
 | TM-74 | Hidden prefix, read before the chip | Tim's rating: |
+| TM-75 | Fallback line, inside the Pro card under the TM-30 heading, only when the `level` line has `fallback: true` (no chip then) | Tim didn't rate this answer, so we're playing it safe. Check with a pro before you start. |
 
 ## 10. Accessibility (WCAG 2.2 AA)
 
@@ -575,13 +578,13 @@ The 429 line does not say which limit she hit (hour, day or household), because 
 
 Q1 and Q2 from the first draft are **answered by D39** (3) and (6): Ask Tim is for test accounts only, the same gate as Find pros nearby (D31), until the Terms and Privacy Policy say questions go to an AI service; and Tim uses the existing `ANTHROPIC_API_KEY`, with no separate key (the owner may set a monthly spend limit in the Anthropic Console). Nothing is blocking.
 
-One small choice is left, with the default I'd build with:
+One small choice was left; the owner has answered it:
 
 | # | Question | Default |
 |---|---|---|
-| Q3 | Keep the **Call 911** link on touch screens in an emergency answer (5.4)? | Yes, keep it; Vera to confirm |
+| Q3 | Keep the **Call 911** link on touch screens in an emergency answer (5.4)? | **Answered (D39 (6), owner, 2026-12-15): keep it, phones only.** Vera reviews it before release |
 
-Decisions I made that you may overrule: **no Ask Tim item in More** (2.1; one line to add if you want it), **no fourth tab for now** (2.2), and **Call 911** link on touch screens in an emergency answer (5.4).
+Decisions I made that you may overrule: **no Ask Tim item in More** (2.1; one line to add if you want it), **no fourth tab for now** (2.2), and **Call 911** link on touch screens in an emergency answer (5.4; kept by the owner, Q3).
 
 ## 15. Scenarios for Quinn
 
@@ -607,6 +610,7 @@ Decisions I made that you may overrule: **no Ask Tim item in More** (2.1; one li
 20. Limits: the 11th question is never sent (the page shows TM-36 after the 10th answer); a 600-character question sends, 601 does not; a 429 shows the time from `retry_after_seconds`, or TM-67 when there is none.
 21. Search link: shows only for `diy` and `diy_careful`; a phrase with a quote or `<` is built into the URL safely (`encodeURIComponent`) and shown as text; no link for `pro` or `emergency`; offline the link is not dimmed.
 22. Level chip: the four words (TM-70 to TM-73) with their hidden prefix (TM-74); no chip while streaming before the level, none on a stopped or errored answer with no level.
+23. Fallback: a stream `{"type":"level","level":"pro","fallback":true}` followed by numbered steps shows the Pro card with TM-75 under its heading, no chip and no search link; the same stream without `fallback` shows no TM-75 and the chip "Best left to a pro".
 
 ## Handoff
 Status: done
@@ -616,7 +620,7 @@ Verified: read `docs/adr/0008-ask-tim.md` and `docs/decisions.md` D39, Sable's `
 Copy ids for Juno and Quinn (section 9 has the full text):
 - Changed text: TM-30 (Pro card: Tim's reason removed, fixed body), TM-32 (Before you start: fixed body added), TM-33 (Make it safe first: fixed line, then the server's emergency message as plain text, then Call 911), TM-38 (suggested-job line now says "Started from your question"), TM-41 (heading of the one search row; the "Videos to watch" variant is gone), TM-44 (the one "Search YouTube for: {query}" row), TM-45 (one caution line, search wording only), TM-52 (now `upstream_error`), TM-53 (now `upstream_timeout`, a stream with no last line, and `done` with `truncated: true`), TM-55 (now also `server_error`, 403 other than `no_household`, 405 and 500), TM-56 (also the household limit), TM-57 (also `not_configured`), TM-36 (also the server's 400 `thread_full`).
 - Retired, do not reuse: TM-40 ("Videos to watch"), TM-42 (row sub-line), TM-43 (video link name).
-- New: TM-63 (no household), TM-64 (other 400), TM-67 (429 with no time), TM-70 to TM-73 (level chip words), TM-74 (chip hidden prefix).
+- New: TM-63 (no household), TM-64 (other 400), TM-67 (429 with no time), TM-70 to TM-73 (level chip words), TM-74 (chip hidden prefix), TM-75 (fallback line when Tim's level was missing; T22).
 - Unchanged: TM-01 to TM-29, TM-31, TM-34, TM-35, TM-37, TM-50, TM-51, TM-54, TM-58 to TM-62.
 Answers to the coordinator's four questions: section 5.6. (1) Chip: keep it, with three of Sable's four words reworded (TM-70 to TM-73). (2) Yes: D39 (1) replaces section 5.5's video rows with the one search row. (3) Yes: her bubble, Tim's plain full-width blocks. (4) No: the search link is not dimmed offline.
 Needs: mobile-pwa-expert → build to this file: fixed-copy cards by level, one search link built in the browser (`https://www.youtube.com/results?search_query=` plus `encodeURIComponent(query)`), the error map in 12.3, the emergency card on any error (including 429 and 403), the level chip (5.6), the new copy ids
@@ -624,5 +628,6 @@ Needs: qa-engineer → scenarios 9, 11 and 16 to 22 in section 15 (changed or ne
 Needs: ui-designer-apple-liquid-glass → Sable's section 6 and 5.2 follow this file: chip words TM-70 to TM-73; the emergency card holds a fixed line plus a server message (a taller body); no video-row title or channel styles; no dimmed state on the search link (the `[data-offline]` look is not used there)
 Needs: home-repair-expert → check that the emergency message in `EMERGENCY_BACKSTOP` does not repeat the fixed line "If this is an emergency, call 911 or your gas or electric company first." in the same words, because the card shows both (5.4); and that `LEVEL:` fallback `pro` reads right next to a DIY-sounding answer
 Needs: api-integration-expert → in `docs/api/tim.md`, state whether a 429 body carries `retry_after_seconds` and the exact shape of `emergency` on JSON errors; the page's TM-56 and TM-67 depend on it
-Needs: orchestrator → Q1 and Q2 are now decided by D39 (3) and (6); the only open owner choice is whether to keep the Call 911 link (Q3, 5.4)
+Needs: orchestrator → Q1, Q2 and Q3 are all answered (D39 (3) and (6)); no owner question is open in this file
+Needs: api-integration-expert → T22: add `"fallback":true` to the `level` line when the server fell back to `pro` (missing or unreadable header); omit it otherwise; document it in `docs/api/tim.md` (it currently has no marker)
 Risks / open questions: (a) the emergency card shows two sentences about 911 if Tim's fixed message also says it (5.4); (b) the `pro` fallback when the `LEVEL:` header is missing shows the Pro card over a DIY-sounding answer, which the eval must keep rare; (c) with no structured fields, the general-chat job title is the first words of her question, which may be long: Juno trims it to the Add job sheet's title limit and she can edit it; (d) the 429 time is only as good as `retry_after_seconds`; (e) the **Call 911** link and the session-storage chats still need Vera's yes; (f) not read by me: YouTube's terms, Anthropic's terms

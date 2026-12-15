@@ -14,7 +14,7 @@ export function createAuth({ supabase, origin = globalThis.location?.origin, loc
   if (!supabase) throw new TypeError("createAuth needs a Supabase client");
   const cleanups = [];
   const runCleanups = () => Promise.allSettled(cleanups.map((fn) => fn()));
-  supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") runCleanups(); }); // keep it quick; other tabs' sign-outs land here too
+  supabase.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") { flows.clearTimKeys(storage); runCleanups(); } }); // keep it quick; other tabs' sign-outs land here too
   return {
     supabase, // for the console's own helpers; never use it to write profiles.role
     signUp: ({ email, password }) => flows.signUp({ supabase, origin, email, password }),
@@ -28,8 +28,8 @@ export function createAuth({ supabase, origin = globalThis.location?.origin, loc
     abandonRecovery: () => flows.abandonRecovery({ supabase, storage }),
     sweepAbandonedRecovery: ({ resetPath } = {}) => flows.sweepAbandonedRecovery({ supabase, storage, pathname: location?.pathname, resetPath }),
     resendConfirmation: ({ email }) => flows.resendConfirmation({ supabase, origin, email }),
-    signOut: () => flows.signOut({ supabase, scope: "local", cleanups }),
-    signOutEverywhere: () => flows.signOut({ supabase, scope: "global", cleanups }),
+    signOut: () => flows.signOut({ supabase, scope: "local", cleanups, storage }),
+    signOutEverywhere: () => flows.signOut({ supabase, scope: "global", cleanups, storage }),
     registerSignOutCleanup: (fn) => { cleanups.push(fn); }, // Juno: clear cached household data and the outbox
     onAuthChange: (cb) => supabase.auth.onAuthStateChange((event, session) => cb(event, Boolean(session))), // events only, no session object leaves
     getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null, // for Authorization: Bearer only; UI-level, the server decides
