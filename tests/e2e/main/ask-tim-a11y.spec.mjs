@@ -11,7 +11,7 @@ import { useStub, start, ask, ANSWER, composer, sendBtn, TIM_URL } from "../help
 let stub;
 test.beforeAll(async () => { stub = await useStub(); });
 test.afterAll(async () => { await stub.close(); });
-test.beforeEach(async () => { await resetMocks(); stub.reset(); });
+test.beforeEach(async () => { await resetMocks(); stub.reset(); stub.script({ lines: ANSWER.diyCareful }); });
 
 const WIDTHS = [320, 390, 1280];
 const settle = async (page) => { await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))).catch(() => {}); await page.waitForTimeout(150); };
@@ -24,8 +24,12 @@ async function matrix(page, label) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 async function noSideways(page, label) {
-  const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
-  expect(o.sw, `${label}: no sideways scroll (${o.sw} > ${o.cw})`).toBeLessThanOrEqual(o.cw);
+  const o = await page.evaluate(() => {
+    const cw = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > cw + 1 && getComputedStyle(e).position !== "fixed").slice(0, 4).map((e) => `${e.tagName.toLowerCase()}.${String(e.className).split(" ")[0]} right=${Math.round(e.getBoundingClientRect().right)}`);
+    return { sw: document.documentElement.scrollWidth, cw, wide };
+  });
+  expect(o.sw, `${label}: no sideways scroll (${o.sw} > ${o.cw}); wide: ${o.wide.join(", ")}`).toBeLessThanOrEqual(o.cw);
 }
 async function job(page, opts) { hydrated(page); const t = await start(page, stub, opts); await page.goto(TIM_URL(t.cid)); await expect(page.locator(".tim-context")).toBeVisible(); return t; }
 
@@ -99,7 +103,7 @@ test.describe("13 reflow, target size, focus, reduced motion", () => {
     for (let i = 0; i < 14; i++) {
       await page.keyboard.press("Tab");
       const r = await page.evaluate(() => { const e = document.activeElement; if (!e || e === document.body) return null; const b = e.getBoundingClientRect(), c = document.querySelector("form.tim-composer").getBoundingClientRect(), n = document.querySelector(".navbar").getBoundingClientRect(); return { tag: e.tagName + (e.className ? "." + String(e.className).split(" ")[0] : ""), inComposer: !!e.closest("form.tim-composer"), inNav: !!e.closest(".navbar"), top: b.top, bottom: b.bottom, cTop: c.top, nBottom: n.bottom }; });
-      if (!r || r.inComposer || r.inNav) continue;
+      if (!r || r.inComposer || r.inNav || r.tag.includes("skip-link")) continue; // the skip link is the first stop and sits over the bar by design; it is shown, not hidden
       if (r.bottom > r.cTop + 1 || r.top < r.nBottom - 1) covered.push(r);
     }
     expect(covered, "focused elements under the composer or the bar").toEqual([]);

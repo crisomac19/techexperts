@@ -312,7 +312,8 @@ test.describe("10 offline", () => {
     await composer(page).fill("one more thing");
     await context.setOffline(true);
     await expect(page.getByText("You're offline. Tim needs a connection to answer.").first()).toBeVisible();
-    await expect(page.getByText("Back online to send.")).toBeVisible();
+    await expect(page.locator("#tim-why")).toBeVisible();
+    await expect(page.locator("#tim-why")).toHaveText("Back online to send.");
     await expect(sendBtn(page)).toHaveAttribute("aria-disabled", "true");
     await expect(composer(page), "the reason is in the field's description (the Send button itself has no description)").toHaveAccessibleDescription(/Back online to send\./);
     await expect(composer(page)).toHaveValue("one more thing");
@@ -320,7 +321,7 @@ test.describe("10 offline", () => {
     await sendBtn(page).click({ force: true }); await page.waitForTimeout(200);
     expect(stub.requests).toHaveLength(1);
     await context.setOffline(false);
-    await expect(page.getByText("Back online to send.")).toBeHidden();
+    await expect(page.locator("#tim-why")).toBeHidden();
     await expect(sendBtn(page)).not.toHaveAttribute("aria-disabled", "true");
     await sendBtn(page).click();
     await expect(page.locator("article.msg--tim")).toHaveCount(2);
@@ -408,7 +409,7 @@ test.describe("12 history, log out, new chat", () => {
     expect(await timKeys(page)).toEqual([]);
   });
   // Iris (T27, docs/api/auth.md): a successful log in clears hl.tim., so a different person in the same tab never sees old chats.
-  test("a 401 sends her to log in with the chat still stored; a different person logging in, in the same tab, finds no old chats", async ({ page }) => {
+  test("a dead session sends her to log in with the chats already cleared; a different person logging in, in the same tab, finds no old chats", async ({ page }) => {
     const t = await jobChat(page);
     await ask(page, "How do I fix the drip?");
     await expect(page.locator(".tim-link")).toBeVisible();
@@ -419,7 +420,7 @@ test.describe("12 history, log out, new chat", () => {
     await sendBtn(page).click();
     await expect(page).toHaveURL(/\/app\/login\//);
     await expect(page.getByText("You've been logged out. Log in to pick up where you left off.")).toBeVisible();
-    expect(await timKeys(page), "the chat is still in the tab until someone logs in").toEqual([`hl.tim.v1.job.${t.cid}`]);
+    expect(await timKeys(page), "a dead session clears the chats at once (T30), before anyone logs in").toEqual([]);
     // a different person, same tab
     await page.getByLabel("Email").fill(t.alex.email);
     await page.getByLabel("Password", { exact: true }).fill(t.alex.password);
@@ -442,10 +443,13 @@ test.describe("12 history, log out, new chat", () => {
     const y = hydrated(await context.newPage());
     await y.goto("/app/account/");
     await y.getByRole("button", { name: "Log out" }).click();
-    await y.waitForURL(/\/app\/login\//);
+    await expect(y).toHaveURL(/\/app\/login\//);
+    await y.waitForLoadState("networkidle");
     await y.getByLabel("Email").fill(t.alex.email);
+    await expect(y.getByLabel("Email")).toHaveValue(t.alex.email);
     await y.getByLabel("Password", { exact: true }).fill(t.alex.password);
     await y.getByRole("button", { name: "Log in" }).click();
+    await y.waitForURL((u) => !u.pathname.startsWith("/app/login/"));
     await y.waitForURL((u) => !u.pathname.startsWith("/app/login/"));
     await x.goto(TIM_URL(t.cid));
     await expect(x.getByRole("heading", { name: "Ask Tim", level: 1 })).toBeVisible();
@@ -570,7 +574,7 @@ test.describe("14 a bad answer renders as plain text", () => {
   });
   test("a stored chat from an older tab is cleaned on load: a bad level, a javascript: video phrase and a non-string are ignored", async ({ page }) => {
     const t = await jobChat(page);
-    await page.evaluate((id) => sessionStorage.setItem(`hl.tim.v1.job.${id}`, JSON.stringify({ v: 1, draft: "", messages: [{ role: "user", content: "q" }, { role: "assistant", content: "<b>a</b>", level: "<script>", video: "javascript:alert(1)", state: "ok" }, { role: "user", content: 7 }] })), t.cid);
+    await page.evaluate(([id, uid]) => sessionStorage.setItem(`hl.tim.v1.job.${id}`, JSON.stringify({ v: 1, uid, draft: "", messages: [{ role: "user", content: "q" }, { role: "assistant", content: "<b>a</b>", level: "<script>", video: "javascript:alert(1)", state: "ok" }, { role: "user", content: 7 }] })), [t.cid, t.sam.id]);
     await page.reload();
     await expect(page.locator("article.msg--tim .tim-text")).toContainText("<b>a</b>");
     expect(await page.locator("article.msg--tim .tim-text b, .tim-link, .tim-videos").count()).toBe(0);

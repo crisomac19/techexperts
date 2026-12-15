@@ -20,9 +20,12 @@ export async function useStub() {
  */
 export async function wire(page, stub, { enabled = true } = {}) {
   await page.route("**/api/public-config", async (route) => {
-    const res = await route.fetch();
-    const cfg = await res.json();
-    await route.fulfill({ response: res, json: { ...cfg, askTimEnabled: enabled } });
+    // a navigation that interrupts this fetch (a redirect, the test ending) must not fail the test: the answer is simply dropped
+    try {
+      const res = await route.fetch();
+      const cfg = await res.json();
+      await route.fulfill({ response: res, json: { ...cfg, askTimEnabled: enabled } });
+    } catch { await route.abort().catch(() => {}); }
   });
   await page.route("**/api/tim", (route) => (route.request().method() === "POST" ? route.continue({ url: stub.url }) : route.continue()));
 }
