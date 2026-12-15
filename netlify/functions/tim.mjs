@@ -158,4 +158,6 @@ async function handler(req, ctx) {
 export default requireUser(handler);
 
 // No config.rateLimit: both Free-plan rate-limit rules are used (/api/chat, /api/public-config). The ask_tim_begin RPC is the limit.
-export const config = { path: "/api/tim", method: "POST" };
+// No config.method: with it Netlify's router answers 404 for a wrong method before this code runs. Without it the handler's own check
+// answers 405 + Allow: POST (as notify.mjs and pros-search.mjs do). The guard still runs first; the method check comes right after it.
+export const config = { path: "/api/tim" };

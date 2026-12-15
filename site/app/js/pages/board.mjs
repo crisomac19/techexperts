@@ -2,6 +2,7 @@
 // Reads come from the household's chore_board view (RLS) and are cached for offline; every write is an RPC (lib/board-data.mjs).
 import { boot } from "../core/boot.mjs";
 import { getAskTimEnabled } from "../core/config.mjs";
+import { watchReturnFocus, restoreReturnFocus } from "../lib/return-focus.mjs";
 import { h, icon, enterScreen, announce, isOnline } from "../core/dom.mjs";
 import { setBanner, clearBanner } from "../core/banner.mjs";
 import { requireSession, watchSession } from "../core/session.mjs";
@@ -33,8 +34,9 @@ if (auth && (await requireSession(auth))) {
 
   watchOffline({ onChange: (online) => { if (online && S.loaded) load({ silent: true }); } });
 
+  watchReturnFocus();
   // Ask Tim (flow E2): a trailing button in the navigation bar, only when the config says askTimEnabled is true. Off means not rendered at all.
-  if (getAskTimEnabled()) $(".navbar")?.append(h("a", { class: "navbar__action navbar__action--tim", href: "/app/tim/", "aria-label": "Ask Tim, a home repair helper" }, icon("wrench-screwdriver"), "Ask Tim"));
+  if (getAskTimEnabled()) $(".navbar")?.append(h("a", { class: "navbar__action navbar__action--tim", href: "/app/tim/", "aria-label": "Ask Tim, a home repair helper", dataset: { returnFocus: "ask-tim" } }, icon("wrench-screwdriver"), "Ask Tim"));
 
   // ---------------------------------------------------------------- loading
   async function load({ silent = false } = {}) {
@@ -111,6 +113,7 @@ if (auth && (await requireSession(auth))) {
     refreshWrites(root);
     if (!enterScreen.done) { enterScreen("Jobs"); enterScreen.done = true; }
     if (hadFocus) (root.querySelector(hadFocus) ?? $("h1")).focus?.({ preventScroll: true });
+    else restoreReturnFocus("ask-tim");
   }
 
   const FILTERS = [["all", "All"], ["mine", "Mine"], ["unassigned", "Unassigned"], ["done", "Done"]];

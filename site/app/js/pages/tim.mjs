@@ -50,7 +50,8 @@ if (auth && (await requireSession(auth))) {
     document.querySelector(".tabbar")?.remove();
     const S = { me: "", household: null, members: [], job: null, hasPro: false, thread: M.emptyThread(uid), checking: false, busy: false, ctl: null, notice: null, undo: null, paused: false };
     const backBtn = $("#back"), more = $("#navbar-more");
-    watchOffline({ offlineText: TM["TM-50"], onChange: () => syncSend() });
+    // The label sits in a span (.navbar__back-text) so Sable's CSS can truncate it with an ellipsis; the full title stays in the accessible name.
+    const setBack = (text, name) => { backBtn.replaceChildren(icon("chevron-left"), h("span", { class: "navbar__back-text", text })); if (name) backBtn.setAttribute("aria-label", name); };
 
     // ---------------------------------------------------------------- chrome: the composer
     const input = h("textarea", { class: "field__input tim-input", id: "tim-q", rows: 1, autocomplete: "off", autocapitalize: "sentences", enterkeyhint: touch() ? "enter" : "send", placeholder: TM["TM-20p"], "aria-label": TM["TM-20"], "aria-describedby": "tim-counter tim-err tim-why" });
@@ -89,6 +90,8 @@ if (auth && (await requireSession(auth))) {
       if (CSS.supports?.("field-sizing", "content")) return;
       vars.inputH = null; paint(); vars.inputH = Math.min(input.scrollHeight, 4 * 24 + 24); paint();
     };
+    // Everything syncSend reads (input, counter, err, why, sendBtn, vars, paint) exists above this line, so the offline callback can fire at once.
+    watchOffline({ offlineText: TM["TM-50"], onChange: () => syncSend() });
     input.addEventListener("input", () => { S.thread.draft = input.value; M.saveThread(store, jobId, S.thread); syncSend(); });
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch()) { e.preventDefault(); composer.requestSubmit(); }
@@ -206,8 +209,8 @@ if (auth && (await requireSession(auth))) {
     function stateNotice(m, live) {
       switch (m.state) {
         case "stopped": return noticeEl({ text: TM["TM-54"] });
-        case "cut": case "truncated": return noticeEl({ text: TM["TM-53"], error: true, live, retry: true });
-        case "error": { const f = M.failureFor({ code: m.code }); return noticeEl({ text: f.kind === "declined" ? TM["TM-59"] : f.copy === "TM-52" ? TM["TM-52"] : f.copy === "TM-53" ? TM["TM-53"] : TM["TM-55"], error: f.kind !== "declined", live, retry: f.retry }); }
+        case "cut": case "truncated": return noticeEl({ text: TM["TM-53"], error: true, live: live && !m.emergency, status: live && !!m.emergency, retry: true });
+        case "error": { const f = M.failureFor({ code: m.code }); return noticeEl({ text: f.kind === "declined" ? TM["TM-59"] : f.copy === "TM-52" ? TM["TM-52"] : f.copy === "TM-53" ? TM["TM-53"] : TM["TM-55"], error: f.kind !== "declined", live: live && !m.emergency, status: live && !!m.emergency, retry: f.retry }); }
         default: return null;
       }
     }
@@ -219,7 +222,7 @@ if (auth && (await requireSession(auth))) {
       if (n.emergency) body.append(emergencyCard({ message: n.emergency, touch: touch(), live: true }));
       const text = noticeText(f);
       const quiet = f.kind === "rate" || f.kind === "paused";
-      body.append(noticeEl({ text, error: !quiet, live: !n.emergency, retry: f.retry && f.kind !== "bad", newChat: f.newChat, link: f.goto ? { href: f.goto, text: TM["TM-63"].button } : null }));
+      body.append(noticeEl({ text, error: !quiet, live: !n.emergency, retry: f.retry, newChat: f.newChat, link: f.goto ? { href: f.goto, text: TM["TM-63"].button } : null }));
       box.append(body); return box;
     }
     // Each stored message keeps its element until something it shows changes, so older answers never re-fade or re-announce.
@@ -362,14 +365,14 @@ if (auth && (await requireSession(auth))) {
     // ---------------------------------------------------------------- start
     S.thread = M.loadThread(store, jobId, uid);
     input.value = S.thread.draft;
-    if (jobId) { backBtn.href = jobUrl(); backBtn.textContent = "Jobs"; }
-    backBtn.prepend(icon("chevron-left"));
+    if (jobId) backBtn.href = jobUrl();
+    setBack("Jobs");
     drawContext(); drawIdeas(); drawMore(); syncSend();
     enterScreen(TM["TM-10"]);
     setUpdating(false);
     try {
       if (await loadJob()) {
-        if (S.job) { backBtn.replaceChildren(icon("chevron-left"), S.job.title); backBtn.setAttribute("aria-label", `Back to ${S.job.title}`); }
+        if (S.job) setBack(S.job.title, `Back to ${S.job.title}`);
         drawLog({ keep: false });
       }
     } catch (e) {

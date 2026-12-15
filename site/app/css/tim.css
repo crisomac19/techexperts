@@ -194,6 +194,17 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
   .tim-send { width: 100%; }
 }
 
+/* ------------------------------------------------------------------ back link with a long job title (v2.4, QA F4)
+   The bar's Back link reads "< {job title}". board.css makes every .navbar__action nowrap and non-shrinking, so a 96-character title made the page 701 px wide at 320 px
+   and pushed the composer off screen. Here the link may shrink (flex-basis 0, capped at its own content width), the title sits in .navbar__back-text and ends in an ellipsis
+   on one line, and the right-hand slot (#navbar-more, "New chat") never shrinks, so it keeps its 44 px target. The full title stays in the DOM and in the link's aria-label. */
+.navbar { min-width: 0; max-width: 100%; }
+.navbar .navbar__action--back { flex: 1 1 0; min-width: var(--target); max-width: max-content; justify-content: flex-start; }
+.navbar .navbar__action--back .icon { flex: none; }
+.navbar__back-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#navbar-more { flex: none; min-width: 0; }
+#navbar-more .btn { flex: none; white-space: nowrap; }
+
 /* ------------------------------------------------------------------ entries: nav-bar button (Jobs board) and the job-page row */
 .navbar__action--tim {
   gap: var(--space-2); padding: 0 var(--space-3);

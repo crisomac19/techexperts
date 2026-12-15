@@ -69,7 +69,7 @@ const SAY = (level, body) => `LEVEL: ${level}\n${body}`;
 test("user route with the right path, POST only, no rateLimit rule", () => {
   assert.equal(guardInfo(tim)?.kind, "user");
   assert.equal(config.path, "/api/tim");
-  assert.equal(config.method, "POST");
+  assert.equal(config.method, undefined, "no config.method: the router would answer 404 and hide the handler's 405 (T36)");
   assert.equal(config.rateLimit, undefined);
 });
 
@@ -82,9 +82,14 @@ test("401 without a token or with a cookie only; 403 cross-site: no RPC, no Clau
 });
 
 test("405 for a wrong method (Allow: POST), after the guard", async () => {
-  const res = await post(null, { method: "GET" });
-  assert.equal(res.status, 405);
-  assert.equal(res.headers.get("allow"), "POST");
+  for (const method of ["GET", "PUT", "DELETE", "PATCH"]) {
+    const res = await post(null, { method });
+    assert.equal(res.status, 405, method);
+    assert.equal(res.headers.get("allow"), "POST", method);
+    assert.deepEqual(await res.json(), { error: "method_not_allowed" }, method);
+  }
+  // the guard still comes first: no token on a wrong method is 401, not 405
+  assert.equal((await post(null, { method: "GET", auth: false })).status, 401);
   assert.equal(rpcCalls.length + claudeCalls(), 0);
 });
 

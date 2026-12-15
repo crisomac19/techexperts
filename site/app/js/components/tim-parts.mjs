@@ -67,14 +67,14 @@ export function searchRow(query, id) {
 }
 
 /** A banner inside an answer. kind "error" is the error style; others are plain. `live` adds the single role="alert". */
-export function noticeEl({ text, error = false, live = false, retry = null, newChat = null, link = null }) {
+export function noticeEl({ text, error = false, live = false, status = false, retry = null, newChat = null, link = null }) {
   const body = h("div", { class: "banner__body" }, h("span", { text }));
   const acts = [];
   if (retry) acts.push(h("button", { type: "button", class: "btn btn--secondary btn--compact", dataset: { action: "retry" }, text: TM.retry }));
   if (newChat) acts.push(h("button", { type: "button", class: "btn btn--secondary btn--compact", dataset: { action: "new-chat" }, text: TM["TM-35"].button }));
   if (link) acts.push(h("a", { class: "btn btn--secondary btn--compact", href: link.href, text: link.text }));
   if (acts.length) body.append(h("div", { class: "banner__action" }, acts));
-  return h("div", { class: `banner${error ? " banner--error" : ""}`, role: live ? "alert" : false }, icon(error ? "exclamation-circle" : "information-circle"), body);
+  return h("div", { class: `banner${error ? " banner--error" : ""}`, role: live ? "alert" : status ? "status" : false }, icon(error ? "exclamation-circle" : "information-circle"), body);
 }
 
 export const youBubble = (text) => h("article", { class: "msg msg--you" }, h("h3", { class: "visually-hidden", text: TM["TM-26"] }), h("p", { class: "msg__bubble", text }));

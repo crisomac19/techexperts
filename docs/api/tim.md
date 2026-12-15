@@ -31,7 +31,7 @@ Everything else in the body is **ignored**. A `title`, `room`, `category`, `job`
 | 403 | `{"error":"forbidden"}` | guard: wrong role or cross-site |
 | 403 | `{"error":"no_household"}` | signed in but in no household. Send to `/app/start/` |
 | 404 | `{"error":"not_found"}` | `job_id` missing, not in the caller's household, or cancelled (one answer for all). Nothing counted |
-| 405 | `{"error":"method_not_allowed"}` + `Allow: POST` | |
+| 405 | `{"error":"method_not_allowed"}` + `Allow: POST` | any method but POST, after the guard (no token is still 401). The route has no `config.method`, so Netlify's router does not answer 404 first |
 | 429 | see below | one of the three caps is full. Nothing counted |
 | 500 | `{"error":"server_error"}` | RPC failed or not deployed, bad RPC shape. Retry later |
 | 503 | `{"error":"unavailable"}` | kill switch off (or flipped while the page was open). Show Paused |
@@ -108,4 +108,4 @@ POST /api/tim   {"messages":[{"role":"user","content":"my CO alarm is going off"
 - **Juno:** limits live in `tim-common.mjs` and in the page; a test pins the server numbers (600, 4,000, 30,000, 64 KB, 10, 19). The page must treat a missing `done` and `error` as "cut off", give up at 58 s, and read `askTimEnabled` from public-config (missing means false).
 - **Quinn:** the live eval and the run against the real API (`output_config`, top-level `cache_control` and a `strict` tool on `claude-sonnet-5-5`) are **not verified here**; the tests use the SDK against the local mock.
 Tests: `tests/functions/tim.test.mjs`, `tim-client.test.mjs`, `tim-parser.test.mjs`, `public-config.test.mjs`.
-Changed: 2026-12-15 first version (card T11).
+Changed: 2026-12-15 first version (card T11). 2026-12-15 T36: `config.method` dropped so a wrong method is 405 + `Allow: POST`, not a router 404.
