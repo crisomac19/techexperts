@@ -10,6 +10,7 @@ import { refreshWrites, setUpdating, blockedWrite } from "../lib/guard.mjs";
 import { loadHousehold } from "../lib/context.mjs";
 import { fairShare, liveInvite, revokeInvite, leaveHousehold } from "../lib/board-data.mjs";
 import { removeMember } from "../data/index.mjs";
+import { clearTimKeys } from "../auth/index.js";
 import { readCache, saveCache, dropHousehold } from "../lib/board-cache.mjs";
 import { initials, dayStamp } from "../lib/board-model.mjs";
 import { UPDATING_BANNER } from "../lib/copy.mjs";
@@ -116,6 +117,7 @@ if (auth && (await requireSession(auth))) {
       if (err.code === "not_allowed") { await confirmSheet({ title: "This household can't be closed yet", text: "You're the only member, and it still has jobs. Deleting a household isn't available yet.", confirm: "Got it", info: true, opener }); return; }
       const t = explain(err); if (t) toast(err.code === "request_failed" || err.code === "network_error" ? "Couldn't leave the household. Check your connection and try again." : t); return;
     }
+    clearTimKeys(window.sessionStorage); // the old household's job chats must not outlive membership
     dropHousehold(S.me);
     location.replace("/app/start/");
   }
