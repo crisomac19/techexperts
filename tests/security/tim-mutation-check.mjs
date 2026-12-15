@@ -29,10 +29,10 @@ export const MUTATIONS = [
   M("the 58 second give-up is gone", MODEL, "export const STREAM_GIVE_UP_MS = 58000;", "export const STREAM_GIVE_UP_MS = 580000;"),
   M("the push module loads the SDK on /app/tim/", PUSH, ', "/app/start/", "/app/tim/"];', ', "/app/start/"];'),
   M("the worker caches /api/tim", SW, '"/app/tim/", "/app/start/", "/app/account/", "/app/offline/"]);', '"/app/tim/", "/app/start/", "/app/account/", "/app/offline/", "/api/tim"]);'),
-  M("the token goes in the address", API, 'Authorization: `Bearer ${token}` },', 'Authorization: `Bearer ${token}`, "X-Token-Copy": token },'),
+  M("the token goes in the address", API, 'fetchImpl("/api/tim", {', 'fetchImpl("/api/tim?t=" + token, {'),
   M("a missing done and error counts as finished", MODEL, 'if (!a.done) return "cut";', 'if (!a.done) return "ok";'),
 ];
-const TESTS = ["tests/unit/tim-model.test.mjs", "tests/security/tim-static.test.mjs", "tests/security/v2-static.test.mjs", "tests/security/notify-static.test.mjs"];
+const TESTS = ["tests/unit/tim-model.test.mjs", "tests/security/tim-static.test.mjs", "tests/security/v2-static.test.mjs"];
 const only = process.argv[2];
 const scratch = await mkdtemp(path.join(tmpdir(), "hl-tim-mut-"));
 try {
@@ -43,7 +43,7 @@ try {
   await symlink(path.join(ROOT, "node_modules"), path.join(scratch, "node_modules"), "dir");
   const run = () => spawnSync(process.execPath, ["--test", "--experimental-test-module-mocks", ...TESTS], { cwd: scratch, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   const base = run();
-  if (base.status !== 0) { console.error(`the unmutated copy fails; fix the tests first\n${base.stdout.slice(-2000)}`); process.exit(2); }
+  if (base.status !== 0) { console.error(`the unmutated copy fails; fix the tests first\n${base.stdout.split("\n").filter((l) => /^\s*not ok/.test(l) || /^\s+(error|message):/.test(l)).join("\n")}`); process.exit(2); }
   let survived = 0, n = 0;
   for (const m of MUTATIONS) {
     if (only && !m.name.includes(only)) continue;

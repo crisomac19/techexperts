@@ -1,13 +1,13 @@
 # data-ask-tim: the Ask Tim question ledger and the ask_tim_begin RPC  (owner: data-auth-engineer)
 
 Path / table: `private.ask_tim_uses` (private); RPC `public.ask_tim_begin(p_chore_id uuid default null)`; private helper `private.ask_tim_wait(uuid, uuid)`. Migration `supabase/migrations/20261215100000_ask_tim.sql`. Source: D38 and D39 (`docs/decisions.md`) and [ADR 0008](../adr/0008-ask-tim.md) section 3, which this follows. Pattern: [data-pros.md](data-pros.md), [data-notify.md](data-notify.md).
-Auth: Supabase access token; publishable key only. No secret key, no `service_role`. `/api/ask-tim` calls `ask_tim_begin` **as the caller** (`db.rpc("ask_tim_begin", ...)` with the caller's token), after the guard, the kill switch and input validation, and **before** the Claude call.
+Auth: Supabase access token; publishable key only. No secret key, no `service_role`. `/api/tim` calls `ask_tim_begin` **as the caller** (`db.rpc("ask_tim_begin", ...)` with the caller's token), after the guard, the kill switch and input validation, and **before** the Claude call.
 Input: `p_chore_id uuid` (optional). Nothing else: the browser never supplies job text.
 Output: see section 2.
 Errors: **raised** (message = fixed code): `not_authenticated` [28000]. Everything else is **returned** as `{ok:false, error}` so the caller can map it: `no_household`, `not_found`, `rate_limited` (+ `retry_after_seconds`). Execute for `anon` is refused (42501).
 Limits: **10 questions per person per rolling hour, 30 per person per rolling 24 hours, 60 per household per rolling 24 hours** (D39 item 4). The 600-character and 10-per-chat limits are the function's, not the database's.
 Side effects: a successful call inserts one `private.ask_tim_uses` row and deletes this household's rows older than 2 days; a refused call writes nothing.
-Changed: 2026-12-15 first version (card T6), aligned with ADR 0008 section 3. Written and tested on PGlite and, for the races, on a real local Postgres; **not yet run on a hosted Supabase project**; **security-expert review pending**.
+Changed: 2026-12-15 first version (card T6), aligned with ADR 0008 section 3. Written and tested on PGlite and, for the races, on a real local Postgres; **not yet run on a hosted Supabase project**; **security-expert review pending**. 2026-12-15 T32: endpoint named `/api/tim`; `ask_tim_wait` made `security invoker` (F-6, F-7).
 
 ## 1. What is stored, and what is not
 
@@ -15,7 +15,7 @@ Changed: 2026-12-15 first version (card T6), aligned with ADR 0008 section 3. Wr
 
 ## 2. `ask_tim_begin`
 
-`security definer`, `search_path = ''`, `auth.uid()` required, execute for `authenticated` only (revoked from `public` and `anon`). Order: the caller's household, then the household row lock, then the chore check, then the caps, then the insert.
+`security definer`, `search_path = ''`, `auth.uid()` required, execute for `authenticated` only (revoked from `public` and `anon`). Order: the caller's household, then the household row lock, then the chore check, then the caps, then the insert. The helper `private.ask_tim_wait` is `security invoker` (T32, review F-7): it runs with the rights of `ask_tim_begin`'s owner when called from there, and clients have no execute on it.
 
 | Answer | When | What the function does |
 |---|---|---|
@@ -41,7 +41,7 @@ At the caps, one account costs at most 30 questions a day; a household at most 6
 
 ## 4. Tests
 
-`node --test supabase/tests/ask-tim.test.mjs` (35 tests, PGlite, the real migration files, deny next to allow) and `node --test supabase/tests/ask-tim-concurrency.test.mjs` (3 tests on a real local Postgres with two connections; reported SKIPPED, never passed, if none can start). They cover: RLS on, no grant, no policy, no sequence, no readable or writable ledger for clients and anon; definer, empty `search_path`, anon and public refused, helper not callable; anon refused and a null `auth.uid()` raised; the exact ledger columns (no text, `household_id` not null); a member with and without a chore; the job text coming from the table after an edit; another household's chore, a missing chore and a cancelled chore give the same `not_found` and count nothing; done, checked and needs-a-pro chores are allowed; a person in no household and a person who left get `no_household` (with or without a chore id) and nothing is recorded; caps at the boundary (10th allowed and 11th refused, 30th and 31st, 60th and 61st), rolling windows, the `retry_after_seconds` value, other members and households unaffected, refusals spend nothing; cascade on household and account; the 2-day clean-up touches only the caller's household; the migration run three times; the missing-job-board message. Races: one person at the 10th slot gives exactly one allowed; two members at the household's 60th slot give exactly one allowed; a person with no household takes no lock while a member waits for it.
+`node --test supabase/tests/ask-tim.test.mjs` (35 tests, PGlite, the real migration files, deny next to allow) and `node --test supabase/tests/ask-tim-concurrency.test.mjs` (3 tests on a real local Postgres with two connections; reported SKIPPED, never passed, if none can start). They cover: RLS on, no grant, no policy, no sequence, no readable or writable ledger for clients and anon; RPC definer with empty `search_path`, anon and public refused, helper security invoker with empty `search_path` and not callable; anon refused and a null `auth.uid()` raised; the exact ledger columns (no text, `household_id` not null); a member with and without a chore; the job text coming from the table after an edit; another household's chore, a missing chore and a cancelled chore give the same `not_found` and count nothing; done, checked and needs-a-pro chores are allowed; a person in no household and a person who left get `no_household` (with or without a chore id) and nothing is recorded; caps at the boundary (10th allowed and 11th refused, 30th and 31st, 60th and 61st), rolling windows, the `retry_after_seconds` value, other members and households unaffected, refusals spend nothing; cascade on household and account; the 2-day clean-up touches only the caller's household; the migration run three times; the missing-job-board message. Races: one person at the 10th slot gives exactly one allowed; two members at the household's 60th slot give exactly one allowed; a person with no household takes no lock while a member waits for it.
 Mutants the suite catches (scratch copies): no household lock (the races fail), an hourly cap of 11 (the cap tests fail).
 **Not verified here:** the hosted `auth` schema and PostgREST role switching; behaviour on a hosted project.
 

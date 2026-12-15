@@ -4,7 +4,7 @@
 import { boot } from "../core/boot.mjs";
 import { getAskTimEnabled } from "../core/config.mjs";
 import { h, icon, enterScreen, announce, isOnline } from "../core/dom.mjs";
-import { requireSession, watchSession, loginUrl } from "../core/session.mjs";
+import { requireSession, watchSession, loginUrl, currentUserId } from "../core/session.mjs";
 import { setFlash } from "../core/flash.mjs";
 import { toast } from "../core/toast.mjs";
 import { watchOffline } from "../lib/offline.mjs";
@@ -26,6 +26,7 @@ const $ = (s) => document.querySelector(s);
 const auth = await boot();
 if (auth && (await requireSession(auth))) {
   watchSession(auth);
+  const uid = await currentUserId(auth); // the owner stamped on every thread; checked again before every send
   const root = $("#tim-root"), statusEl = $("#tim-status");
   const say = (t) => { statusEl.textContent = ""; setTimeout(() => { statusEl.textContent = t; }, 50); };
   const toSession = () => { setFlash("expired"); location.replace(loginUrl(location.pathname + location.search)); };
@@ -47,7 +48,7 @@ if (auth && (await requireSession(auth))) {
   async function run() {
     document.body.className = "app-shell app-shell--tim";
     document.querySelector(".tabbar")?.remove();
-    const S = { me: "", household: null, members: [], job: null, hasPro: false, thread: M.emptyThread(), busy: false, ctl: null, notice: null, undo: null, paused: false };
+    const S = { me: "", household: null, members: [], job: null, hasPro: false, thread: M.emptyThread(uid), checking: false, busy: false, ctl: null, notice: null, undo: null, paused: false };
     const backBtn = $("#back"), more = $("#navbar-more");
     watchOffline({ offlineText: TM["TM-50"], onChange: () => syncSend() });
 
@@ -243,7 +244,11 @@ if (auth && (await requireSession(auth))) {
 
     // ---------------------------------------------------------------- sending
     async function send(raw, { retry = false } = {}) {
-      if (S.busy || S.paused) return;
+      if (S.busy || S.paused || S.checking) return;
+      S.checking = true;
+      let now = ""; try { now = await currentUserId(auth); } finally { S.checking = false; }
+      if (!now) { toSession(); return; }
+      if (!M.ownsThread(S.thread, now)) { M.clearThread(store, jobId); location.reload(); return; } // another account signed in elsewhere: this chat isn't theirs, and nothing is sent
       let question = String(raw ?? "").trim();
       const ms = S.thread.messages;
       if (retry) { while (ms.length && ms.at(-1).role === "assistant") ms.pop(); question = ms.at(-1)?.role === "user" ? ms.pop().content : question; }
@@ -349,13 +354,13 @@ if (auth && (await requireSession(auth))) {
     function newChat() {
       if (S.busy) S.ctl?.abort();
       const prev = S.thread;
-      S.thread = M.emptyThread(); S.notice = null; M.clearThread(store, jobId); input.value = "";
+      S.thread = M.emptyThread(uid); S.notice = null; M.clearThread(store, jobId); input.value = "";
       drawLog({ keep: false }); input.focus({ preventScroll: true });
       toast(TM["TM-35"].toast, { ms: 8000, action: { label: TM["TM-35"].undo, onClick: () => { S.thread = prev; M.saveThread(store, jobId, S.thread); drawLog({ keep: false }); input.value = prev.draft ?? ""; syncSend(); input.focus({ preventScroll: true }); } } });
     }
 
     // ---------------------------------------------------------------- start
-    S.thread = M.loadThread(store, jobId);
+    S.thread = M.loadThread(store, jobId, uid);
     input.value = S.thread.draft;
     if (jobId) { backBtn.href = jobUrl(); backBtn.textContent = "Jobs"; }
     backBtn.prepend(icon("chevron-left"));

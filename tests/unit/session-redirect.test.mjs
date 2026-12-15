@@ -52,3 +52,11 @@ test("watchSession: a SIGNED_OUT event while a screen is open keeps the query st
 test("loginUrl still refuses an off-site next", () => {
   assert.equal(loginUrl("https://evil.example/"), `/app/login/?next=${encodeURIComponent("/app/")}`);
 });
+
+test("F-1: a dead session at cold start clears every Ask Tim chat in this tab, and a plain signed-out visit does not need to", async () => {
+  const { store } = fakeBrowser("/app/tim/", "");
+  store.set("hl.tim.v1.general", "{}"); store.set("hl.tim.v1.job.x", "{}"); store.set("hl.carry.invite", "abc");
+  await requireSession({ hasStoredSession: () => true, isSignedIn: async () => false });
+  assert.equal(store.has("hl.tim.v1.general"), false); assert.equal(store.has("hl.tim.v1.job.x"), false);
+  assert.equal(store.get("hl.carry.invite"), "abc"); // the invite carry survives, as before
+});

@@ -3,6 +3,7 @@
 import { getMyHousehold, listMembers, DataError } from "./board-data.mjs";
 import { readCache, saveCache, dropHousehold } from "./board-cache.mjs";
 import { currentUserId } from "../core/session.mjs";
+import { clearTimKeys } from "../auth/index.js";
 
 /** @returns {Promise<{me: string, household: object|null, members: object[], cached: boolean, savedAt: number|null}>} Throws DataError. */
 export async function loadHousehold(auth) {
@@ -15,7 +16,10 @@ export async function loadHousehold(auth) {
   if (navigator.onLine === false) return fromCache();
   try {
     const household = await getMyHousehold(auth.supabase);
-    if (!household) { dropHousehold(me); return { me, household: null, members: [], cached: false, savedAt: null }; }
+    if (!household) { // no household any more (removed, or left elsewhere): the old household's job chats go too (review v2.4 F-2)
+      dropHousehold(me); clearTimKeys(globalThis.sessionStorage);
+      return { me, household: null, members: [], cached: false, savedAt: null };
+    }
     const members = await listMembers(auth.supabase, household.household_id);
     saveCache(me, { household, members });
     return { me, household, members, cached: false, savedAt: Date.now() };

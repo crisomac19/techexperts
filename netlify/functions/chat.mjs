@@ -97,6 +97,15 @@ function validate(body) {
   return null;
 }
 
+// Log only the error class, upstream status and request id. Never error.message: the SDK can echo input or key fragments (ADR 0008 section 7).
+function errorLine(error) {
+  const o = { fn: "chat", error_class: error?.constructor?.name };
+  if (error?.status !== undefined) o.upstream_status = error.status;
+  const rid = error?.requestID ?? error?.request_id;
+  if (typeof rid === "string") o.request_id = rid;
+  return JSON.stringify(o);
+}
+
 export default async (req) => {
   if (req.method !== "POST") return json(405, { error: "Method not allowed." });
 
@@ -163,16 +172,16 @@ export default async (req) => {
         }
       } catch (error) {
         if (error instanceof Anthropic.RateLimitError) {
-          console.error("Anthropic rate limit:", error.message);
+          console.error(errorLine(error));
           controller.enqueue(encoder.encode(BUSY_MESSAGE));
         } else if (error instanceof Anthropic.AuthenticationError) {
           console.error("Anthropic authentication failed. Check ANTHROPIC_API_KEY in Netlify.");
           controller.enqueue(encoder.encode("The helper isn't configured correctly yet. Please try again later."));
         } else if (error instanceof Anthropic.APIError) {
-          console.error(`Anthropic API error ${error.status}:`, error.message);
+          console.error(errorLine(error));
           controller.enqueue(encoder.encode("Sorry, something went wrong on our side. Please try again."));
         } else {
-          console.error("Chat function error:", error && error.message); // never log the request body
+          console.error(errorLine(error)); // class only: never the message or the request body
           controller.enqueue(encoder.encode("Sorry, something went wrong on our side. Please try again."));
         }
       } finally {

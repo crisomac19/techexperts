@@ -1,6 +1,6 @@
 // Session helpers for the signed-in screens. The server decides access; this only chooses what to show and where to go.
 import { setFlash } from "./flash.mjs";
-import { safeNext } from "../auth/index.js";
+import { safeNext, clearTimKeys } from "../auth/index.js";
 
 export const loginUrl = (next) => `/app/login/?next=${encodeURIComponent(safeNext(next))}`;
 export const nextFromQuery = () => safeNext(new URLSearchParams(location.search).get("next"));
@@ -21,7 +21,7 @@ export async function clearDeviceData() {
 export async function requireSession(auth) {
   const had = auth.hasStoredSession(); // asked before isSignedIn(), which may drop a dead session
   if (await auth.isSignedIn()) return true;
-  if (had) { setFlash("expired"); dropBoardCache(); } // a cold start with a dead session (refresh refused): S8, not a plain log in
+  if (had) { setFlash("expired"); dropBoardCache(); clearTimKeys(sessionStorage); } // a cold start with a dead session (refresh refused): S8, not a plain log in
   location.replace(loginUrl(location.pathname + location.search));
   return false;
 }

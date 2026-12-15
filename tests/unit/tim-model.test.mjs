@@ -16,6 +16,7 @@ const enc = new TextEncoder();
 const streamOf = (chunks) => new ReadableStream({ start(c) { for (const x of chunks) c.enqueue(enc.encode(x)); c.close(); } });
 const collect = async (body) => { const out = []; for await (const l of M.readNdjson(body)) out.push(l); return out; };
 const lines = (...objs) => objs.map((o) => JSON.stringify(o) + "\n").join("");
+const UA = "aaaaaaaa-0000-4000-8000-00000000000a", UB = "bbbbbbbb-0000-4000-8000-00000000000b";
 const memStore = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k), keys: () => [...m.keys()] }; };
 
 // ---- limits pinned to the function
@@ -194,22 +195,22 @@ test("the flag comes from the validated config: absent reads false, a string is 
 // ---- threads in sessionStorage
 test("thread keys are hl.tim.v1.job.<uuid> and hl.tim.v1.general, and round-trip with the draft", () => {
   assert.equal(M.threadKey(JOB), `hl.tim.v1.job.${JOB}`); assert.equal(M.threadKey(null), "hl.tim.v1.general");
-  const st = memStore(); const t = M.emptyThread();
+  const st = memStore(); const t = M.emptyThread(UA);
   t.messages.push({ role: "user", content: "Can I fix this?" }, { role: "assistant", content: "Yes.", level: "diy", fallback: false, emergency: null, video: "fix tap", state: "ok", code: null });
   t.draft = "next";
   assert.ok(M.saveThread(st, JOB, t)); assert.deepEqual(st.keys(), [`hl.tim.v1.job.${JOB}`]);
-  assert.deepEqual(M.loadThread(st, JOB), t);
-  assert.deepEqual(M.loadThread(st, null), M.emptyThread()); // the general chat is separate
+  assert.deepEqual(M.loadThread(st, JOB, UA), t);
+  assert.deepEqual(M.loadThread(st, null, UA), M.emptyThread(UA)); // the general chat is separate
   M.clearThread(st, JOB); assert.deepEqual(st.keys(), []);
 });
 test("saving an empty thread removes the key; garbage or a wrong version loads as empty; storage errors never throw", () => {
-  const st = memStore(); M.saveThread(st, null, { v: 1, messages: [{ role: "user", content: "x" }], draft: "" }); M.saveThread(st, null, M.emptyThread()); assert.deepEqual(st.keys(), []);
-  st.setItem("hl.tim.v1.general", "{oops"); assert.deepEqual(M.loadThread(st, null), M.emptyThread());
-  st.setItem("hl.tim.v1.general", JSON.stringify({ v: 2, messages: [] })); assert.deepEqual(M.loadThread(st, null), M.emptyThread());
-  st.setItem("hl.tim.v1.general", JSON.stringify({ v: 1, messages: [{ role: "system", content: "x" }, { role: "assistant", content: "ok", level: "<b>", video: "<script>", emergency: 5 }] }));
-  const m = M.loadThread(st, null).messages; assert.equal(m.length, 1); assert.equal(m[0].level, null); assert.equal(m[0].video, null); assert.equal(m[0].emergency, null);
+  const st = memStore(); M.saveThread(st, null, { v: 1, uid: UA, messages: [{ role: "user", content: "x" }], draft: "" }); M.saveThread(st, null, M.emptyThread(UA)); assert.deepEqual(st.keys(), []);
+  st.setItem("hl.tim.v1.general", "{oops"); assert.deepEqual(M.loadThread(st, null, UA), M.emptyThread(UA));
+  st.setItem("hl.tim.v1.general", JSON.stringify({ v: 2, uid: UA, messages: [] })); assert.deepEqual(M.loadThread(st, null, UA), M.emptyThread(UA));
+  st.setItem("hl.tim.v1.general", JSON.stringify({ v: 1, uid: UA, messages: [{ role: "system", content: "x" }, { role: "assistant", content: "ok", level: "<b>", video: "<script>", emergency: 5 }] }));
+  const m = M.loadThread(st, null, UA).messages; assert.equal(m.length, 1); assert.equal(m[0].level, null); assert.equal(m[0].video, null); assert.equal(m[0].emergency, null);
   const broken = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("full"); }, removeItem() { throw new Error("blocked"); } };
-  assert.deepEqual(M.loadThread(broken, null), M.emptyThread()); assert.equal(M.saveThread(broken, null, { v: 1, messages: [{ role: "user", content: "x" }], draft: "" }), false); M.clearThread(broken, null);
+  assert.deepEqual(M.loadThread(broken, null, UA), M.emptyThread(UA)); assert.equal(M.saveThread(broken, null, { v: 1, uid: UA, messages: [{ role: "user", content: "x" }], draft: "" }), false); M.clearThread(broken, null);
 });
 test("only text, level and the video phrase are kept; nothing but the finished pairs and the new question goes to the server", () => {
   const t = M.emptyThread();
@@ -279,4 +280,31 @@ test("askTim gives up at the deadline and counts the answer as cut off; Stop abo
   const ctl = new AbortController();
   const p = askTim(auth, { messages: [] }, { fetchImpl: async (_u, init) => hang(init), signal: ctl.signal, onUpdate: () => ctl.abort() });
   await assert.rejects(p, /aborted/);
+});
+
+// ---- review v2.4 F-1: a thread belongs to the user who made it
+test("F-1: a thread saved by user A loads empty and is removed when user B is signed in", () => {
+  const st = memStore(); const t = M.emptyThread(UA); t.messages.push({ role: "user", content: "private question" }); t.draft = "draft";
+  M.saveThread(st, JOB, t); M.saveThread(st, null, t);
+  const b = M.loadThread(st, JOB, UB);
+  assert.deepEqual(b, M.emptyThread(UB)); assert.equal(st.getItem(M.threadKey(JOB)), null); // gone from storage, not just hidden
+  assert.deepEqual(st.keys(), [M.threadKey(null)]); // only the key that was loaded is dropped here; clearTimKeys handles the rest
+  assert.equal(M.loadThread(st, null, UA).messages.length, 1); // the owner still gets it
+});
+test("F-1: a thread with no uid (old format), or a load with no signed-in user, is dropped", () => {
+  const st = memStore(); st.setItem(M.threadKey(null), JSON.stringify({ v: 1, messages: [{ role: "user", content: "x" }], draft: "" }));
+  assert.deepEqual(M.loadThread(st, null, UA), M.emptyThread(UA)); assert.deepEqual(st.keys(), []);
+  const t = M.emptyThread(UA); t.messages.push({ role: "user", content: "x" }); M.saveThread(st, null, t);
+  assert.equal(M.loadThread(st, null, "").messages.length, 0); assert.deepEqual(st.keys(), []);
+});
+test("F-1: ownsThread is the send-time check; an empty uid never matches", () => {
+  const t = M.emptyThread(UA);
+  assert.equal(M.ownsThread(t, UA), true); assert.equal(M.ownsThread(t, UB), false);
+  assert.equal(M.ownsThread(t, ""), false); assert.equal(M.ownsThread(M.emptyThread(""), ""), false); assert.equal(M.ownsThread(t, undefined), false);
+});
+test("F-1: the page checks the owner before every send, with no question sent on a mismatch", () => {
+  const src = read("js/pages/tim.mjs");
+  const check = src.indexOf("M.ownsThread(S.thread, now)"), asks = src.indexOf("await askTim(");
+  assert.ok(check > 0 && asks > check, "ownsThread is checked before askTim");
+  assert.match(src, /M\.loadThread\(store, jobId, uid\)/);
 });

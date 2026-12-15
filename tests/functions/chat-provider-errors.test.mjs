@@ -67,6 +67,22 @@ test("other provider API error (500) -> generic apology, status code logged", as
   assert.ok(logged.some((l) => l.includes("500")));
 });
 
+test("errors log class, status and request id only, never the message text", async () => {
+  for (const err of [
+    Object.assign(new FakeAnthropic.APIError("SECRET-MSG echoed user words", 500), { requestID: "req_abc123" }),
+    new FakeAnthropic.RateLimitError("SECRET-MSG slow down", 429),
+    new TypeError("SECRET-MSG boom"),
+  ]) {
+    logged.length = 0;
+    behaviour = { throwOn: err };
+    await (await ask()).text();
+    const out = logged.join("\n");
+    assert.ok(!out.includes("SECRET-MSG"), "error.message must not be logged");
+    assert.ok(out.includes(err.constructor.name));
+    if (err.requestID) assert.ok(out.includes("req_abc123"));
+  }
+});
+
 test("non-API error -> generic apology, request body never logged", async () => {
   behaviour = { throwOn: new TypeError("boom") };
   const res = await ask();

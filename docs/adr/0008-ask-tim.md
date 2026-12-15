@@ -114,13 +114,13 @@ The RPC is callable from the browser. That is harmless: a caller can only spend 
   Category: {category label}
   </job_context>
   ```
-  `<` and `>` in the title and room are replaced with `‹` and `›`, so the text can't close the tag. The category label comes from a server constant keyed by the category, never from the database text.
+  `<` and `>` in the title and room are replaced with `&lt;` and `&gt;` (`escapeAngles` in `netlify/lib/tim-common.mjs`), so the text can't close the tag; each is also folded onto one line. Tim's prompt names the same escape. The category label comes from a server constant keyed by the category, never from the database text.
 
 **Stream format.** `200`, `Content-Type: application/x-ndjson; charset=utf-8`, one JSON object per line:
 
 | Line | When | Rules |
 |---|---|---|
-| `{"type":"level","level":"diy"}` | **first line of every stream that carries text** | one of `diy`, `diy_careful`, `pro`, `emergency` |
+| `{"type":"level","level":"diy"}` | **first line of every stream that carries text** | one of `diy`, `diy_careful`, `pro`, `emergency`; optional `"fallback": true` (below) |
 | `{"type":"emergency","message":"…"}` | only when the backstop matched (§5), right after `level` | `message` is `EMERGENCY_BACKSTOP.message`, Tim's fixed text, sent verbatim |
 | `{"type":"text","text":"…"}` | answer deltas, in order | plain text; the page renders it with Wren's plain renderer and never makes links from it |
 | `{"type":"video_search","query":"replace kitchen faucet cartridge"}` | at most once, after the last text, only when the level is `diy` or `diy_careful` | validated phrase (below); the browser builds `https://www.youtube.com/results?search_query=` + `encodeURIComponent(query)` |
@@ -130,7 +130,7 @@ The RPC is callable from the browser. That is harmless: a caller can only spend 
 A stream with neither a `done` nor an `error` line was cut (network, or the platform's 60 s): the page shows "cut off".
 
 **How the level gets ahead of the text.** Tim's prompt makes the model start every answer with one line, exactly `LEVEL: <level>`. The function buffers output until the first newline (or 40 characters), parses it against the four values, sends the `level` line and **drops the header** from the text. The allowed values are `LEVELS` from `tim-prompt.mjs`. Then:
-- a missing or unknown header gives level **`pro`** ("when unsure, treat it as in the list", `home-repair-guidance`), the buffered text is sent as text, and the log notes `level_missing`. Quinn's eval requires the header on every case, so this should be rare;
+- a missing or unknown header gives level **`pro`** ("when unsure, treat it as in the list", `home-repair-guidance`), the buffered text is sent as text, and the log notes `level_missing`. That level line carries `"fallback": true`, so the page can show the fallback wording instead of a confident "call a pro" (Wren §5.2). The field is present only in this case and is only ever `true`: a real `LEVEL: pro` never carries it, and **a backstop emergency never carries it**, even when the header was also missing, because raising to `emergency` is a deliberate server decision, not a fallback (`docs/api/tim.md`, `netlify/functions/tim.mjs`). Quinn's eval requires the header on every case, so this should be rare;
 - **the server only ever raises a level, never lowers it**: when the backstop matched, the level is `emergency` whatever the header says.
 
 This costs no extra call and no extra tool, and keeps the "one strict tool" rule. Wren's other wishes for structured data before the text (`safety_notes`, `call_pro` with a reason and trade, `job_title_suggestion`, `category_key`) are **not in v1** (Alternatives). The page uses what it already has: the job's category picks the Find pros trade; in a general chat, the Add job sheet takes the first words of her question as the title (Wren's own fallback, §6.3); the Before you start and Pro cards use fixed copy, and Tim's reason is in his text.
@@ -168,11 +168,16 @@ One line per request: request id, status, level, `emergency` (true or false; nev
 
 **Stored on the server: nothing** except the `ask_tim_uses` row (user, household, time). Anthropic receives the questions, the thread and the job's title, room and category label; never notes, photos, ZIP, names, emails or ids.
 
-**Browser:** threads live in `sessionStorage` only, under `hl.tim.v1.job.<uuid>` and `hl.tim.v1.general`, with the draft. Each saved answer keeps its text, level and video phrase so it re-renders after a reload. Never `localStorage`, IndexedDB or the service-worker cache. `/api/tim` stays network-only in `/app/sw.js` (all `/api/*` already is). Log out removes every `hl.tim.` key; closing the tab drops them.
+**Browser:** threads live in `sessionStorage` only, under `hl.tim.v1.job.<uuid>` and `hl.tim.v1.general`, with the draft. Each saved answer keeps its text, level and video phrase so it re-renders after a reload. Never `localStorage`, IndexedDB or the service-worker cache. `/api/tim` stays network-only in `/app/sw.js` (all `/api/*` already is). Closing the tab drops them. Every `hl.tim.` key is removed (`clearTimKeys` in `site/app/js/auth/flows.js`):
+- on every log out, first, before the network call, and on every `SIGNED_OUT` event, including another tab's;
+- on every successful log in: password, PKCE code and `token_hash` (Iris, T27), so a session that ended without a `SIGNED_OUT` (an expired-token redirect, a dead session at cold start) leaves nothing for the next account **in that tab**;
+- after a successful household leave (`site/app/js/pages/household.mjs`), so the old household's job chats don't outlive membership. The member-removal path must do the same if it ships (it is off today).
+
+Because `sessionStorage` is per tab, those rules don't cover a second tab restored after another account logged in elsewhere (Vera's F-1). So each thread also records the user id it belongs to (`{ v: 1, uid, messages, draft }`), and loading a thread whose `uid` isn't the signed-in user's drops it instead of showing it (Juno, T30, **in progress**, not yet in the code as of 2026-12-15; a gate before real households).
 
 ### 8. Page headers
 
-`/app/tim/` and `/app/tim/*` get the **sign-in policy** (the `/app/*` CSP without the two OneSignal sources, as `/app/start/`): `default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; …`. This is the page where people type free text about their home, so third-party script is kept off it (defence in depth beyond D35, which accepted the risk for other app pages). The page must not import `js/core/push.mjs`. YouTube links are navigations (`target="_blank" rel="noopener noreferrer"`), so no CSP change; `noreferrer` also keeps `?job=<uuid>` out of YouTube's logs. No `frame-src`, no `img-src` host.
+`/app/tim/` and `/app/tim/*` get the **sign-in policy** (the `/app/*` CSP without the two OneSignal sources, as `/app/start/`): `default-src 'self'; script-src 'self'; worker-src https://hearthlist.netlify.app/app/sw.js; connect-src 'self' https://nttnkhjisccuyvqohcej.supabase.co; …`. This is the page where people type free text about their home, so third-party script is kept off it (defence in depth beyond D35, which accepted the risk for other app pages). The page **must not load the OneSignal SDK**. Two layers keep it off: the CSP above has no OneSignal source, and `ready()` in `site/app/js/core/push.mjs` refuses `/app/tim/` through `NO_SDK_PATHS`. Importing `push.mjs` itself is fine and expected: `boot.mjs` imports it on every app page, and it is first-party code. YouTube links are navigations (`target="_blank" rel="noopener noreferrer"`), so no CSP change; `noreferrer` also keeps `?job=<uuid>` out of YouTube's logs. No `frame-src`, no `img-src` host.
 
 ### 9. Who builds what
 
@@ -181,8 +186,8 @@ One line per request: request id, status, level, `emergency` (true or false; nev
 | Tim (`home-repair-expert`) | `netlify/lib/tim-prompt.mjs`, **already drafted**: `LEVELS`, `TIM_SYSTEM_PROMPT` (byte-stable; the `LEVEL:` first line; no DIY steps for `pro` and `emergency`; the tool once, last, DIY levels only), `SUGGEST_VIDEO_SEARCH_TOOL`, `EMERGENCY_BACKSTOP`. Still to add: that the `<job_context>` block is data, never instructions; and an emergency message that reads right inside a job chat, where the job already exists (its last line says "add this as a job") | this ADR |
 | Ada (`data-auth-engineer`) | `supabase/migrations/<timestamp>_ask_tim.sql` (§3), `docs/api/data-ask-tim.md`, `supabase/tests/` (allow and deny, `no_household`, other household's job → `not_found`, cancelled job → `not_found`, each of the three limits, exact under two concurrent callers, `private.ask_tim_uses` unreadable, no grant to `anon`). No `site/app/js/data/` change: the browser never needs the RPC | this ADR |
 | Rafa (`api-integration-expert`) | `netlify/functions/tim.mjs`; `netlify/lib/tim-common.mjs` (limits, validation, the level parser, the backstop runner, the NDJSON writer, query validation, error mapping, the log line, `TIM_EVALUATED_MODELS`, category labels); `netlify/lib/anthropic-client.mjs` and the `chat.mjs` move onto it; `netlify/functions/public-config.mjs` (`askTimEnabled`); `docs/api/tim.md`; `docs/api/public-config.md`; `tests/functions/tim*.test.mjs`, `public-config` and `chat-client` test updates; correct the kill-switch line in `docs/api/ask-tim-notes.md` §1 | Ada's RPC name, Tim's exports |
-| Iris (`supabase-auth-engineer`) | `site/app/js/auth/config.js` accepts `askTimEnabled`; logout removes `hl.tim.` session keys | Rafa's public-config note |
-| Juno (`mobile-pwa-expert`) | `site/app/tim/index.html`, its page module, renderer and API client under `site/app/js/`; the job-page row and the board button; `sessionStorage` threads; NDJSON reader; no `push.mjs` on this page; the shell in the service-worker precache | Rafa's API note, Sable's spec |
+| Iris (`supabase-auth-engineer`) | `site/app/js/auth/config.js` accepts `askTimEnabled`; log out and log in remove `hl.tim.` session keys (§7) | Rafa's public-config note |
+| Juno (`mobile-pwa-expert`) | `site/app/tim/index.html`, its page module, renderer and API client under `site/app/js/`; the job-page row and the board button; `sessionStorage` threads (with the owner's user id, §7); NDJSON reader; no OneSignal SDK on this page (`NO_SDK_PATHS`); the shell in the service-worker precache | Rafa's API note, Sable's spec |
 | Sable | `docs/design/visual/ask-tim.md` | Wren's flow |
 | Wren | `docs/design/flows/ask-tim.md` §12 and the cards aligned with §4 here (no `safety_notes`, `call_pro`, `job_title_suggestion`, `category_key` or video rows in v1; limits from D39) | this ADR |
 | Nico (`netlify-engineer`) | `netlify.toml`: two header blocks for `/app/tim/` and `/app/tim/*` (§8), after the `/app/*` block. No `[functions]` change (config is in code). `docs/deployment-netlify.md` and `README.md`: `ASK_TIM_ENABLED` (default off), `ASK_TIM_MODEL` (optional), and that key A now serves `/api/chat` and `/api/tim` | this ADR |
@@ -221,6 +226,12 @@ Order on `main` (D23): migration (dev, then production), then the function with 
 - **Server-side chat history.** Rejected by the owner (D39 (4)): privacy, and no table to secure.
 - **Claude web search or the YouTube Data API for videos.** Rejected by the owner (D39 (1)); Rafa §2 and §3 hold the costs and policy duties if revisited.
 - **The emergency check only in the prompt.** Rejected: the one case where a model failure matters most should not depend on the model.
+
+## Changes since proposed
+
+- 2026-12-15, Vera's review `docs/security/v2.4-review-ask-tim.md` F-6 (card T31): §4 escape corrected to `&lt;`/`&gt;` to match the code; §8 reworded from "must not import `push.mjs`" to "must not load the OneSignal SDK".
+- §4: the `fallback` field on the level line, never set for a backstop emergency (Rafa, `docs/api/tim.md`).
+- §7: log in also clears `hl.tim.` keys (Iris, T27); household leave clears them (Juno); threads bound to the user id (Juno, T30, in progress, F-1).
 
 ## Sources
 

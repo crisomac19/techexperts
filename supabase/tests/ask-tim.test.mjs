@@ -50,12 +50,12 @@ describe("hardening: grants, RLS, definer functions", () => {
     assert.ok(rows[0].proconfig.includes('search_path=""'));
     assert.deepEqual([rows[0].anon, rows[0].authed, rows[0].pub], [false, true, false]);
   });
-  test("the private helper is definer, pins search_path, and is not callable by clients", async () => {
+  test("the private helper is security invoker (F-7), pins search_path, and is not callable by clients", async () => {
     const sig = "private.ask_tim_wait(uuid, uuid)";
     const { rows } = await w.db.adminQuery(`select p.prosecdef, p.proconfig, has_function_privilege('authenticated', '${sig}', 'execute') as a,
       has_function_privilege('anon', '${sig}', 'execute') as n, has_function_privilege('public', '${sig}', 'execute') as pub
       from pg_proc p where p.oid = '${sig}'::regprocedure`);
-    assert.equal(rows[0].prosecdef, true);
+    assert.equal(rows[0].prosecdef, false);
     assert.ok(rows[0].proconfig.includes('search_path=""'));
     assert.deepEqual([rows[0].a, rows[0].n, rows[0].pub], [false, false, false]);
     assert.equal((await w.A.attempt("select private.ask_tim_wait($1, null)", [A])).error.code, "42501");

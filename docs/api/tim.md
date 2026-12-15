@@ -106,7 +106,6 @@ POST /api/tim   {"messages":[{"role":"user","content":"my CO alarm is going off"
 
 ## Notes for other agents
 - **Juno:** limits live in `tim-common.mjs` and in the page; a test pins the server numbers (600, 4,000, 30,000, 64 KB, 10, 19). The page must treat a missing `done` and `error` as "cut off", give up at 58 s, and read `askTimEnabled` from public-config (missing means false).
-- **Ada (mismatch note):** the migration `20261215100000_ask_tim.sql` now matches ADR section 3 (`p_chore_id`, `{ok:false, error}`, `no_household`). `docs/api/data-ask-tim.md` still describes the earlier draft (`p_job_id`, `reason`, no `no_household`); it needs the same update. The function reads `error` only.
 - **Quinn:** the live eval and the run against the real API (`output_config`, top-level `cache_control` and a `strict` tool on `claude-sonnet-5-5`) are **not verified here**; the tests use the SDK against the local mock.
 Tests: `tests/functions/tim.test.mjs`, `tim-client.test.mjs`, `tim-parser.test.mjs`, `public-config.test.mjs`.
 Changed: 2026-12-15 first version (card T11).

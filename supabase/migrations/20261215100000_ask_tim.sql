@@ -44,10 +44,11 @@ revoke all on table private.ask_tim_uses from public, anon, authenticated;
 -- ---------------------------------------------------------------------------------------------
 -- private.ask_tim_wait: seconds until a new question by this person / in this household is allowed. 0 = allowed now.
 -- Limits (D39 item 4): 10 per person per rolling hour, 30 per person per rolling 24 hours, 60 per household per rolling 24 hours.
--- Called only by ask_tim_begin, after it holds the locks.
+-- Called only by ask_tim_begin, after it holds the locks. Security invoker (review F-7): it runs as ask_tim_begin's owner
+-- when called from there, so it reads the ledger without being a definer itself; execute is revoked from every client role.
 -- ---------------------------------------------------------------------------------------------
 create or replace function private.ask_tim_wait(p_user uuid, p_household uuid) returns int
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security invoker set search_path = '' as $$
 declare
   r record;
   v_n int;
@@ -76,7 +77,7 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- ask_tim_begin: /api/ask-tim calls it BEFORE the Claude call, as the caller (docs/adr/0008-ask-tim.md section 3). A household is
+-- ask_tim_begin: /api/tim calls it BEFORE the Claude call, as the caller (docs/adr/0008-ask-tim.md section 3). A household is
 -- REQUIRED: a person with no household may not use Tim. The browser names only an optional chore id; the job's title, room and
 -- category come from the table, never from the client.
 --   {ok:true,  job: {title, room, category} | null}            (a use row was inserted: this question is counted)
@@ -136,6 +137,6 @@ grant execute on function public.ask_tim_begin(uuid) to authenticated;
 do $done$
 begin
   raise notice 'Hearthlist Ask Tim migration applied: private.ask_tim_uses, private.ask_tim_wait and the ask_tim_begin RPC.';
-  raise notice 'Next (owner): the Ask Tim function and front end can ship (docs/api/data-ask-tim.md section 6).';
+  raise notice 'Next (owner): the Ask Tim function and front end can ship (docs/adr/0008-ask-tim.md section 9, order on main).';
 end
 $done$;

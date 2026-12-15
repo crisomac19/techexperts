@@ -139,16 +139,22 @@ export function parseBlocks(text) {
 /** For reduced motion while streaming: only whole lines. The unfinished last line is held back until its newline arrives. */
 export const completeLines = (text) => { const i = String(text).lastIndexOf("\n"); return i < 0 ? "" : text.slice(0, i + 1); };
 
-// ---- threads in sessionStorage (ADR 0008 section 8): hl.tim.v1.job.<uuid> and hl.tim.v1.general
+// ---- threads in sessionStorage (ADR 0008 section 7): hl.tim.v1.job.<uuid> and hl.tim.v1.general
 export const threadKey = (jobId) => (jobId ? `hl.tim.v1.job.${jobId}` : "hl.tim.v1.general");
-export const emptyThread = () => ({ v: 1, messages: [], draft: "" });
-export function loadThread(storage, jobId) {
+// Each thread carries the signed-in user's id (uid). The session is shared across tabs through localStorage but a thread lives in one tab's sessionStorage,
+// so a restored tab can hold another account's chat: a thread whose uid isn't the signed-in user's is dropped on load and before every send (review v2.4 F-1).
+export const emptyThread = (uid = "") => ({ v: 1, uid, messages: [], draft: "" });
+/** True only when the thread was made by this signed-in user. An empty uid on either side never matches. */
+export const ownsThread = (thread, uid) => typeof uid === "string" && uid !== "" && thread?.uid === uid;
+export function loadThread(storage, jobId, uid) {
   try {
     const t = JSON.parse(storage.getItem(threadKey(jobId)) ?? "null");
-    if (!t || t.v !== 1 || !Array.isArray(t.messages)) return emptyThread();
+    if (!t) return emptyThread(uid);
+    if (!ownsThread(t, uid)) { clearThread(storage, jobId); return emptyThread(uid); } // someone else's chat, or one saved before uids: gone
+    if (t.v !== 1 || !Array.isArray(t.messages)) return emptyThread(uid);
     const messages = t.messages.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").map(cleanMessage);
-    return { v: 1, messages, draft: typeof t.draft === "string" ? t.draft.slice(0, 2000) : "" };
-  } catch { return emptyThread(); }
+    return { v: 1, uid, messages, draft: typeof t.draft === "string" ? t.draft.slice(0, 2000) : "" };
+  } catch { return emptyThread(uid); }
 }
 function cleanMessage(m) {
   if (m.role === "user") return { role: "user", content: m.content };
@@ -162,7 +168,7 @@ function cleanMessage(m) {
 export function saveThread(storage, jobId, thread) {
   try {
     if (!thread.messages.length && !thread.draft) storage.removeItem(threadKey(jobId));
-    else storage.setItem(threadKey(jobId), JSON.stringify({ v: 1, messages: thread.messages, draft: thread.draft ?? "" }));
+    else storage.setItem(threadKey(jobId), JSON.stringify({ v: 1, uid: thread.uid ?? "", messages: thread.messages, draft: thread.draft ?? "" }));
     return true;
   } catch { return false; } // storage blocked or full: the chat just isn't kept
 }

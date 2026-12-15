@@ -420,6 +420,36 @@ test.describe("12 history, log out, new chat", () => {
     await expect(page.locator("article.msg--you")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Ideas to start" })).toBeVisible();
   });
+  // T28 (Juno): household.mjs leave() calls clearTimKeys(sessionStorage) after a successful leaveHousehold, before dropHousehold.
+  test("leave from /app/household/ through the confirm sheet removes every hl.tim. key (keys set by hand, own and unrelated)", async ({ page }) => {
+    hydrated(page);
+    const t = await household({ status: null }); await wire(page, stub); await logIn(page, t.alex);
+    await page.goto("/app/household/");
+    await expect(page.getByRole("button", { name: "Leave household" })).toBeVisible();
+    await page.evaluate((id) => { sessionStorage.setItem(`hl.tim.v1.job.${id}`, "{}"); sessionStorage.setItem("hl.tim.v1.general", "{}"); sessionStorage.setItem("hl.tim.other", "x"); sessionStorage.setItem("hl.keep", "y"); }, t.cid);
+    expect((await timKeys(page)).length).toBe(3);
+    await page.getByRole("button", { name: "Leave household" }).click();
+    await page.getByRole("dialog", { name: "Leave this household?" }).getByRole("button", { name: "Leave household" }).click();
+    await page.waitForURL(/\/app\/start\//);
+    expect(await timKeys(page)).toEqual([]);
+    expect(await page.evaluate(() => sessionStorage.getItem("hl.keep")), "only hl.tim. keys are removed").toBe("y");
+  });
+  test("when the leave call fails (500), she stays on the household page and every hl.tim. key is still there; Stay keeps them too", async ({ page }) => {
+    hydrated(page);
+    const t = await household({ status: null }); await wire(page, stub); await logIn(page, t.alex);
+    await page.goto("/app/household/");
+    await expect(page.getByRole("button", { name: "Leave household" })).toBeVisible();
+    await page.evaluate((id) => { sessionStorage.setItem(`hl.tim.v1.job.${id}`, "{}"); sessionStorage.setItem("hl.tim.v1.general", "{}"); }, t.cid);
+    await page.getByRole("button", { name: "Leave household" }).click();
+    await page.getByRole("dialog", { name: "Leave this household?" }).getByRole("button", { name: "Stay" }).click();
+    expect((await timKeys(page)).length, "Stay").toBe(2);
+    await page.route("**/rest/v1/rpc/leave_household*", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) }));
+    await page.getByRole("button", { name: "Leave household" }).click();
+    await page.getByRole("dialog", { name: "Leave this household?" }).getByRole("button", { name: "Leave household" }).click();
+    await expect(page.locator("#toasts").getByText(/Couldn't leave the household|Something went wrong/)).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/household\//);
+    expect((await timKeys(page)).length, "failed leave").toBe(2);
+  });
   test("leaving the household clears the job chats (Iris, T27)", async ({ page }) => {
     hydrated(page);
     const t = await household({ status: null }); await wire(page, stub); await logIn(page, t.alex);
