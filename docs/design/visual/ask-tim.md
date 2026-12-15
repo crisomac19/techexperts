@@ -1,0 +1,200 @@
+# Visual spec: Ask Tim (v1, card T7)
+
+Owner: Sable. Files: `site/app/css/tim.css` (new; Juno links it after `board.css`, and after `pros.css` where that file is loaded), checks added to `docs/design/visual/css/check-app.mjs`. No token added: everything reuses `tokens.css`. Inputs: `docs/design/flows/ask-tim.md` (Wren), `docs/decisions.md` D39, `docs/design/visual/job-board.md` and `find-a-pro.md` (chips, banners, sheet footer, dimmed buttons), the knowledge notes on materials, colour and bars.
+
+Load order on `/app/tim/`, the Jobs board and the job page: `tokens.css`, `app.css`, `board.css`, `tim.css`. Add `/app/css/tim.css` to the service worker precache next to `board.css`. Nothing here needs an inline `style` attribute (the main site CSP forbids them); two custom properties are set from script with `style.setProperty`, which the CSP allows (section 2).
+
+**Copy.** Wren's copy deck (`ask-tim.md` section 9) wins on every string. The only strings I propose are the optional level chip words (section 5.2), marked as needing Wren.
+
+## 1. Decisions, and where I differ from Wren's draft
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **One new glass surface: the composer.** Strong glass (`--glass-surface-strong`), pinned over the conversation, with the same fade and hairline as `.sheet__footer`. Nothing else is glass: Tim's words, the cards, the video row, the nav-bar button and the job-page row are solid | Glass is for chrome that floats over content. A pinned composer is exactly that. Cards and text are content |
+| 2 | **Her message is a bubble; Tim's is not.** Hers: right-aligned, primary tint, rounded with a squared tail corner. Tim's: a label row ("Tim · AI helper" with a small mark), then plain blocks on the page | The task asked for user and Tim bubbles; Wren's §13 said plain blocks would do. Steps need the full width on a 390 px phone, so a bubble around Tim's text would cost about 15 percent of it. The two read as different speakers by position, shape and label, not by colour alone |
+| 3 | **Videos are one row: "Search YouTube for: {query}".** No title and channel rows | D39 (search links only, no YouTube API) replaces Wren §5.5's 1 to 3 video rows. The class set supports exactly one link per answer. No YouTube logo either: the words "YouTube" are enough and we copy no brand |
+| 4 | **Emergency uses information blue, with weight instead of alarm colour.** First block, a full 2 px ring, a filled badge with the hand icon, an H5 bold title, and a Call 911 button that is the strongest control on the screen | Wren: never alarm red for these cards. Red means overdue or failed in this app, and a gas smell is not a failure. Unmistakable comes from size, position and contrast (14.5 to 1 text, 15.5 to 1 button), not from a loud hue |
+| 5 | **Call 911 is dark-on-light, not teal.** Fill is `--color-text`, label `--color-bg` (swaps in dark mode) | The teal primary belongs to Find pros nearby below it. Two teal buttons would hide which one matters now |
+| 6 | **The composer's disclaimer stays one fixed 13 px line block**, never collapsed when the keyboard opens | Wren TM-22 and `content-integrity` rule 7. It costs about 3 lines of height on a 320 px phone; I judged it worth it |
+| 7 | **Level chip is optional** (section 5.2). The cards already carry the level | A second cue helps a screen-reader user hear the rating before the first sentence, but the words are not in Wren's deck. Juno omits the chip until Wren approves wording |
+
+## 2. Page shell and the composer
+
+```
++----------------------------------------+  navbar (sticky, solid; glass only once scrolled, as everywhere)
+| < Drip under kitchen sink    [New chat]|  Back link wraps; New chat is a quiet button
++----------------------------------------+
+| Ask Tim                                |  .page__title (DM Serif Display, 30/36), tabindex -1
+| (i) Drip under kitchen sink ·          |  .tim-context
+|     Kitchen · Slow leak or drip        |
+|                                        |
+|                       [ It's a single  |  .msg--you  .msg__bubble
+|                         handle tap   ] |
+| (mark) Tim · AI helper                 |  .msg__head
+| Good news: a drip is usually ...       |  .tim-text
+| ...                                    |
++========================================+  glass edge (strong glass, fade above it)
+| [ Describe what's happening   ][ Send ]|  .tim-composer
+|                                120 left|
+| Tim is an AI helper, not a licensed ...|  .tim-disclaimer
++----------------------------------------+  safe-area inset, or the keyboard
+```
+
+| Part | Spec |
+|---|---|
+| Column | `.page` single column, `--measure-page` (40rem), same side padding as every page. The nav bar and the composer's content line up with it; the composer's glass spans the window |
+| Tab bar | Not rendered. `.app-shell--tim` also hides `.tabbar` and `.fab` and sets `--chrome-bottom: 0`. On the feature-off page (T2) Juno does not add the class, so the tab bar shows |
+| Composer position | `position: fixed; left: 0; right: 0; bottom: var(--tim-kb, 0px)`; z-index 25 (nav bar 20, sheets 40, alerts 45, toasts 50). Padding: 8 px top, `max(16 px, safe-area)` sides, bottom `max(8 px, safe-bottom - keyboard)` so the home-indicator gap disappears when the keyboard is up |
+| Script contract | Set on `document.documentElement`: `--tim-kb` = `max(0, innerHeight - visualViewport.height - visualViewport.offsetTop)` px, updated on `visualViewport` `resize` and `scroll`; `--tim-composer-h` = the composer's measured height (ResizeObserver). Defaults in CSS: `0px` and `9.5rem` |
+| Clearance (WCAG 2.4.11) | `.tim.page` bottom padding = 16 px + composer height + keyboard. `html:has(.tim-composer)` sets the same `scroll-padding-bottom`. Toasts sit above the composer. Auto-scroll to the newest message only when she is already at the bottom (Wren §10) |
+| Field | `<textarea class="field__input tim-input">`, 16 px text (no iOS zoom), 48 px minimum, `field-sizing: content` grows to four lines then scrolls; Juno adds a small script fallback where `field-sizing` is missing (Safari before 26, Firefox) |
+| Send / Stop | One 48 px button, 88 px wide minimum, icon and word. **Send** is the primary button (arrow-up). **Stop** swaps in as `.btn--secondary` (stop icon). Focus moves with it (Wren §10) |
+| Counter | Hidden until 480 characters. `{n} left`: 12 px muted. Over the limit: icon, `{n} over`, 14 px bold, error colour, and the `.field__error` line under the field |
+| Stacking | Container `tim-composer`: below 17 rem of width (320 px at 200 % text) Send drops under the field, full width |
+
+**Two layouts I weighed.** (A) Fixed glass composer over a page that scrolls (this spec). (B) A grid that fills `100dvh` with the log scrolling inside it and the composer as the last row, no glass. B cannot overlap anything, which is attractive, but it nests a scroller inside the page (scroll restoration, rubber-banding and `scroll-padding` all get awkward) and leaves the composer without the material the rest of the pinned chrome uses. **I pick A**, and B is the fallback if the keyboard contract in the first row of Section 2 misbehaves on a real iPhone (see section 9).
+
+## 3. Messages
+
+| Element | Class | Spec |
+|---|---|---|
+| Context chip | `.tim-context` | Info only, not a button. 14 px, sunken fill, 1 px hairline (the sunken fill equals the page in dark mode), small info icon. Markup: icon, `.tim-context__text` (`{title} · {room} · {category}` with a visually hidden "About this job:" prefix), optional `.tim-context__note` "This job is done." (bold). While the job loads: `.tim-context--loading` with one `.skeleton--line` |
+| Her message | `.msg.msg--you > .msg__bubble` | Primary tint fill, `--color-text`, 18 px radius with a 4 px bottom-right corner, 85 % max width (75 % from 640 px), `pre-wrap` so her line breaks stay, `overflow-wrap: anywhere`. A hidden `<h3>` "You asked" sits before it |
+| Tim's message | `.msg.msg--tim > .msg__head` + `.msg__body` | Head: 28 px round mark (tinted circle, 1 px teal ring, `wrench-screwdriver` icon in teal), then **Tim** (14 px, 600) and **· AI helper** (muted, 500). Never a photo or a face. A hidden `<h3>` "Tim answered" is the message heading |
+| Tim's text | `.tim-text` | 16/1.6, `--color-text` on the page. `p`, `ol` (bold teal numerals, 8 px between steps), `ul` (muted bullets). Each paragraph or step fades in over 150 ms as it completes. Only these three element types, no links made from his words (Wren §5.1) |
+| Thinking | `.tim-thinking` | Words "Tim is thinking…" (muted, 14 px) beside three dots (6 px, pulse 1.2 s). 44 px tall so the layout does not jump when text arrives. Reduce Motion: dots are static at 70 % opacity, the words stay |
+| In-answer notices | `.banner` inside `.tim-status` | Stopped, rate-limited, paused, declined: plain `.banner` (offline style). Couldn't answer, cut off, server problem: `.banner--error` with **Try again** as `.btn--compact`. `role="alert"` once |
+| Foot of a DIY answer | `.tim-foot` | **Copy** (`.btn--quiet`, clipboard icon) at the start, **Not working out? Find pros nearby** (`.btn--quiet`) at the end. Both 44 px; they stack at 320 px |
+
+States of a Tim message (as with every control, each is a class or an attribute, not a new component):
+
+| State | Look |
+|---|---|
+| Streaming | Text grows; **Stop** is in the composer; no caret, no cursor glyph |
+| Complete | Videos and foot appear after the text |
+| Stopped | Partial text, then the plain banner "Answer stopped." No cards or video row; only the quiet pro link |
+| Error | Partial text kept, then the error banner with Try again |
+| Offline | The log stays readable; the composer's Send dims (section 4) |
+
+## 4. Composer states
+
+| State | Send / Stop | Field | Under the field |
+|---|---|---|---|
+| Empty | Dimmed (`aria-disabled="true"`, muted fill, label `--color-bg`) | Placeholder muted, 5.8 : 1 | Nothing |
+| Typing | Primary teal (mint in dark); lift 1 px on hover; 98 % on press | 2 px focus ring, offset 2 | Counter from 480 |
+| Over 600 | `aria-disabled="true"` (same muted fill), never `disabled` | Error border and inset line, as `.field--invalid` | Icon, "{n} over", then the message |
+| Thinking / streaming | **Stop**, `.btn--secondary` | Dimmed text, still editable so she can draft her next question | None |
+| Offline | `data-offline` plus `aria-disabled`: transparent fill, dashed edge (the shared dimmed-button style) | Keeps her draft | `.btn__why` "Back online to send." |
+| Rate-limited | Normal (pressing it early shows the same line) | Draft kept | The status line sits in Tim's place in the log, not here |
+| Paused | The whole composer is replaced by **Back to the job** / **Back to jobs** (a normal `.btn--secondary`) | n/a | Disclaimer stays |
+
+Focus ring: 2 px `--glass-focus` (deep navy light, mint dark) on the bar, `--color-focus` on the field via the shared `.field__input:focus-visible`. Loading is not a state of the composer (the log shows "thinking").
+
+## 5. Level cards and the optional chip
+
+All solid, all with an icon and words. None animates.
+
+### 5.1 Cards
+
+| Level | Block | Anatomy and tokens |
+|---|---|---|
+| `diy` | None | Text, then the video row, then the foot |
+| `diy_careful` | `.tim-note` "Before you start" | `--color-info-bg` fill, 4 px `--color-info` edge, `information-circle` icon in `--color-info`, title 16 px 600, safety notes as a bulleted list in `--color-text` 16 px. Reads like the info banner, at body size |
+| `pro` | `.tim-pro` | Solid surface, 4 px `--color-primary` edge, shadow level 1, `wrench-screwdriver` icon 24 px in teal, title H5 500 ("This one is best left to a pro."), Tim's reason, `.tim-pro__honest` (muted 14 px: "Hearthlist can't book anyone..."), one full-width `.btn.btn--primary` (**Find pros nearby** or **Add job and find pros**). Pro already saved: same card, `.btn--secondary` **Back to the job** |
+| `emergency` | `.tim-safe` first, then Tim's safe actions, then `.tim-pro` | `.tim-safe`: `--color-info-bg` fill, **2 px `--color-info` ring all round**, 40 px filled badge (`--color-info` fill, `--color-bg` glyph, `hand-raised` icon at stroke 2), title H5 **700**, body 16 px, then `.btn.tim-call` **Call 911** (`phone` icon, dark fill, 48 px; Juno renders it only on touch screens). `role="alert"` once |
+
+"Never alarm red" is enforced by a check: the pro, careful and emergency rules may not reference `--color-error`.
+
+**Alternative for the emergency card (not chosen).** Option B tints it with the Warning colours (amber fill, amber ring). It reads as urgent faster, but amber means "due soon" on every job card, so a gas leak would look like a job that is due soon. Option A (chosen) borrows no meaning from the job board. If the owner wants it louder, the lever is the ring (3 px) and the badge (48 px), not a hue.
+
+### 5.2 Level chip (optional; proposed words need Wren)
+
+A `.chip` in the right of `.msg__head`, riding on the shared chip (text always `--color-text`, icon carries the accent). Proposed copy, **not in Wren's deck**:
+
+| `data-level` | Words (proposed) | Icon | Look |
+|---|---|---|---|
+| `diy` | Fine to try | `check-circle` | Outline, muted icon (like Open) |
+| `diy_careful` | Try with care | `information-circle` | Info tint |
+| `pro` | Best for a pro | `wrench-screwdriver` | Primary tint, teal ring |
+| `emergency` | Safety first | `hand-raised` | Info tint, 2 px info ring, bold |
+
+## 6. Video row
+
+`<section class="tim-videos" aria-labelledby>` with `h3.tim-videos__title` (TM-41 "Want to see it done?", 16 px 600), then one link, then `p.tim-fineprint` (TM-45).
+
+| Part | Spec |
+|---|---|
+| Link | `a.tim-link target="_blank" rel="noopener noreferrer"`, a 3-column grid: `magnifying-glass` icon, text, `arrow-top-right-on-square` icon. 48 px minimum, 12 px radius, sunken fill, 1 px `--color-field-border` edge (3:1 on the page) |
+| Text | `.tim-link__label` "Search YouTube for:" (14 px muted) over `.tim-link__query` (16 px 600, `--color-link`, **underlined**, two lines at most with an ellipsis; the full phrase is in the accessible name) |
+| Hover | Fill goes to the solid surface, shadow level 1, underline thickens to 2 px (hover devices only) |
+| Pressed | Surface fill |
+| Focus | 2 px `--color-focus` ring, 2 px offset |
+| Disabled (offline) | Not styled: Wren has the link stay a normal link when offline (it opens YouTube, which fails on its own). If Wren wants it dimmed, use `aria-disabled` with the shared `[data-offline]` look |
+| No thumbnails, no embed, no logo, no play button | Verified by a check (no `img`, `thumbnail` or `url()` in `tim.css`) |
+
+## 7. Entry points
+
+**Nav-bar button (Jobs board).** `a.navbar__action.navbar__action--tim` with the `wrench-screwdriver` icon and the words "Ask Tim", trailing in the navigation bar. A solid primary-tint pill with a 1 px teal ring, `--color-text` label (14 px, 600), 44 px tall. It stays solid when the bar turns to glass, so its label needs no glass check. Hover: surface fill. Pressed: 98 %. Focus: the existing bar rule (`--glass-focus` once scrolled). At 200 % text it wraps under the title instead of clipping (the bar already allows wrapping). It is a link to `/app/tim/`.
+
+**Job-page row.** `section.card.tim-row`: `.tim-row__head` (40 px tinted mark with the same icon, then TM-01 "Not sure how to fix it?" at 500 weight), then `a.btn.btn--secondary.tim-row__go` **Ask Tim** full width (48 px; accessible name TM-03). Secondary style, so the job page keeps one primary button. It sits under `.detail__actions` and above Details. It is a plain card: no glass, no tab bar interaction. At large text the head wraps and the button stays full width.
+
+## 8. Contrast (`node docs/design/visual/css/check-app.mjs`: 647 pass, 0 fail)
+
+Ratios are the lower of light and dark, measured; glass pairs are against the worst of 11 backdrops (white, black, the seven brand colours and two neutrals).
+
+| Pair | Min | Result |
+|---|---|---|
+| Tim text, her bubble text (primary tint), context chip text | 4.5 | 8.8 to 15.5 |
+| "AI helper", thinking line, fine print on the page | 4.5 | 5.4 |
+| Before you start and Make it safe first: text on the info tint | 4.5 | 9.3 |
+| Emergency ring and info edge vs the page; ring vs card | 3 | 4.8 and 5.2 |
+| Emergency badge glyph on its fill; badge fill vs the card tint | 3 | 4.8 and 4.5 |
+| Call 911 label on its fill; fill vs the info tint | 4.5; 3 | 15.5; 9.3 |
+| Pro card text, honest line, edge vs card and page | 4.5, 4.5, 3 | 10.6, 5.8, 5.3 |
+| Video row: link, label, icons on the sunken row; edge vs page | 4.5, 4.5, 3, 3 | 4.9, 5.0, 5.0, 5.4 |
+| Composer on strong glass: disclaimer, counter, offline line | 4.5 | 5.1 (worst: black) |
+| Composer on strong glass: "{n} over" error text | 4.5 | 4.8 (worst: black, light); 4.9 dark |
+| Composer: focus ring; field border; Send fill; Stop edge | 3 | 10.1; 5.1; 5.0; 5.1 (light, worst backdrop black); 4.5 to 5.3 (dark, worst backdrop white) |
+| Opaque fallback (Reduce Transparency, Increase Contrast): disclaimer, error | 4.5 | 5.8 and 5.4 |
+| Send label; Send dimmed (label on muted fill) | 4.5 | 5.7; 5.4 |
+
+The check also verifies the structure that fails silently in a browser: 44 px targets, the composer's pin, safe-area use, z-index, glass budget (exactly one blurred surface), page and scroll padding, the 13 px disclaimer, the iOS 16 px field, no thumbnails, no error colour on the calm cards, every system-setting block, and that the only animations are the fade and the dots. It also audits `tim.css` for colour literals (none).
+
+## 9. System settings
+
+| Setting | What changes |
+|---|---|
+| Dark mode | Tokens only. Bubble tint becomes `--hl-tint-primary-dark`, cards use the dark tints, the Call 911 fill becomes light on dark. Info colours shift to the lighter info token |
+| Reduce Transparency, Increase Contrast, no `backdrop-filter` | Composer becomes opaque (`--glass-opaque`), the fade matches; Increase Contrast adds a 2 px top rule and 2 px edges on bubble, chip, row and card |
+| Reduce Motion | No message fade, no paragraph fade, dots static, no hover lift, no press scale; the shared 100 ms cross-fade rules cover the rest. Whole paragraphs appear as they complete (Wren §4.2) |
+| Forced colors | Composer on `Canvas` with a 2 px rule; every card, bubble and the badge get a real border; the emergency card gets a 3 px border; Call 911 uses `ButtonText`; links use `LinkText` |
+| 200 % text, 320 px | Send under the field; foot stacks; the safe-card head aligns top; chips and ideas wrap; the video query clamps at two lines |
+
+## 10. Markup recipe (class contract for Juno)
+
+```
+<body class="app-shell app-shell--tim">
+  <header class="navbar"> a.navbar__action.navbar__action--back (job title or "Jobs") · button.btn.btn--quiet "New chat" (once there is a message)
+  <main class="page tim" id="main">
+    h1.page__title[tabindex=-1] "Ask Tim"
+    p.tim-context   (job chat only)
+    section.msg.msg--tim  (greeting)  .msg__head, .msg__body > p, p.tim-privacy
+    section.tim-ideas > h2.section-title "Ideas to start" + ul.suggest-list > li > button.suggest
+    div.tim__log[role=log][aria-live=off][aria-label="Conversation with Tim"]
+      article.msg.msg--you > h3.visually-hidden + p.msg__bubble
+      article.msg.msg--tim > h3.visually-hidden + .msg__head + .msg__body
+          [.tim-safe] [.tim-note] .tim-text [.tim-pro] section.tim-videos .tim-foot
+  </main>
+  <form class="tim-composer" aria-label="Ask Tim"> .tim-composer__inner > .tim-composer__row (.tim-field > textarea.field__input.tim-input + .tim-counter, button.btn.btn--primary.tim-send) + p.field__error + p.btn__why + p.tim-disclaimer
+  <div class="toast-region">
+```
+
+Icons needed in `site/app/js/core/dom.mjs` (Heroicons v2 outline, MIT, 24 px grid, `currentColor`): already present are `wrench-screwdriver`, `hand-raised`, `information-circle`, `phone`, `magnifying-glass`, `arrow-top-right-on-square`, `clipboard-document`, `exclamation-circle`, `check-circle`. **New, two:** `arrow-up` = `M4.5 10.5L12 3m0 0l7.5 7.5M12 3v18` and `stop` = `M7.5 7.5h9v9h-9z` (drawn with the shared round joins). **No Tim image file:** the mark is the existing `wrench-screwdriver` icon in a tinted circle (brand teal, no person, no face), so it takes the token colours in both themes.
+
+## 11. Not verified
+
+- **No browser here:** I have not seen `tim.css` rendered. The numbers come from the contrast script, and the structure checks are string tests on the CSS. Quinn or Juno should look at it at 320, 390 and 1280 px, light and dark, with the keyboard up.
+- **iOS keyboard and the pinned composer.** `visualViewport` is the standard fix, but iOS Safari and the installed Home Screen app differ. Needs a real iPhone (installed and in Safari). If it fails, fall back to layout B in section 2.
+- **`field-sizing: content`** is new; the script fallback for older Safari and Firefox is Juno's.
+- **`-webkit-line-clamp` on the video query** clips at two lines; the full phrase is in the accessible name, as Wren specified, but a screen-magnifier user sees the clamp.
+- **Level chip words** are mine, not Wren's.

@@ -1,4 +1,4 @@
-// Contrast check for site/app/css (tokens.css, app.css, board.css, pros.css, notify.css). Run: node docs/design/visual/css/check-app.mjs
+// Contrast check for site/app/css (tokens.css, app.css, board.css, pros.css, notify.css, tim.css). Run: node docs/design/visual/css/check-app.mjs
 // Parses tokens.css, resolves var() chains for light and dark, computes WCAG ratios, composites glass over 11 worst-case backdrops.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -292,9 +292,80 @@ for (const th of ['light','dark']) {
   ck(/\.notify-card \{[^}]*inset 4px 0 0 var\(--color-primary\)/.test(nc), 'card: solid surface with a 4 px primary edge (the heading and bell carry the meaning)');
   ck(!/ style=/.test(nc) && [...nc.matchAll(/animation:\s*([^;}]+)/g)].every(m => /^(notify-spin 0\.8s linear infinite|none)$/.test(m[1].trim())), 'no inline-style hooks; the only animation is the busy ring (or none)');
 }
+// ============================ v2.4 Ask Tim (tim.css; spec docs/design/visual/ask-tim.md) ============================
+// Tim's words sit on the page; cards and the video row are solid. The only new glass is the pinned composer (strong glass, like the sheet footer).
+T('--color-text','--color-bg','Tim answer text on the page'); T('--color-text-muted','--color-bg','Tim label role ("AI helper"), thinking line and fine print on the page');
+T('--color-text','--color-primary-bg','her message bubble text on primary tint'); T('--color-primary','--color-primary-bg','Tim mark icon on primary tint (3:1)',3);
+T('--color-primary','--color-bg','Tim mark ring and nav-bar button ring vs page (3:1)',3); T('--color-link','--color-bg','numbered-step marker, Copy and "Find pros nearby" quiet buttons on the page');
+T('--color-text','--color-surface-sunken','context chip text'); T('--color-text-muted','--color-surface-sunken','context chip icon (3:1)',3);
+// Before you start (info card)
+T('--color-text','--color-info-bg','Before you start: text'); T('--color-info','--color-info-bg','Before you start: icon and bullet (3:1)',3); T('--color-info','--color-bg','Before you start: 4 px edge vs page (3:1)',3);
+// Make it safe first (emergency card): information colour, ring, filled badge, strongest button
+T('--color-text','--color-info-bg','Make it safe first: title and body'); T('--color-info','--color-bg','Make it safe first: 2 px ring vs page (3:1)',3); T('--color-info','--color-surface','Make it safe first: ring vs card (3:1)',3);
+T('--color-bg','--color-info','Make it safe first: badge glyph on its filled circle (3:1)',3); T('--color-info','--color-info-bg','Make it safe first: badge fill vs card fill (3:1)',3);
+T('--color-bg','--color-text','Call 911 button label (dark fill in light, light fill in dark)'); T('--color-text','--color-info-bg','Call 911 button fill vs emergency card (3:1)',3);
+T('--color-focus','--color-info-bg','focus ring on the emergency and Before you start cards (3:1)',3);
+// pro card
+T('--color-text','--color-surface','pro card title, reason and button context'); T('--color-text-muted','--color-surface','pro card honest line ("Hearthlist can\'t book anyone")'); T('--color-primary','--color-surface','pro card icon and edge vs card (3:1)',3);
+T('--color-primary','--color-bg','pro card edge vs page (3:1)',3);
+// videos: a link row, not a thumbnail
+T('--color-link','--color-surface-sunken','video search row: query link on the row'); T('--color-text-muted','--color-surface-sunken','video search row: "Search YouTube for:" label'); T('--color-text-muted','--color-surface-sunken','video search row: search and external-link icons (3:1)',3);
+T('--color-field-border','--color-bg','video search row edge vs page (3:1)',3); T('--color-link','--color-surface','video search row on hover (surface): query link'); T('--color-focus','--color-surface-sunken','video row focus ring (3:1)',3); T('--color-focus','--color-bg','Tim page focus ring on the page (3:1)',3);
+// level chips (optional)
+T('--color-text','--color-bg','level chip DIY (outline): text on the page'); T('--color-text-muted','--color-bg','level chip DIY: icon on the page (3:1)',3); T('--color-field-border','--color-bg','level chip DIY: ring vs page (3:1)',3);
+T('--color-info','--color-info-bg','level chips: careful and emergency icon (3:1)',3); T('--color-primary','--color-primary-bg','level chip: pro icon (3:1)',3);
+// composer: strong glass over the worst backdrops
+for (const th of ['light','dark']) {
+  glass(th,'composer: disclaimer (muted) on strong glass','--glass-surface-strong','--color-text-muted');
+  glass(th,'composer: counter (muted) on strong glass','--glass-surface-strong','--color-text-muted');
+  glass(th,'composer: "{n} over" counter and message (error) on strong glass','--glass-surface-strong','--color-error');
+  glass(th,'composer: "Back online to send." line on strong glass','--glass-surface-strong','--color-text-muted');
+  glass(th,'composer: focus ring (3:1)','--glass-surface-strong','--glass-focus',3);
+  glass(th,'composer: field border (3:1)','--glass-surface-strong','--color-field-border',3);
+  glass(th,'composer: Send fill vs glass (3:1)','--glass-surface-strong','--color-primary',3);
+  glass(th,'composer: Stop (secondary) edge vs glass (3:1)','--glass-surface-strong','--color-field-border',3);
+  glass(th,'composer: Stop label on strong glass','--glass-surface-strong','--glass-text');
+  check(th,'composer opaque fallback: disclaimer','--color-text-muted','--glass-opaque',4.5);
+  check(th,'composer opaque fallback: error','--color-error','--glass-opaque',4.5);
+  check(th,'composer opaque fallback: focus ring (3:1)','--glass-focus','--glass-opaque',3);
+  check(th,'composer increased-contrast rule vs opaque (3:1)','--color-text','--glass-opaque',3);
+}
+T('--color-text','--color-surface','composer field text on its solid field'); T('--color-text-muted','--color-surface','composer placeholder on its solid field'); T('--color-field-border','--color-surface','composer field border vs field (3:1)',3);
+T('--color-on-primary','--color-primary','Send label'); T('--color-bg','--color-text-muted','Send dimmed (too long): label on muted fill');
+// tim.css structural rules (a regression here fails silently in a browser)
+{
+  const tc = readApp('tim.css'); const tcc = tc.replace(/\/\*[\s\S]*?\*\//g,'');
+  const decl = (sel) => { const m = tcc.match(new RegExp('(?:^|\\n)'+sel.replace(/[.\[\]="()*+?^$|\\/ >:~-]/g, c=>'\\'+c)+' \\{([^}]*)\\}')); return m ? m[1] : ''; };
+  const ck = (ok, n) => { if(!ok) fails++; rows.push(`${ok?'PASS':'FAIL'} tim.css ${n}`); };
+  ck(/min-height:\s*3rem/.test(decl('.tim-link')), 'target: the video search row is >= 44 px (48 px)');
+  ck(/min-height:\s*var\(--field-h\)/.test(decl('.tim-send')) && /min-width:\s*5\.5rem/.test(decl('.tim-send')), 'target: Send and Stop are 48 px tall and wide enough for the word');
+  ck(/min-height:\s*var\(--field-h\)/.test(decl('.field__input.tim-input')) && /field-sizing:\s*content/.test(decl('.field__input.tim-input')) && /max-height:/.test(decl('.field__input.tim-input')), 'composer field: 48 px minimum, grows to four lines then scrolls');
+  ck(/min-height:\s*var\(--target\)/.test(decl('.tim-thinking')), 'target: thinking line holds 44 px so the layout does not jump');
+  const comp = decl('.tim-composer');
+  ck(/position:\s*fixed/.test(comp) && /bottom:\s*var\(--tim-kb,\s*0px\)/.test(comp), 'composer: pinned to the bottom of the visual viewport through --tim-kb');
+  ck(/--safe-bottom/.test(comp) && /--safe-left/.test(comp) && /--safe-right/.test(comp), 'composer: safe-area insets on three sides');
+  ck(/z-index:\s*25/.test(comp), 'composer: z-index 25 (above the nav bar 20, below sheets 40, alerts 45 and toasts 50)');
+  ck(/background:\s*var\(--glass-surface-strong\)/.test(comp) && /backdrop-filter:\s*blur/.test(comp), 'composer: strong glass (the only glass in tim.css)');
+  ck((tcc.match(/backdrop-filter:\s*blur\(var/g)||[]).length === 2, 'glass budget: exactly one blurred surface (written once with and once without the -webkit- prefix)');
+  ck(/\.tim\.page \{[^}]*padding-bottom:[^;]*--tim-composer-h[^;]*--tim-kb/.test(tcc) && /scroll-padding-bottom:[^;]*--tim-composer-h[^;]*--tim-kb/.test(tcc), 'WCAG 2.4.11: page padding and scroll-padding clear the composer and the keyboard');
+  ck(/\.app-shell--tim \.tabbar[^{]*\{ display: none; \}/.test(tcc), 'tab bar hidden on the Tim page');
+  ck(/font-size:\s*0?\.8125rem/.test(decl('.tim-disclaimer')) && !/display:\s*none|overflow:\s*hidden|line-clamp/.test(decl('.tim-disclaimer')), 'disclaimer: 13 px, never collapsed or clamped');
+  ck(/font-size:\s*1rem/.test(readApp('app.css').match(/\.field__input \{([\s\S]*?)\n\}/)[1]) && !/font-size/.test(decl('.field__input.tim-input')), 'composer field keeps 16 px (iOS does not zoom on focus)');
+  ck(/line-clamp:\s*2/.test(decl('.tim-link__query')) && /text-decoration:\s*underline/.test(decl('.tim-link__query')), 'video row: query is underlined (not colour alone) and clamped to two lines');
+  ck(!/<img|thumbnail|background(-image)?:\s*url/.test(tcc), 'videos: no thumbnails or images (links only, D39)');
+  ck(/background:\s*var\(--color-info\)/.test(decl('.tim-safe__badge')) && /box-shadow:\s*inset 0 0 0 2px var\(--color-info\)/.test(decl('.tim-safe')), 'emergency card: info ring and filled badge (never the error colour)');
+  ck(!/--color-error/.test([decl('.tim-safe'),decl('.tim-note'),decl('.tim-pro'),decl('.tim-safe__badge'),decl('.tim-call')].join('')), 'pro, careful and emergency cards never use the error colour');
+  ck(!/animation:/.test(decl('.tim-safe')+decl('.tim-note')+decl('.tim-pro')+decl('.tim-call')), 'emergency, careful and pro cards have no animation');
+  ck(/@media \(prefers-contrast: more\)/.test(tc) && /@media \(forced-colors: active\)/.test(tc) && /@media \(prefers-reduced-motion: reduce\)/.test(tc) && /@media \(prefers-reduced-transparency: reduce\)/.test(tc) && /@supports not/.test(tc), 'Increase Contrast, forced colors, Reduce Motion, Reduce Transparency and no-backdrop-filter blocks exist');
+  ck(/prefers-reduced-motion: reduce\) \{[\s\S]*\.tim-dots > i \{ animation: none/.test(tc) && /\.msg, \.tim-text > p[^{]*\{ animation: none/.test(tc), 'reduced motion: dots static, no message or paragraph animation');
+  ck(/forced-colors: active\) \{[\s\S]*\.tim-composer \{ background: Canvas/.test(tc) && /\.tim-call \{ background: ButtonText/.test(tc), 'forced colors: composer on Canvas, Call 911 in system colours');
+  ck(/@container tim-composer \(max-width:\s*17rem\)/.test(tc), 'large text: Send drops under the field below 17 rem');
+  ck(!/:disabled/.test(tcc) && !/ style=/.test(tc), 'Send is never :disabled (aria-disabled only); no inline-style hooks');
+  ck([...tcc.matchAll(/animation:\s*([^;}]+)/g)].every(m => /^(fade-in [^;]+|tim-pulse 1\.2s ease-in-out infinite|none)$/.test(m[1].trim())), 'the only animations are fade-in and the thinking dots');
+}
 // FAB must also stay distinct from the tab bar glass: ring colour vs tab bar fill (info, > 1)
 // literal-colour audit: only tokens.css may contain colour literals
-for (const f of ['app.css','board.css','pros.css','notify.css']) {
+for (const f of ['app.css','board.css','pros.css','notify.css','tim.css']) {
   const lines = fs.readFileSync(APPCSS+f,'utf8').split('\n').filter(l=>!/^\s*\/\*/.test(l)).map(l=>l.replace(/\/\*.*?\*\//g,''));
   const bad = lines.filter(l=>/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(l)).filter(l=>!/google|url\(/.test(l));
   rows.push(`${bad.length?'FAIL':'PASS'} ${f}: colour literals outside tokens.css: ${bad.length}${bad.length?'\n'+bad.slice(0,6).join('\n'):''}`); if (bad.length) fails++;

@@ -26,13 +26,13 @@ $pre$;
 
 -- ---------------------------------------------------------------------------------------------
 -- private.ask_tim_uses: one row per question STARTED (counted before the Claude call: a failed or refused answer still costs us).
--- Who, which household (null when the person has none, or the household was deleted), when. No question text, no answer, no
+-- Who, which household, when. No question text, no answer, no
 -- job id. No sequence (hosted Supabase grants new sequences to clients by default; the key is a random uuid).
 -- ---------------------------------------------------------------------------------------------
 create table if not exists private.ask_tim_uses (
   id           uuid primary key default gen_random_uuid(),
   user_id      uuid not null references auth.users (id) on delete cascade,
-  household_id uuid references public.households (id) on delete set null,
+  household_id uuid not null references public.households (id) on delete cascade,
   used_at      timestamptz not null default now()
 );
 create index if not exists ask_tim_uses_user_idx on private.ask_tim_uses (user_id, used_at);
@@ -44,7 +44,6 @@ revoke all on table private.ask_tim_uses from public, anon, authenticated;
 -- ---------------------------------------------------------------------------------------------
 -- private.ask_tim_wait: seconds until a new question by this person / in this household is allowed. 0 = allowed now.
 -- Limits (D39 item 4): 10 per person per rolling hour, 30 per person per rolling 24 hours, 60 per household per rolling 24 hours.
--- The household cap is skipped when p_household is null (a person with no household is counted per person only).
 -- Called only by ask_tim_begin, after it holds the locks.
 -- ---------------------------------------------------------------------------------------------
 create or replace function private.ask_tim_wait(p_user uuid, p_household uuid) returns int
@@ -59,7 +58,6 @@ begin
   for r in select * from (values ('user', 10, interval '1 hour'), ('user', 30, interval '1 day'), ('household', 60, interval '1 day'))
              as t (scope, lim, win)
   loop
-    continue when r.scope = 'household' and p_household is null;
     select count(*) into v_n from private.ask_tim_uses s
      where s.used_at > now() - r.win
        and case r.scope when 'user' then s.user_id = p_user else s.household_id = p_household end;
@@ -78,18 +76,17 @@ end
 $$;
 
 -- ---------------------------------------------------------------------------------------------
--- ask_tim_begin: /api/ask-tim calls it BEFORE the Claude call, as the caller. Any signed-in account may ask; a household is
--- not required (general questions are fine, counted per person only). The browser names only an optional job id; the job's
--- title, room and category come from the table, never from the client.
---   {ok:true,  job: {title, room, category} | null}          (a use row was inserted: this question is counted)
---   {ok:false, reason:'rate_limited', retry_after_seconds}   (nothing inserted)
---   {ok:false, reason:'not_found'}                           (a job id that is missing or not in the caller's household: one
---                                                             answer for both; nothing inserted)
+-- ask_tim_begin: /api/ask-tim calls it BEFORE the Claude call, as the caller (docs/adr/0008-ask-tim.md section 3). A household is
+-- REQUIRED: a person with no household may not use Tim. The browser names only an optional chore id; the job's title, room and
+-- category come from the table, never from the client.
+--   {ok:true,  job: {title, room, category} | null}            (a use row was inserted: this question is counted)
+--   {ok:false, error:'no_household'}                           (nothing inserted)
+--   {ok:false, error:'not_found'}                              (a chore that is missing, in another household, or cancelled)
+--   {ok:false, error:'rate_limited', retry_after_seconds}      (nothing inserted)
 -- not_authenticated is RAISED (28000).
--- Locks: a per-person advisory lock (so one person's concurrent calls count exactly, with or without a household), then the
--- household row (ADR 0005/0006 lock order) so the household total is exact. Nothing else takes the advisory lock, so no cycle.
+-- Lock: the household row (ADR 0005/0006 lock order), so the person and household counts are exact under concurrency.
 -- ---------------------------------------------------------------------------------------------
-create or replace function public.ask_tim_begin(p_job_id uuid default null) returns jsonb
+create or replace function public.ask_tim_begin(p_chore_id uuid default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_uid uuid := (select auth.uid());
@@ -99,33 +96,32 @@ declare
 begin
   if v_uid is null then raise exception 'not_authenticated' using errcode = '28000'; end if;
 
-  -- the caller's household, if any (v2: at most one)
+  -- 1. the caller's household (v2: at most one)
   select m.household_id into v_h from public.household_members m where m.user_id = v_uid;
+  if v_h is null then return jsonb_build_object('ok', false, 'error', 'no_household'); end if;
 
-  perform pg_advisory_xact_lock(hashtextextended('ask_tim:' || v_uid::text, 0));
-  if v_h is not null then
-    perform 1 from public.households h where h.id = v_h for no key update;
+  -- 2. lock it, then read the membership again: the person may have left while we waited
+  perform 1 from public.households h where h.id = v_h for no key update;
+  if not found or not exists (select 1 from public.household_members m where m.household_id = v_h and m.user_id = v_uid) then
+    return jsonb_build_object('ok', false, 'error', 'no_household');
   end if;
-  -- read again under the locks: the person may have joined, left or switched household while we waited
-  select m.household_id into v_h from public.household_members m where m.user_id = v_uid;
 
-  if p_job_id is not null then
-    -- only a job in the caller's own household; "missing" and "not yours" are one answer
+  -- 3. the chore must be in the caller's household and not cancelled: "missing", "not yours" and "removed" are one answer
+  if p_chore_id is not null then
     select jsonb_build_object('title', c.title, 'room', c.room, 'category', c.category) into v_job
-      from public.chores c where c.id = p_job_id and v_h is not null and c.household_id = v_h;
-    if v_job is null then return jsonb_build_object('ok', false, 'reason', 'not_found'); end if;
+      from public.chores c where c.id = p_chore_id and c.household_id = v_h and c.status <> 'cancelled';
+    if v_job is null then return jsonb_build_object('ok', false, 'error', 'not_found'); end if;
   end if;
 
-  -- opportunistic purge: this person's rows and this household's rows older than 2 days
-  delete from private.ask_tim_uses s
-   where s.used_at < now() - interval '2 days' and (s.user_id = v_uid or (v_h is not null and s.household_id = v_h));
-
+  -- 4. the caps
   v_wait := private.ask_tim_wait(v_uid, v_h);
   if v_wait > 0 then
-    return jsonb_build_object('ok', false, 'reason', 'rate_limited', 'retry_after_seconds', v_wait);
+    return jsonb_build_object('ok', false, 'error', 'rate_limited', 'retry_after_seconds', v_wait);
   end if;
 
+  -- 5. count this question (before the Claude call), and clear this household's rows older than 2 days
   insert into private.ask_tim_uses (user_id, household_id) values (v_uid, v_h);
+  delete from private.ask_tim_uses s where s.household_id = v_h and s.used_at < now() - interval '2 days';
   return jsonb_build_object('ok', true, 'job', v_job);
 end
 $$;

@@ -1,6 +1,6 @@
 # 03 · Architecture: static Netlify site + Netlify Functions + Supabase Auth
 
-Research date: December 2026. **v2.3 (2026-12-09):** Job notifications per [ADR 0007](adr/0007-job-notifications.md) (proposed; §2, §4 to §8, §11; aligned 2026-12-09 with the final ADR: caps, RPC order, one 200 body, `js/core/push.mjs`, the logout marker, the enforced minimal CSP; CDN risk accepted by the owner, D35). **v2.2 (2026-12-09):** Find pros nearby per [ADR 0006](adr/0006-find-pros-nearby.md) (§5, §6, §8). Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed, security-reviewed in Vera's v1 review P1, awaiting owner acceptance; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
+Research date: December 2026. **Ask Tim (2026-12-15):** the home-repair helper per [ADR 0008](adr/0008-ask-tim.md) (proposed; §2 diagram, §4 layout, §6 env vars, §8 key flow). **v2.3 (2026-12-09):** Job notifications per [ADR 0007](adr/0007-job-notifications.md) (proposed; §2, §4 to §8, §11; aligned 2026-12-09 with the final ADR: caps, RPC order, one 200 body, `js/core/push.mjs`, the logout marker, the enforced minimal CSP; CDN risk accepted by the owner, D35). **v2.2 (2026-12-09):** Find pros nearby per [ADR 0006](adr/0006-find-pros-nearby.md) (§5, §6, §8). Updated 2026-12-07 for [ADR 0002](adr/0002-supabase-auth-and-roles.md) (Supabase Auth, publishable key only, `super_admin` role with MFA, console on its own Netlify site; **accepted** by the owner on 2026-12-07: console layout Option A, no Google on the console) and the security review [docs/security/auth-and-console-review.md](security/auth-and-console-review.md) (rules A1–A54, vetoes V1–V9, final review §17, wave 4 §18). **Round 2 (owner, 2026-12-07):** A33 adopted (`CONSOLE_ADMIN_USER_IDS`, fail closed), A52–A54 applied, Approve auto-publishes both sites; see [ADR 0002 "Amendments"](adr/0002-supabase-auth-and-roles.md). **v1 (2026-12-08):** scope, dev-only overrides, local mocks and the service-worker registration file per [ADR 0003](adr/0003-v1-scope-local-mocks.md) (proposed, security-reviewed in Vera's v1 review P1, awaiting owner acceptance; D24–D28). This turns the build plan ([chore-app-agent-build-plan.md](chore-app-agent-build-plan.md)) into a concrete layout that fits how this repo is already deployed ([deployment-netlify.md](deployment-netlify.md)).
 
 ## 1. Decisions
 
@@ -52,9 +52,10 @@ The build plan says keys are "called from an Edge Function" (Supabase Edge Funct
  │     ├─ requireUser(handler) (netlify/lib/auth/): getClaims(token) via JWKS + iss/aud/role/is_anonymous/exp
  │     │                                 ─► query as the user (RLS), read profiles.role ─► 401 / 403 / handler
  │     ├─ publicRoute: public-config, chat (landing helper: rate limit, Origin, caps)
- │     ├─ user:    notify (notify_begin RPC as the caller), notify/token (OneSignal identity JWT), pros/search, pros/saved, quotes …
+ │     ├─ user:    notify (notify_begin RPC as the caller), notify/token (OneSignal identity JWT), pros/search, pros/saved,
+ │     │           tim (Ask Tim: ask_tim_begin RPC as the caller, then a level-first NDJSON stream from Claude, key A; ADR 0008), quotes …
  │     ├─ machine: /api/hooks/reminders (HMAC + timestamp ≤5 min, IDs only, idempotent), stripe-webhook (Stripe signature)
- │     └─ ──► OneSignal REST · Resend · Twilio · Google Places (Text Search, Place Details) · Stripe · Cloudinary (optional) · Sentry · PostHog
+ │     └─ ──► Claude API (key A: chat, tim) · OneSignal REST · Resend · Twilio · Google Places (Text Search, Place Details) · Stripe · Cloudinary (optional) · Sentry · PostHog
  │
  CONSOLE SITE  https://<console-host>   console-site/ + netlify/functions-console/   (CONSOLE_ENABLED = "true")
  Owner's browser, dedicated super_admin account only (created in the Supabase dashboard; no Google, no open sign-up)
@@ -139,9 +140,9 @@ console-site/                   console site only (Option A); served at the root
   login/ forgot/ reset/         sign-in documents (CAPTCHA, if used, only in login/, review A15)
   vendor/                       pinned supabase-js (no CDN, no third-party scripts)
 netlify/
-  functions/                    main-site functions, one file per endpoint; v1: chat.mjs (/api/chat), public-config.mjs (/api/public-config); no console code
+  functions/                    main-site functions, one file per endpoint; v1: chat.mjs (/api/chat), public-config.mjs (/api/public-config); v2.2: pros-search.mjs, pros-saved.mjs; v2.3: notify.mjs, notify-token.mjs; Ask Tim: tim.mjs (/api/tim, ADR 0008); no console code
   functions-console/            console functions, bundled only by the console site; v1: config, agents, chat (NDJSON stream), run-background, jobs, proposals, approve, reject (D16, ADR 0004)
-  lib/                          shared server code (system-prompt.mjs exists)
+  lib/                          shared server code (system-prompt.mjs exists); Ask Tim (ADR 0008): anthropic-client.mjs (the main site's one Anthropic client factory), tim-common.mjs (api-integration-expert), tim-prompt.mjs (home-repair-expert: prompt, the one tool, the emergency backstop patterns and message)
     auth/                       guards: requireUser, requireConsoleAdmin, publicRoute, requireMachine; dev-override.mjs: devBaseUrl(), supabaseUrl() (supabase-auth-engineer; D26, ADR 0003 §2)
     console/                    console helpers, incl. the response-header helper (agent-console-engineer); settings.mjs is the only reader of GITHUB_TOKEN and ANTHROPIC_API_KEY (D28), claude.mjs the only Anthropic client factory (ADR 0003 §3), policy.mjs the write allow-list (ADR 0004 §6)
 supabase/
@@ -154,7 +155,7 @@ tests/                          Playwright e2e + axe (see 05)
 docs/adr/                       architecture decision records
 ```
 
-`netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). Guards come only from `netlify/lib/auth/index.mjs`; the dev overrides and the one `SUPABASE_URL` reader come only from `netlify/lib/auth/dev-override.mjs` (ADR 0003 §2). One Anthropic client construction per site: `netlify/functions/chat.mjs` on the main site, `netlify/lib/console/claude.mjs` on the console site (ADR 0003 §3). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake, and the main `netlify.toml` no longer has a `/console/*` header block (removed by netlify-engineer, review §18 D5): with no console files on the main site, nothing there needs console headers, and `/console/` is a plain 404.
+`netlify/lib/` already exists so shared modules aren't mistaken for functions. Keep that convention. Console functions import only `netlify/lib/console/**`, `netlify/lib/auth/**` and pinned packages (review A43, test T-GUARD-2). Guards come only from `netlify/lib/auth/index.mjs`; the dev overrides and the one `SUPABASE_URL` reader come only from `netlify/lib/auth/dev-override.mjs` (ADR 0003 §2). One Anthropic client construction per site: `netlify/lib/anthropic-client.mjs` on the main site (used by `chat.mjs` and `tim.mjs`; until it exists, `netlify/functions/chat.mjs`; [ADR 0008](adr/0008-ask-tim.md) §4), `netlify/lib/console/claude.mjs` on the console site (ADR 0003 §3). There is no `supabase-admin.mjs`: no module creates a client with a secret key. `site/console/` no longer exists under Option A; any file there is a mistake, and the main `netlify.toml` no longer has a `/console/*` header block (removed by netlify-engineer, review §18 D5): with no console files on the main site, nothing there needs console headers, and `/console/` is a plain 404.
 
 Never console-writable (A52, ADR 0002 Amendment 4): `site/app/sw.js`, every `vendor/` folder under `site/`, and the whole folder `site/app/js/core/**`, which holds the app's only `navigator.serviceWorker.register` call in `site/app/js/core/register-sw.mjs` (decided in [ADR 0003](adr/0003-v1-scope-local-mocks.md) §7, A52b). The console refuses any proposed `site/` file containing `serviceWorker.register` or `importScripts(`. Full list: [04](04-agent-console.md) §7.2–7.3.
 
@@ -167,7 +168,7 @@ The browser needs a few **public** values:
 
 There is **no Maps browser key**: Find pros nearby has no map and calls Google only from functions ([ADR 0006](adr/0006-find-pros-nearby.md)).
 
-Serve them from a tiny public function, `GET /api/public-config`. The OneSignal app ID is its `onesignalAppId` field: `null` when `ONESIGNAL_APP_ID` is unset or `NOTIFY_ENABLED` is `"false"`, and then the app offers no notifications ([ADR 0007](adr/0007-job-notifications.md) §5). It reads env vars and returns JSON with `Cache-Control: public, max-age=300`. Nothing is committed and nothing secret is in the response.
+Serve them from a tiny public function, `GET /api/public-config`. The OneSignal app ID is its `onesignalAppId` field: `null` when `ONESIGNAL_APP_ID` is unset or `NOTIFY_ENABLED` is `"false"`, and then the app offers no notifications ([ADR 0007](adr/0007-job-notifications.md) §5). A fourth field, `askTimEnabled`, is `true` only when `ASK_TIM_ENABLED` is exactly `"true"`; with `false` the app renders no Ask Tim entry ([ADR 0008](adr/0008-ask-tim.md) §6). It never reports on `ANTHROPIC_API_KEY`. It reads env vars and returns JSON with `Cache-Control: public, max-age=300`. Nothing is committed and nothing secret is in the response.
 
 This function has no auth check by design: the page needs it before anyone can sign in. Review it like a security boundary. A test asserts the response contains no value matching `sb_secret_`, `eyJ` (legacy JWT keys), `sk_` or any env var not on its allow-list.
 
@@ -186,7 +187,9 @@ The Free plan **can't scope variables to Functions only**: every variable is als
 | Name | Secret? | Main site | Console site | Used by |
 |---|---|---|---|---|
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` (`sb_publishable_…`) | no (public) | yes | yes | public-config / console config, `netlify/lib/auth/`, every function that queries as the user |
-| `ANTHROPIC_API_KEY` | yes | yes: key A, its own spend limit | yes: key B, a **different** key and spend limit | `/api/chat` / console chat and run |
+| `ANTHROPIC_API_KEY` | yes | yes: key A, its own spend limit, shared by `/api/chat` and `/api/tim` (D39 (6)) | yes: key B, a **different** key and spend limit | `/api/chat`, `/api/tim` / console chat and run |
+| `ASK_TIM_ENABLED` | no | optional: **only `"true"` turns `/api/tim` on; unset means off** (the reverse of the other switches); also drives `askTimEnabled` in `/api/public-config` | — | Ask Tim kill switch ([ADR 0008](adr/0008-ask-tim.md) §6) |
+| `ASK_TIM_MODEL` | no | optional; default `claude-sonnet-5-5`; any id not in the code's evaluated-models list is ignored | — | `/api/tim` model (D39 (2), ADR 0008 §4) |
 | `CONSOLE_ENABLED` | no | — (unset) | `"true"` | every console function returns 404 without it |
 | `GITHUB_TOKEN` (was `CONSOLE_GITHUB_TOKEN`; renamed by the owner, D28) | yes | — (**never**) | yes, Production context only | Approve (D7, D28). Code reads `GITHUB_TOKEN` only, never both names |
 | `NETLIFY_BUILD_HOOK_URL` | yes | — | optional | console redeploy button (see 04) |
@@ -319,6 +322,11 @@ This replaces the earlier `reminders-tick` Netlify scheduled function, which nee
 - The person calls, texts or opens the website themselves. Saving the chosen business is the `save_chore_pro` RPC from the browser, which stores **only the place ID** in `chore_pros` (Google's terms forbid storing names or phones), with `pro_saved` and `pro_removed` events.
 - `POST /api/pros/saved { chore_id }` (`requireUser`) shows the saved pro: `pro_details_begin` returns the stored place ID (60 per user, 20 per household a day), then one **Place Details** call (Enterprise SKU). Results live in page memory only.
 - No geocoding, no map, no browser key, no CSP change. Google daily quotas (30 Text Search, 30 Place Details, every other method 0) cap the spend. Test accounts only until the owner publishes Terms and a Privacy Policy that reference Google's terms (D31). Nothing is called vetted.
+
+**Ask Tim ([ADR 0008](adr/0008-ask-tim.md), proposed).** From the job page or the Jobs board, `/app/tim/`:
+- `POST /api/tim { job_id?, messages[] }` (`requireUser`; switch `ASK_TIM_ENABLED === "true"`, else 503). Up to 10 questions of 600 characters per chat. The function runs a keyword emergency backstop, then `ask_tim_begin` as the caller: household required (403 `no_household`), job membership (404), and the count (10 per person an hour, 30 a day, 60 per household a day; 429), recorded **before** the Claude call. The RPC returns the job's title, room and category; the client never sends job text.
+- The 200 is NDJSON: a `level` line first (`diy`, `diy_careful`, `pro`, `emergency`, parsed from the model's `LEVEL:` header and only ever raised by the server), an `emergency` line when the backstop matched, `text` deltas, at most one validated `video_search` phrase (DIY levels only; the browser builds the YouTube search link), then `done` or `error`. Claude is aborted at 50 s.
+- Nothing is stored on the server except who asked and when. Threads live in the tab's `sessionStorage` and are cleared on Log out. Logs hold no question, answer, job text or ids. `/app/tim/` gets the CSP without OneSignal. Test accounts only (D39 (3)).
 
 **Quotes.** Pros who have signed up see `quote_requested` jobs sent to them (RLS) and submit to `quotes` as themselves. How they view the job's photos is held for security review (§7 Storage, ADR 0002 §9 row c). The household accepts one; the others expire.
 

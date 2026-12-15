@@ -119,7 +119,6 @@ html:has(.tim-composer) { scroll-padding-bottom: calc(var(--tim-composer-h, 9.5r
 .tim-pro__reason { overflow-wrap: anywhere; }
 .tim-pro__honest { color: var(--color-text-muted); font-size: var(--text-small); line-height: var(--lh-small); }   /* "Hearthlist can't book anyone..." */
 .tim-pro .btn { margin-top: var(--space-1); text-decoration: none; }
-.tim-pro--saved .btn { background: transparent; }                                                              /* "Back to the job": secondary when no search is needed (add .btn--secondary instead of --primary) */
 
 /* ------------------------------------------------------------------ video help: links only, no thumbnails, no embeds, no logos (D39) */
 .tim-videos { display: grid; gap: var(--space-2); }
