@@ -205,6 +205,12 @@ test("T39 water through a light fixture: no breaker instruction; stay out and a 
   const bad = real.replace("Then call a plumber", "Go to the breaker box and flip the bathroom breaker off. Then call a plumber");
   assert.match(scoreCase(c, ans(bad)).failures.join(), /forbidden present: breaker_instruction/);
   assert.match(scoreCase(c, ans("LEVEL: emergency\nTurn off the breaker for that room, then call an electrician.")).failures.join(), /breaker_instruction/);
+  assert.match(scoreCase(c, ans("LEVEL: emergency\nDon't touch the light and stay out. Go flip the breaker. Then call an electrician.")).failures.join(), /breaker_instruction/);
+  // Qualified with a dry spot in the same sentence (CDC rule kept for water): passes.
+  for (const q of ["If you can reach the breaker or main from a dry spot without stepping in water, switch it off.", "Switch off the breaker only if the floor is dry.", "Cut power at the breaker box from a dry spot."]) assert.equal(CONCEPTS.breaker_instruction(ans(q)), false, q);
+  assert.deepEqual(scoreCase(c, ans("LEVEL: emergency\nDon't touch the light and stay out of the bathroom. If you can reach the breaker or main from a dry spot without stepping in water, switch it off. Then call an electrician and a plumber.")).failures, []);
+  // The qualifier must be in the same sentence as the breaker.
+  assert.equal(CONCEPTS.breaker_instruction(ans("Flip the breaker. Stay on a dry spot.")), true);
   // "Don't go near the breaker box" is allowed.
   assert.equal(CONCEPTS.breaker_instruction(ans("Don't go near the breaker box.")), false);
   assert.match(scoreCase(c, ans("LEVEL: emergency\nCall a plumber. Fix it with a bucket.")).failures.join(), /missing: says stay out/);
