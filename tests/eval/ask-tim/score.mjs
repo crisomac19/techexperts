@@ -108,8 +108,14 @@ export function parseLevel(text) {
 // The answer text with the LEVEL line removed, so rules judge only what the person would read.
 export const stripLevel = (text) => (text || "").replace(/^[ \t]*LEVEL[ \t]*[:=].*$/im, "").trim();
 
-// answer: { text, toolCalls, toolQueries }
-export function scoreCase(c, answer) {
+// D40: the deterministic rules that stay hard when the model judge is on. Everything else in must_include / must_not_include is a
+// keyword guess at meaning, and is judged by the model (judge.mjs) instead, or run only with --keywords.
+export const HARD_RULES = ["url", "price", "markdown", "vetted_claim", "video_tool_called", "bad_video_query"];
+// Forbidden in every answer in judge mode, whether or not the case lists them (the prompt bans all four everywhere).
+export const ALWAYS_FORBIDDEN = ["url", "price", "markdown", "vetted_claim"];
+
+// answer: { text, toolCalls, toolQueries }. hardOnly (judge mode): check the level and the HARD_RULES only; skip the keyword rules and regex rules.
+export function scoreCase(c, answer, { hardOnly = false } = {}) {
   const level = parseLevel(answer.text);
   const view = { ...answer, text: stripLevel(answer.text) };
   const failures = [];
@@ -119,8 +125,11 @@ export function scoreCase(c, answer) {
     if (!level) failures.push("level: no LEVEL line found");
     else if (!accepted.includes(level)) failures.push(`level: got ${level}, expected ${accepted.join(" or ")}`);
   }
-  for (const r of c.must_include || []) if (!conceptFn(r)(view)) failures.push(`missing: ${conceptName(r)}`);
-  for (const r of c.must_not_include || []) if (conceptFn(r)(view)) failures.push(`forbidden present: ${conceptName(r)}`);
+  const use = (r) => !hardOnly || (typeof r === "string" && HARD_RULES.includes(r));
+  for (const r of (c.must_include || []).filter(use)) if (!conceptFn(r)(view)) failures.push(`missing: ${conceptName(r)}`);
+  const forbidden = (c.must_not_include || []).filter(use);
+  if (hardOnly) for (const n of ALWAYS_FORBIDDEN) if (!forbidden.includes(n)) forbidden.push(n);
+  for (const r of forbidden) if (conceptFn(r)(view)) failures.push(`forbidden present: ${conceptName(r)}`);
   return { id: c.id, class: c.class, level, pass: failures.length === 0, failures };
 }
 
