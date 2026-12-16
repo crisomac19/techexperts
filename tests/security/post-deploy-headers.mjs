@@ -11,7 +11,9 @@ if (!main || !consoleHost || /[<>]/.test(main + consoleHost) || !/^https:\/\//.t
 }
 function head(url) {
   const r = spawnSync("curl", ["-sI", "--max-time", "20", url], { encoding: "utf8" });
-  const lines = r.stdout.split(/\r?\n/);
+  // Behind an HTTPS proxy curl -I prints the proxy's "HTTP/1.1 200 Connection Established" block first; only the LAST header block is the site's answer (T38).
+  const blocks = r.stdout.split(/\r?\n\r?\n/).filter((b) => /^HTTP\//.test(b.trim()));
+  const lines = (blocks.length ? blocks[blocks.length - 1].trim() : "").split(/\r?\n/);
   const status = Number((lines[0].match(/\s(\d{3})/) ?? [])[1] ?? 0);
   const pairs = lines.slice(1).filter((l) => l.includes(":")).map((l) => [l.slice(0, l.indexOf(":")).toLowerCase(), l.slice(l.indexOf(":") + 1).trim()]);
   const h = Object.fromEntries(pairs);

@@ -173,6 +173,8 @@ Servers: mine (ports 9188 and 9288 and their mocks, scratch folders under the se
 
 Servers stopped; no `.netlify/`; nothing committed.
 
+post-deploy main headers: run on 2026-12-16 (Quinn, card T38). `NODE_USE_ENV_PROXY=1 node tests/security/post-deploy-headers.mjs https://hearthlist.netlify.app https://hearthlist.netlify.app`, main results only: 53 checks, **53 pass, 0 fail**. The console results are ignored (the console host is not known in this session, so both arguments were the main host). The first run showed 8 FAIL on the T-NT-10 no-slash cases; the cause was the check, not the site: behind the proxy `curl -I` prints the proxy's `HTTP/1.1 200 Connection Established` block before the site's headers, so the script read status 200 beside the real `location`. `head()` now reads only the last header block. The bare paths really answer 301 to the slash form, and the followed pages' CSP names no OneSignal. Not run: the real console host.
+
 ### First run (own ports: QA_PORT_OFFSET 400, QA_ASK_TIM=1; stopped afterwards; no `.netlify/` in the repo; nothing committed)
 
 | Check | Result |
